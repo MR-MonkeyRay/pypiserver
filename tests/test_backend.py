@@ -131,6 +131,48 @@ def test_index_keeps_order_and_visibility(indexed):
     assert indexed.package_count() == 2
 
 
+def test_refresh_preserves_snapshot_and_scan_order(indexed):
+    first, second = indexed.backend.roots
+    old = list(indexed.get_all_packages())
+    indexed.add_package("top-1.zip", BytesIO(b"a"))
+    nested = first / "nested" / "extra-1.zip"
+    nested.touch()
+    indexed.backend.cache_manager.invalidate_file(nested)
+    current = list(indexed.get_all_packages())
+    assert [pkg.fn for pkg in current] == [
+        pkg.fn for root in (first, second) for pkg in listdir(root)
+    ]
+    assert current[0].relfn == "top-1.zip"
+    if os.name == "posix":
+        assert indexed.find_file("nested/Demo_pkg-1.0.zip") is old[0]
+    assert [pkg.pkgname_norm for pkg in old] == ["demo-pkg"] * 3
+    renamed = first / ".hidden" / nested.name
+    nested.rename(renamed)
+    for path in (nested, renamed):
+        indexed.backend.cache_manager.invalidate_file(path)
+    assert indexed.find_file("nested/extra-1.zip") is None
+    assert "extra" not in indexed.get_projects()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires POSIX paths")
+def test_refresh_handles_symlink_targets_and_literal_backslashes(indexed):
+    root = indexed.backend.roots[0]
+    target = root / ".payload"
+    alias = root / "alias-1.zip"
+    alias.symlink_to(target)
+    (root / r"sub\file-1.zip").touch()
+    assert indexed.find_file("alias-1.zip") is None
+    assert indexed.find_file("sub/file-1.zip") is not None
+    target.touch()
+    indexed.backend.cache_manager.invalidate_file(target)
+    assert indexed.find_file("alias-1.zip") is not None
+    indexed.add_package("added-1.zip", BytesIO(b"new"))
+    assert indexed.find_file("sub/file-1.zip") is not None
+    target.unlink()
+    indexed.backend.cache_manager.invalidate_file(target)
+    assert indexed.find_file("alias-1.zip") is None
+
+
 def test_index_updates_on_upload_and_overwrite(indexed):
     assert not list(indexed.find_project_packages("fresh"))
     name = "fresh-1.zip"

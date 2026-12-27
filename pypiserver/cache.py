@@ -20,6 +20,8 @@ if t.TYPE_CHECKING:
 
 
 class PackageListing(list["PkgFile"]):
+    incremental = os.name == "posix"
+
     @cached_property
     def projects(self) -> dict[str, list["PkgFile"]]:
         projects: dict[str, list[PkgFile]] = {}
@@ -42,11 +44,21 @@ class _Directory:
         self.listing: PackageListing | None = None
         self.digests = digests
         self.changed_dirs: set[str] = set()
+        self.changed_files: set[str] = set()
         self.watch = None
 
     def invalidate(self):
         with self.lock:
             self.listing = None
+            self.changed_files.clear()
+
+    def changed(self, path: str) -> None:
+        with self.lock:
+            if self.listing is not None:
+                self.changed_files.add(path)
+                if len(self.changed_files) > 1024:
+                    self.listing = None
+                    self.changed_files.clear()
 
     def dispatch(self, event):
         # Linux inotify doesn't attach watches inside a moved-in subtree.
@@ -54,11 +66,12 @@ class _Directory:
             self.changed_dirs.add(event.src_path)
             if event.dest_path:
                 self.changed_dirs.add(event.dest_path)
-        self.invalidate()
-        if not event.is_directory:
-            self.digests.invalidate(event.src_path)
-            if event.dest_path:
-                self.digests.invalidate(event.dest_path)
+            self.invalidate()
+            return
+        for path in (event.src_path, event.dest_path):
+            if path:
+                self.digests.invalidate(path)
+                self.changed(path)
 
 
 class _Worker:
@@ -133,11 +146,27 @@ class CacheManager:
         self,
         root: Path | str,
         impl_fn: t.Callable[[Path], t.Iterable["PkgFile"]],
+        refresh: t.Callable[[Path, PackageListing, set[str]], PackageListing]
+        | None = None,
     ) -> PackageListing:
         directory = self._worker().watch(str(root))
         with directory.lock:
-            if directory.listing is None:
-                directory.listing = PackageListing(impl_fn(Path(root)))
+            changed = directory.changed_files
+            if directory.listing is None or (
+                changed
+                and (refresh is None or not directory.listing.incremental)
+            ):
+                packages = impl_fn(Path(root))
+                directory.listing = (
+                    packages
+                    if isinstance(packages, PackageListing)
+                    else PackageListing(packages)
+                )
+            elif changed and refresh is not None:
+                directory.listing = refresh(
+                    Path(root), directory.listing, changed
+                )
+            changed.clear()
             return directory.listing
 
     def digest_file(
@@ -146,7 +175,11 @@ class CacheManager:
         return self._worker().digests.get(fpath, hash_algo, impl_fn)
 
     def invalidate_file(self, path: Path | str) -> None:
-        self._worker().digests.invalidate(str(path))
+        worker = self._worker()
+        worker.digests.invalidate(str(path))
+        for root, directory in tuple(worker.directories.items()):
+            if Path(path).is_relative_to(root):
+                directory.changed(str(path))
 
     def invalidate_root_cache(self, root: Path | str):
         directory = self._worker().directories.get(str(root))
