@@ -253,6 +253,29 @@ def test_flat_index_defers_order_until_needed(tmp_path, monkeypatch):
         proxy.backend.cache_manager.close()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Incremental POSIX scans")
+@pytest.mark.parametrize("nested", [False, True])
+def test_version_only_upload_keeps_index_after_ordered_read(tmp_path, nested):
+    folder = tmp_path / "nested" if nested else tmp_path
+    folder.mkdir(exist_ok=True)
+    (folder / "demo-1.zip").touch()
+    application = app(roots=[tmp_path], backend_arg="cached-dir")
+    backend = application._pypiserver_config.backend
+    try:
+        assert backend.get_projects() == {"demo"}
+        revision = backend.project_revision()
+        backend.add_package("demo-2.zip", BytesIO(b"two"))
+        assert {p.version for p in backend.get_all_packages()} == {"1", "2"}
+        assert backend.project_revision() == revision
+        backend.add_package("demo-3.zip", BytesIO(b"three"))
+        assert backend.project_revision() == revision
+        backend.add_package("extra-1.zip", BytesIO(b"new project"))
+        assert backend.project_revision() != revision
+        assert backend.get_projects() == {"demo", "extra"}
+    finally:
+        backend.backend.cache_manager.close()
+
+
 def test_refresh_keeps_previous_project_and_file_snapshots(indexed):
     backend = indexed.backend
     before = next(backend._listings())
