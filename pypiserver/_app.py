@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import mimetypes
 import os
@@ -282,13 +283,26 @@ def simpleindex():
     revision = backend.project_revision()
     if revision is None:
         return _render_index(backend)
-    return _cached_index(backend, revision)
+    body, etag = _cached_index(backend, revision)
+    response.set_header("ETag", etag)
+    response.set_header("Cache-Control", "private, no-cache")
+    validators = request.headers.get("If-None-Match", "").strip()
+    if validators == "*" or any(
+        match[1] == etag
+        for match in re.finditer(
+            r'(?:^|,)\s*(?:W/)?("[^"]*")\s*(?=,|$)', validators
+        )
+    ):
+        response.status = 304
+        return b""
+    return body
 
 
 @lru_cache(maxsize=1)
 def _cached_index(backend, revision):
-    # Only this page uses relative links independent of host and mount point.
-    return _render_index(backend)
+    # A content validator also works when the next request hits another worker.
+    body = _render_index(backend).encode("utf-8")
+    return body, '"' + hashlib.blake2b(body, digest_size=16).hexdigest() + '"'
 
 
 def _render_index(backend):

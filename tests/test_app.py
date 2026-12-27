@@ -372,15 +372,26 @@ def test_cached_index_tracks_roots_and_auth(tmp_path):
         initial.mustcontain('href="other/"')
         other = client.get("/simple/", headers={"Host": "other.test"})
         assert other.body == initial.body
+        etag = initial.headers["ETag"]
+        client.get(
+            "/simple/", headers={"If-None-Match": '"old,*,value"'}, status=200
+        )
+        headers = {"If-None-Match": f'"old", W/{etag}'}
+        hit = client.get("/simple/", headers=headers, status=304)
+        assert not hit.body and hit.headers["ETag"] == etag
+        assert hit.headers["Cache-Control"] == "private, no-cache"
+        client.head("/simple/", headers={"If-None-Match": "*"}, status=304)
         config.authenticate = ["list"]
-        client.get("/simple/", status=401)
+        client.get("/simple/", headers=headers, status=401)
         config.authenticate = []
         client.post(
             "/",
             params={":action": "file_upload"},
             upload_files=[("content", "New_pkg-1.zip", b"data")],
         )
-        client.get("/simple/").mustcontain('href="new-pkg/"', 'href="other/"')
+        updated = client.get("/simple/", headers=headers, status=200)
+        updated.mustcontain('href="new-pkg/"', 'href="other/"')
+        assert updated.headers["ETag"] != etag
         (pkg,) = backend.find_project_packages("other")
         backend.remove_package(pkg)
         client.get("/simple/").mustcontain(
