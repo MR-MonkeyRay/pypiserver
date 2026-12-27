@@ -732,12 +732,15 @@ For a large `cached-dir` repository with multiple pre-fork workers, set
 PYPISERVER_PRELOAD_METADATA=1 gunicorn --preload -w 4 'pypiserver:app(roots=["/srv/packages"])'
 ```
 
-The master parses package filenames once and retains the startup snapshot.
-This can reduce worker startup time but increase total memory consumption.
+The master builds the file and project indexes before forking. Each worker
+starts its own watcher and checks the visible files and their order. If they
+match, the worker shares the startup indexes through copy-on-write. Otherwise
+it builds its own indexes, reusing metadata for unchanged paths. Uploads and
+deletions do not require a master restart.
+
+As workers process requests and files change, more pages can become private.
 Measure the combined proportional set size (PSS) of the master and workers
-before enabling it on a memory-constrained host.
-Each worker starts its own watcher and checks the files it can currently see
-before reusing metadata. Uploads and deletions do not require a master restart.
+under typical traffic before enabling this on a memory-constrained host.
 Leave this setting off for a single worker or without preloading: it adds a
 startup scan and uses memory in the master.
 
