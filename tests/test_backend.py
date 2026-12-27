@@ -10,6 +10,7 @@ from pypiserver.backend import (
     all_listed_files,
     digest_file,
     listdir,
+    write_file,
 )
 from tests.doubles import Namespace
 
@@ -24,6 +25,61 @@ def create_path(root: Path, path: Path):
     if not fullpath.parent.exists():
         fullpath.parent.mkdir(parents=True)
     fullpath.touch()
+
+
+@pytest.mark.parametrize("overwrite", [False, True])
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_publish_only_complete_archives(tmp_path, overwrite, interrupt):
+    target = tmp_path / "demo-1.zip"
+    if overwrite:
+        target.write_bytes(b"old")
+        target.chmod(0o664)
+    contents = b"x" * (2**20 + 1)
+
+    class Upload(BytesIO):
+        def read(self, size=-1):
+            if self.tell() > 1:
+                if overwrite:
+                    assert target.read_bytes() == b"old"
+                else:
+                    assert not target.exists()
+                    assert not list(listdir(tmp_path))
+                if interrupt:
+                    raise OSError("interrupted")
+            return super().read(size)
+
+    stream = Upload(b"_" + contents)
+    stream.seek(1)
+    if interrupt:
+        with pytest.raises(OSError, match="interrupted"):
+            write_file(stream, target, overwrite=overwrite)
+        if overwrite:
+            assert target.read_bytes() == b"old"
+        else:
+            assert not target.exists()
+    else:
+        write_file(stream, target, overwrite=overwrite)
+        assert target.read_bytes() == contents
+        if overwrite and os.name == "posix":
+            assert target.stat().st_mode & 0o777 == 0o664
+    assert stream.tell() == 1
+    assert not list(tmp_path.glob(".upload-*"))
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX hard-link publication")
+def test_cleanup_error_does_not_reject_published_file(tmp_path, monkeypatch):
+    target = tmp_path / "demo-1.zip"
+
+    def denied(self, **kwargs):
+        raise PermissionError(self)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", denied)
+        write_file(BytesIO(b"published"), target, overwrite=False)
+    assert target.read_bytes() == b"published"
+    with pytest.raises(FileExistsError):
+        write_file(BytesIO(b"retry"), target, overwrite=False)
+    assert target.read_bytes() == b"published"
 
 
 valid_paths = ["direct-in-root.zip", "some/nested/pkg.zip"]

@@ -1146,7 +1146,7 @@ class BaseRequest(object):
         maxread = max(0, self.content_length)
         while maxread:
             part = read(min(maxread, bufsize))
-            if not part: break
+            if not part: raise HTTPError(400, 'Incomplete request body.')
             yield part
             maxread -= len(part)
 
@@ -1252,6 +1252,10 @@ class BaseRequest(object):
         data = cgi.FieldStorage(**args)
         self['_cgi.FieldStorage'] = data #http://bugs.python.org/issue18394#msg207958
         data = data.list or []
+        # FieldStorage may return a partial file at EOF, even with a matching
+        # Content-Length. Only the final multipart boundary sets done to 1.
+        if data and data[-1].done != 1:
+            raise HTTPError(400, 'Incomplete multipart request.')
         for item in data:
             if item.filename is None:
                 post[item.name] = item.value

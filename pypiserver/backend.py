@@ -5,6 +5,8 @@ import hashlib
 import itertools
 import logging
 import os
+import secrets
+import shutil
 import stat
 import typing as t
 from pathlib import Path
@@ -308,17 +310,51 @@ class CachingFileBackend(SimpleFileBackend):
 def write_file(
     fh: t.BinaryIO, destination: PathLike, *, overwrite: bool = True
 ) -> None:
-    """write a byte stream into a destination file. Writes are chunked to reduce
-    the memory footprint
-    """
-    chunk_size = 2**20  # 1 MB
+    """Publish a complete archive without exposing partial writes."""
+    path = Path(destination)
+    # Same filesystem for atomic publication; hidden from package scans.
+    staging = path.with_name(f".upload-{secrets.token_hex(16)}")
     offset = fh.tell()
+    previous = None
+    if overwrite:
+        try:
+            previous = path.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            if not stat.S_ISREG(previous.st_mode) or not os.access(
+                path, os.W_OK
+            ):
+                raise PermissionError(f"Cannot replace {path}")
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    fd = os.open(staging, flags, 0o666 if previous is None else 0o600)
     try:
-        with open(destination, "wb" if overwrite else "xb") as dest:
-            for chunk in iter(lambda: fh.read(chunk_size), b""):
-                dest.write(chunk)
+        with os.fdopen(fd, "wb") as dest:
+            try:
+                shutil.copyfileobj(fh, dest, length=2**20)
+            finally:
+                fh.seek(offset)
+            if previous is not None and os.name == "posix":
+                dest.flush()
+                current = os.fstat(fd)
+                if (current.st_uid, current.st_gid) != (
+                    previous.st_uid,
+                    previous.st_gid,
+                ):
+                    os.fchown(fd, previous.st_uid, previous.st_gid)
+                os.fchmod(fd, previous.st_mode & 0o777)
+        if overwrite:
+            os.replace(staging, path)
+        elif os.name == "nt":
+            os.rename(staging, path)  # Windows refuses an existing target.
+        else:
+            # Unlike POSIX rename, link never replaces another publisher.
+            os.link(staging, path)
     finally:
-        fh.seek(offset)
+        try:
+            staging.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("Cannot clean up staged upload %s: %s", staging, exc)
 
 
 def listdir(root: Path) -> t.Iterator[PkgFile]:

@@ -688,6 +688,30 @@ def test_cache_control_set(root):
     assert resp.headers["Cache-Control"] == f"public, max-age={AGE}"
 
 
+@pytest.mark.parametrize("short_body", [False, True])
+def test_incomplete_upload_keeps_previous_archive(root, app, short_body):
+    from io import BytesIO
+
+    app._pypiserver_config.overwrite = True
+    target = root.join("demo-1.zip")
+    target.write_binary(b"complete")
+    body = (
+        b'--xyz\r\nContent-Disposition: form-data; name=":action"\r\n\r\n'
+        b'file_upload\r\n--xyz\r\nContent-Disposition: form-data; '
+        b'name="content"; filename="demo-1.zip"\r\n\r\npartial'
+    )
+    if short_body:
+        body += b"\r\n--xyz--\r\n"
+    req = webtest.TestRequest.blank(
+        "/", method="POST", content_type="multipart/form-data; boundary=xyz"
+    )
+    req.environ["wsgi.input"] = BytesIO(body)
+    req.content_length = len(body) + (20 if short_body else 0)
+    result = req.get_response(app)
+    assert result.status_int == 400
+    assert target.read_binary() == b"complete"
+
+
 def test_upload_noAction(testapp):
     resp = testapp.post("/", expect_errors=1)
     assert resp.status == "400 Bad Request"
