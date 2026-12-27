@@ -5,6 +5,7 @@ import hashlib
 import itertools
 import logging
 import os
+import stat
 import typing as t
 from pathlib import Path
 
@@ -150,6 +151,11 @@ class SimpleFileBackend(Backend):
     def __init__(self, config: "Configuration"):
         super().__init__(config)
         self.roots = [Path(root).resolve() for root in config.roots]
+        self._trust_dir_links = (
+            os.name == "posix"
+            and os.stat in os.supports_dir_fd
+            and os.environ.get("PYPISERVER_TRUST_DIR_LINKS") == "1"
+        )
 
     def get_all_packages(self) -> t.Iterable[PkgFile]:
         return itertools.chain.from_iterable(listdir(r) for r in self.roots)
@@ -171,9 +177,30 @@ class SimpleFileBackend(Backend):
 
     def exists(self, filename: str) -> bool:
         return any(
-            next(_listed_entries(root, filename), None) is not None
+            _contains_file(root, filename, self._trust_dir_links)
             for root in self.roots
         )
+
+
+def _contains_file(root: Path, filename: str, trust_links: bool) -> bool:
+    if trust_links and not filename.startswith(".") and "/" not in filename:
+        try:
+            fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        try:
+            # On filesystems with Unix link counts each subdirectory adds
+            # one link to its parent. Unknown counts (e.g. 1) require a scan.
+            if os.fstat(fd).st_nlink == 2:
+                try:
+                    return stat.S_ISREG(os.stat(filename, dir_fd=fd).st_mode)
+                except OSError as exc:
+                    if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+                        return False
+                    raise
+        finally:
+            os.close(fd)
+    return next(_listed_entries(root, filename), None) is not None
 
 
 class CachingFileBackend(SimpleFileBackend):

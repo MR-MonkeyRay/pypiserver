@@ -713,6 +713,13 @@ Avoid polling `/packages/`: even though it streams the sorted list in batches,
 it checks each file for changes when hashing is enabled. If a file becomes
 unreadable while hashing, the listing skips it and logs a warning.
 
+For flat repositories on local filesystems such as XFS or ext4, set
+`PYPISERVER_TRUST_DIR_LINKS=1` to check upload conflicts by filename without
+listing the directory. Enable this only if **every** root is case-sensitive
+and a link count of two means it has no subdirectories. Other counts still
+trigger recursive checks. Leave it off on filesystems with synthetic counts:
+otherwise a conflicting name in a subdirectory could be missed.
+
 For a large `cached-dir` repository with multiple pre-fork workers, set
 `PYPISERVER_PRELOAD_METADATA=1` and preload the application in the master:
 
