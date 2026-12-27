@@ -560,10 +560,8 @@ def _listed_entries(
         try:
             scan = os.scandir(directory)
         except OSError as exc:
-            if filename is not None and exc.errno not in (
-                errno.ENOENT,
-                errno.ENOTDIR,
-            ):
+            # Never cache a partial listing after an I/O or permission error.
+            if exc.errno not in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
                 raise
             continue
         with scan:
