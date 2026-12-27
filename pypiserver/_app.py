@@ -146,7 +146,7 @@ def remove_pkg():
         msg = f"Missing 'name'/'version' fields: name={name}, version={version}"
         raise HTTPError(400, msg)
 
-    pkgs = list(config.backend.find_version(name, version))
+    pkgs = list(config.backend.find_version(name, version, ordered=False))
     if not pkgs:
         raise HTTPError(404, f"{name} ({version}) not found")
     for pkg in pkgs:
@@ -371,7 +371,7 @@ def simple(project):
         )
 
     packages = sorted(
-        config.backend.find_project_packages(project),
+        config.backend.find_project_packages(project, ordered=False),
         key=lambda x: (x.parsed_version, x.relfn),
     )
     links = _package_links(

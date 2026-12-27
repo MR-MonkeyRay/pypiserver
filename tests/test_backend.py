@@ -211,6 +211,48 @@ def test_addition_respects_reordered_unrelated_releases(indexed, monkeypatch):
     assert current == old[::-1]
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Incremental POSIX scans")
+def test_flat_index_defers_order_until_needed(tmp_path, monkeypatch):
+    first = tmp_path / "demo-1.zip"
+    first.touch()
+    application = app(roots=[tmp_path], backend_arg="cached-dir")
+    proxy = application._pypiserver_config.backend
+    try:
+        original = next(iter(proxy.find_project_packages("demo")))
+        old = proxy.find_file(first.name)
+        assert original is old
+        real_listdir = os.listdir
+        calls = []
+
+        def record(path):
+            calls.append(path)
+            return real_listdir(path)
+
+        monkeypatch.setattr(os, "listdir", record)
+        proxy.add_package("demo-2.zip", BytesIO(b"two"))
+        assert proxy.find_file("demo-2.zip").version == "2"
+        (old_version,) = proxy.find_version("demo", "1", ordered=False)
+        proxy.remove_package(old_version)
+        proxy.add_package("extra-1.zip", BytesIO(b"three"))
+        assert proxy.package_count() == 2
+        assert proxy.get_projects() == {"demo", "extra"}
+        assert proxy.find_file(first.name) is None
+        assert [
+            p.version
+            for p in proxy.find_project_packages("demo", ordered=False)
+        ] == ["2"]
+        assert calls == []
+        expected = real_listdir(tmp_path)
+        assert [p.relfn for p in proxy.get_all_packages()] == expected
+        assert [p.relfn for p in proxy.get_all_packages()] == expected
+        assert calls == [tmp_path.resolve()]
+        assert proxy.find_file("demo-2.zip").version == "2"
+        proxy.remove_package(proxy.find_file("extra-1.zip"))
+        assert [p.relfn for p in proxy.get_all_packages()] == ["demo-2.zip"]
+    finally:
+        proxy.backend.cache_manager.close()
+
+
 def test_refresh_keeps_previous_project_and_file_snapshots(indexed):
     backend = indexed.backend
     before = next(backend._listings())
