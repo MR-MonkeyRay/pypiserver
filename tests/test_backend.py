@@ -204,13 +204,13 @@ def test_preload_reuses_only_visible_paths(tmp_path, monkeypatch):
     retained.write_bytes(b"before")
     removed.touch()
     scanned = []
-    scan = backend.listdir
+    scan = backend._scan_listing
 
-    def record_scan(root):
+    def record_scan(root, preloaded=None):
         scanned.append(root)
-        return scan(root)
+        return scan(root, preloaded)
 
-    monkeypatch.setattr(backend, "listdir", record_scan)
+    monkeypatch.setattr(backend, "_scan_listing", record_scan)
     application = app(roots=[tmp_path], backend_arg="cached-dir")
     assert scanned == [tmp_path.resolve()]
     proxy = application._pypiserver_config.backend
@@ -230,6 +230,44 @@ def test_preload_reuses_only_visible_paths(tmp_path, monkeypatch):
         assert pkg.fname_and_hash == retained.name + "#" + digest_file(
             retained, "sha256"
         )
+    finally:
+        proxy.backend.cache_manager.close()
+
+
+@pytest.mark.parametrize("change", ["replace", "reorder", "remove", "nested"])
+def test_preload_checks_live_order_and_contents(tmp_path, monkeypatch, change):
+    from pypiserver import backend
+
+    monkeypatch.setenv("PYPISERVER_PRELOAD_METADATA", "1")
+    for name in ("demo-1.zip", "demo-2.zip", "bad.whl", ".hidden-1.zip"):
+        (tmp_path / name).touch()
+    application = app(roots=[tmp_path], backend_arg="cached-dir")
+    proxy = application._pypiserver_config.backend
+    paths = [Path(pkg.fn) for pkg in listdir(tmp_path)]
+    if change == "reorder":
+        entries = backend._listed_entries
+
+        def reversed_entries(*args, **kwargs):
+            yield from reversed(list(entries(*args, **kwargs)))
+
+        monkeypatch.setattr(backend, "_listed_entries", reversed_entries)
+        paths.reverse()
+    elif change == "remove":
+        paths.pop().unlink()
+    elif change == "nested":
+        (tmp_path / "sub").mkdir()
+        paths[-1] = paths[-1].rename(tmp_path / "sub/demo-3.zip")
+    else:
+        paths[0].write_bytes(b"different bytes")
+    try:
+        matches = list(proxy.find_project_packages("demo"))
+        assert [Path(pkg.fn) for pkg in matches] == paths
+        assert proxy.package_count() == len(paths)
+        assert all(proxy.find_file(p.relfn_unix) is p for p in matches)
+        digest = digest_file(paths[0], "sha256")
+        assert matches[0].fname_and_hash.endswith(digest)
+        proxy.add_package("other-1.zip", BytesIO(b"new"))
+        assert proxy.get_projects() == {"demo", "other"}
     finally:
         proxy.backend.cache_manager.close()
 

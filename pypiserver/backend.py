@@ -228,14 +228,14 @@ class CachingFileBackend(SimpleFileBackend):
         super().__init__(config)
 
         self.cache_manager = cache_manager or CacheManager()
-        self._preloaded: dict[Path, dict[str, PkgFile]] = {}
+        self._preloaded: dict[Path, PackageListing] = {}
 
     def preload_metadata(self) -> None:
         # Do not start watchdog or open digest storage before the fork.
         for root in dict.fromkeys(self.roots):
-            self._preloaded[root] = {
-                pkg.fn: pkg for pkg in listdir(root) if pkg.fn is not None
-            }
+            listing = _scan_listing(root)
+            _ = listing.files, listing.projects  # Materialize before fork.
+            self._preloaded[root] = listing
 
     def add_package(
         self, filename: str, stream: t.BinaryIO, *, overwrite: bool = True
@@ -249,7 +249,33 @@ class CachingFileBackend(SimpleFileBackend):
             self.cache_manager.invalidate_file(pkg.fn)
 
     def _initial_listing(self, root: Path) -> PackageListing:
-        return _scan_listing(root, self._preloaded.pop(root, None))
+        cached = self._preloaded.pop(root, None)
+        if cached is None:
+            return _scan_listing(root)
+        if not cached.incremental:
+            return _scan_listing(root, cached.files)
+
+        # Check live membership and order without touching each PkgFile:
+        # even reference counts can force private copies of forked pages.
+        live = PackageListing()
+        entries = _listed_entries(root, listing=live)
+        names = iter(cached.files)
+        expected = next(names, None)
+        prefix = len(os.path.join(root, ""))
+        for entry in entries:
+            name = entry.path[prefix:]
+            if name == expected:
+                expected = next(names, None)
+                continue
+            if name in cached.files or guess_pkgname_and_version(entry.name):
+                entries.close()  # Release scandir before the fallback scan.
+                break
+        else:
+            if live.incremental and live.flat == cached.flat and not expected:
+                return cached
+
+        # The directory changed since the fork. Reuse only exact path matches.
+        return _scan_listing(root, cached.files)
 
     def _listings(self, *, ordered: bool = True) -> t.Iterator[PackageListing]:
         return (
@@ -363,7 +389,7 @@ def listdir(root: Path) -> t.Iterator[PkgFile]:
 
 
 def _scan_listing(
-    root: Path, preloaded: dict[str, PkgFile] | None = None
+    root: Path, preloaded: t.Mapping[str, PkgFile] | None = None
 ) -> PackageListing:
     listing = PackageListing()
     entries = _listed_entries(root, listing=listing)
@@ -507,7 +533,7 @@ def _listed_entries(
     filename: str | None = None,
     *,
     listing: PackageListing | None = None,
-) -> t.Iterator[os.DirEntry[str]]:
+) -> t.Generator[os.DirEntry[str], None, None]:
     # Preserve os.walk's files-first ordering without statting every file.
     start = str(root)
     pending = [start]
@@ -562,7 +588,7 @@ def all_listed_files(root: Path) -> t.Iterator[Path]:
 def valid_packages(
     root: Path,
     files: t.Iterable[Path | os.DirEntry[str]],
-    preloaded: dict[str, PkgFile] | None = None,
+    preloaded: t.Mapping[str, PkgFile] | None = None,
 ) -> t.Iterator[PkgFile]:
     root_name = str(root)
     prefix = len(os.path.join(root_name, ""))
@@ -570,9 +596,12 @@ def valid_packages(
         # Directory membership comes from the worker's live scan. Only the
         # name-derived metadata can be reused, even after a replacement.
         fn = os.fspath(file)
-        if preloaded and (pkg := preloaded.get(fn)) is not None:
-            yield pkg
-            continue
+        relfn = fn[prefix:]
+        if preloaded:
+            pkg = preloaded.get(relfn.replace("\\", "/"))
+            if pkg is not None and pkg.fn == fn:
+                yield pkg
+                continue
         res = guess_pkgname_and_version(file.name)
         if res is not None:
             pkgname, version = res
@@ -581,7 +610,7 @@ def valid_packages(
                 version=version,
                 fn=fn,
                 root=root_name,
-                relfn=fn[prefix:],
+                relfn=relfn,
             )
 
 
