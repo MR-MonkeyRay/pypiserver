@@ -704,6 +704,19 @@ Each worker keeps its own directory index. File changes invalidate it through
 filesystem notifications, so other workers may briefly see the previous listing.
 Use `--backend simple-dir` on mounts that do not deliver these notifications.
 
+For a large `cached-dir` repository with multiple pre-fork workers, set
+`PYPISERVER_PRELOAD_METADATA=1` and preload the application in the master:
+
+```shell
+PYPISERVER_PRELOAD_METADATA=1 gunicorn --preload -w 4 'pypiserver:app(roots=["/srv/packages"])'
+```
+
+The master parses package filenames once and retains the startup snapshot.
+Each worker starts its own watcher and checks the files it can currently see
+before reusing metadata. Uploads and deletions do not require a master restart.
+Leave this setting off for a single worker or without preloading: it adds a
+startup scan and uses memory in the master.
+
 To reuse hashes across workers and restarts on the same POSIX host, point
 `PYPISERVER_CACHE_DIR` at a private, writable directory on a local filesystem
 **outside all package roots**. Only the server account should have write access.

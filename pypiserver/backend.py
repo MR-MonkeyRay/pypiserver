@@ -185,6 +185,14 @@ class CachingFileBackend(SimpleFileBackend):
         super().__init__(config)
 
         self.cache_manager = cache_manager or CacheManager()
+        self._preloaded: dict[Path, dict[str, PkgFile]] = {}
+
+    def preload_metadata(self) -> None:
+        # Do not start watchdog or open digest storage before the fork.
+        for root in dict.fromkeys(self.roots):
+            self._preloaded[root] = {
+                pkg.fn: pkg for pkg in listdir(root) if pkg.fn is not None
+            }
 
     def add_package(self, filename: str, stream: t.BinaryIO) -> None:
         super().add_package(filename, stream)
@@ -195,9 +203,14 @@ class CachingFileBackend(SimpleFileBackend):
         if pkg.fn is not None:
             self.cache_manager.invalidate_file(pkg.fn)
 
+    def _initial_listing(self, root: Path) -> PackageListing:
+        return _scan_listing(root, self._preloaded.pop(root, None))
+
     def _listings(self) -> t.Iterator[PackageListing]:
         return (
-            self.cache_manager.listdir(r, _scan_listing, _refresh_listing)
+            self.cache_manager.listdir(
+                r, self._initial_listing, _refresh_listing
+            )
             for r in self.roots
         )
 
@@ -258,9 +271,12 @@ def listdir(root: Path) -> t.Iterator[PkgFile]:
     yield from valid_packages(root, _listed_entries(root))
 
 
-def _scan_listing(root: Path) -> PackageListing:
+def _scan_listing(
+    root: Path, preloaded: dict[str, PkgFile] | None = None
+) -> PackageListing:
     listing = PackageListing()
-    listing.extend(valid_packages(root, _listed_entries(root, listing=listing)))
+    entries = _listed_entries(root, listing=listing)
+    listing.extend(valid_packages(root, entries, preloaded))
     return listing
 
 
@@ -377,15 +393,22 @@ def all_listed_files(root: Path) -> t.Iterator[Path]:
 
 
 def valid_packages(
-    root: Path, files: t.Iterable[Path | os.DirEntry[str]]
+    root: Path,
+    files: t.Iterable[Path | os.DirEntry[str]],
+    preloaded: dict[str, PkgFile] | None = None,
 ) -> t.Iterator[PkgFile]:
     root_name = str(root)
     prefix = len(os.path.join(root_name, ""))
     for file in files:
+        # Directory membership comes from the worker's live scan. Only the
+        # name-derived metadata can be reused, even after a replacement.
+        fn = os.fspath(file)
+        if preloaded and (pkg := preloaded.get(fn)) is not None:
+            yield pkg
+            continue
         res = guess_pkgname_and_version(file.name)
         if res is not None:
             pkgname, version = res
-            fn = os.fspath(file)
             yield PkgFile(
                 pkgname=pkgname,
                 version=version,
