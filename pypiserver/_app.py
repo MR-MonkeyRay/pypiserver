@@ -8,7 +8,7 @@ import zipfile
 from collections import defaultdict, namedtuple
 from functools import lru_cache
 from io import BytesIO
-from itertools import chain
+from itertools import chain, islice
 from json import dumps
 from urllib.parse import quote, urljoin, urlparse
 from xml.parsers.expat import ExpatError
@@ -341,6 +341,12 @@ def _package_links(packages, base, *, project_page=False):
         except FileNotFoundError:
             # Another worker removed the package after the directory scan.
             continue
+        except (PermissionError, IsADirectoryError, NotADirectoryError) as exc:
+            if project_page:
+                raise
+            # The archive listing may already have sent its first chunk.
+            log.warning("Skipping unreadable package %s: %s", pkg.fn, exc)
+            continue
         label = os.path.basename(pkg.relfn) if project_page else pkg.relfn_unix
         if _plain_path.fullmatch(pkg.relfn_unix):
             yield label, directory + filename
@@ -392,7 +398,6 @@ def simple(project):
 
 @app.route("/packages/")
 @auth("list")
-@batch_digests()
 def list_packages():
     fp = request_fullpath(request)
     packages = sorted(
@@ -401,8 +406,7 @@ def list_packages():
     )
 
     links = _package_links(packages, fp)
-
-    tmpl = """<!DOCTYPE html>
+    header = """<!DOCTYPE html>
 <html lang="en">
     <head>
         <meta charset="utf-8">
@@ -411,13 +415,23 @@ def list_packages():
     </head>
     <body>
         <h1>Index of packages</h1>
-        % for file, href in links:
+"""
+    rows = """% for file, href in links:
             <a href="{{href}}">{{file}}</a><br>
-        % end
-    </body>
-</html>
-    """
-    return template(tmpl, links=links)
+% end
+"""
+    footer = "    </body>\n</html>\n    "
+    # Close the digest batch before yielding to the WSGI server. A slow or
+    # disconnected client must not hold request-local state across writes.
+    chunk = header
+    while True:
+        with batch_digests():
+            page = template(rows, links=islice(links, 256))
+        if not page:
+            yield chunk + footer
+            return
+        yield chunk + page
+        chunk = ""
 
 
 @app.route("/packages/:filename#.*#")

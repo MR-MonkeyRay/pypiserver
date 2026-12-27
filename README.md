@@ -704,6 +704,15 @@ Each worker keeps its own directory index. File changes invalidate it through
 filesystem notifications, so other workers may briefly see the previous listing.
 Use `--backend simple-dir` on mounts that do not deliver these notifications.
 
+For large internal repositories, point installers at `/simple/` so they request
+only the projects they need. Clients listing all projects can reuse the
+`/simple/` ETag with `If-None-Match` on `cached-dir`. The server checks access
+before returning `304 Not Modified`.
+
+Avoid polling `/packages/`: even though it streams the sorted list in batches,
+it checks each file for changes when hashing is enabled. If a file becomes
+unreadable while hashing, the listing skips it and logs a warning.
+
 For a large `cached-dir` repository with multiple pre-fork workers, set
 `PYPISERVER_PRELOAD_METADATA=1` and preload the application in the master:
 
