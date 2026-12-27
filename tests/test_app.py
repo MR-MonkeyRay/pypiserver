@@ -793,7 +793,8 @@ def test_cache_control_set(root):
 
 
 @pytest.mark.parametrize("short_body", [False, True])
-def test_incomplete_upload_keeps_previous_archive(root, app, short_body):
+@pytest.mark.parametrize("size", [7, 512 * 1024])
+def test_incomplete_upload_keeps_previous_archive(root, app, short_body, size):
     from io import BytesIO
 
     app._pypiserver_config.overwrite = True
@@ -802,7 +803,7 @@ def test_incomplete_upload_keeps_previous_archive(root, app, short_body):
     body = (
         b'--xyz\r\nContent-Disposition: form-data; name=":action"\r\n\r\n'
         b'file_upload\r\n--xyz\r\nContent-Disposition: form-data; '
-        b'name="content"; filename="demo-1.zip"\r\n\r\npartial'
+        b'name="content"; filename="demo-1.zip"\r\n\r\n' + b"x" * size
     )
     if short_body:
         body += b"\r\n--xyz--\r\n"
@@ -814,6 +815,116 @@ def test_incomplete_upload_keeps_previous_archive(root, app, short_body):
     result = req.get_response(app)
     assert result.status_int == 400
     assert target.read_binary() == b"complete"
+    assert not list(pathlib.Path(root).glob(".upload-*"))
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_large_upload_with_signature(tmp_path, testapp, conflict):
+    package = "demo-1.zip"
+    payload = bytes(range(256)) * 4096 + b"\r\n--not-the-boundary\r\n"
+    sig = b"signature" * 1000
+    target = tmp_path / package
+    if conflict:
+        target.write_bytes(b"original")
+    testapp.post(
+        "/",
+        params={":action": "file_upload"},
+        upload_files=[
+            ("content", package, payload),
+            ("gpg_signature", package + ".asc", sig),
+        ],
+        status=409 if conflict else 200,
+    )
+    assert target.read_bytes() == (b"original" if conflict else payload)
+    signature = tmp_path / (package + ".asc")
+    if conflict:
+        assert not signature.exists()
+    else:
+        assert signature.read_bytes() == sig
+    assert not list(tmp_path.glob(".upload-*"))
+
+
+@pytest.mark.parametrize(
+    "name, suffix",
+    [
+        (b"demo-1.zip%0A", b""),
+        (b"demo-1.zip", b"\r\n--boundary--suffix\r\nmore data"),
+    ],
+)
+def test_malformed_streamed_upload_is_not_published(tmp_path, app, name, suffix):
+    app._pypiserver_config.overwrite = True
+    path = tmp_path / "demo-1.zip"
+    path.write_bytes(b"previous")
+    body = (
+        b'--boundary\r\nContent-Disposition: form-data; name=":action"\r\n\r\n'
+        b'file_upload\r\n--boundary\r\nContent-Disposition: form-data; '
+        b'name="content"; filename="' + name + b'"\r\n\r\n'
+    )
+    body += b"x" * (256 * 1024 - len(body) - 6)
+    body += suffix + b"\r\n--boundary--\r\n"
+    req = webtest.TestRequest.blank(
+        "/", method="POST", content_type="multipart/form-data; boundary=boundary"
+    )
+    req.body = body
+    assert req.get_response(app).status_int == 400
+    assert list(tmp_path.iterdir()) == [path]
+    assert path.read_bytes() == b"previous"
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_streamed_upload_with_late_action(tmp_path, app, chunked):
+    from io import BytesIO
+
+    class ShortReads(BytesIO):
+        def read(self, size):
+            return super().read(min(size, 17))
+
+    payload = b"x" * (256 * 1024) + b"\r\n--almost\r\nend"
+    body = (
+        b'--boundary\r\nContent-Disposition: form-data; name="content"; '
+        b'filename="demo-1.zip"\r\n\r\n' + payload + b'\r\n--boundary\r\n'
+        b'Content-Disposition: form-data; name=":action"\r\n\r\n'
+        b'file_upload\r\n--boundary--\r\n'
+    )
+    req = webtest.TestRequest.blank(
+        "/",
+        method="POST",
+        content_type='multipart/form-data; boundary="boundary"',
+    )
+    if chunked:
+        req.headers["Transfer-Encoding"] = "chunked"
+        req.environ["wsgi.input_terminated"] = True
+    else:
+        req.content_length = len(body)
+    stream = ShortReads(body if chunked else body + b"next request")
+    req.environ["wsgi.input"] = stream
+    assert req.get_response(app).status_int == 200
+    assert stream.tell() == len(body)
+    assert (tmp_path / "demo-1.zip").read_bytes() == payload
+
+
+def test_large_doc_validation_on_readonly_root(tmp_path, testapp, monkeypatch):
+    import errno
+    import zipfile
+    from io import BytesIO
+
+    real_open = os.open
+
+    def readonly(path, *args, **kwargs):
+        if pathlib.Path(path).parent == tmp_path:
+            raise OSError(errno.EROFS, "read only")
+        return real_open(path, *args, **kwargs)
+
+    archive = BytesIO()
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("index.html", b"x" * (512 * 1024))
+    monkeypatch.setattr(os, "open", readonly)
+    testapp.post(
+        "/",
+        params={":action": "doc_upload"},
+        upload_files=[("content", "docs.zip", archive.getvalue())],
+    )
+    assert not list(tmp_path.iterdir())
 
 
 def test_upload_noAction(testapp):

@@ -927,6 +927,15 @@ wheels = [
 ]
 
 [[package]]
+name = "multipart"
+version = "2.0.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1a/35/7b109a5d624506a4b278df24fa0b25fb5b0d36482e7f827b6dd373070cad/multipart-2.0.2.tar.gz", hash = "sha256:4bf489439b5b97d7e1b4694a0d7b13179657c23c48178be6c5e4cd3c5d12bd4e", size = 44378, upload-time = "2026-11-28T09:41:16.968Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8b/a9/a8f257bcf66186425704c2006a049414a4ba829aaff10518c0870b1f5987/multipart-2.0.2-py3-none-any.whl", hash = "sha256:5b1f83e45cf3c77a1df208c2ef4bab91c3bc315cee916497ef6f21056b19483d", size = 16941, upload-time = "2026-11-28T09:41:15.183Z" },
+]
+
+[[package]]
 name = "mypy"
 version = "1.19.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1085,6 +1094,7 @@ dependencies = [
     { name = "defusedxml" },
     { name = "importlib-resources", marker = "python_full_version < '3.12'" },
     { name = "legacy-cgi", marker = "python_full_version >= '3.13'" },
+    { name = "multipart" },
     { name = "packaging" },
     { name = "pip" },
 ]
@@ -1135,6 +1145,7 @@ requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "importlib-resources", marker = "python_full_version >= '3.10' and python_full_version < '3.12'", specifier = ">=6.5.2" },
     { name = "legacy-cgi", marker = "python_full_version >= '3.13'", specifier = ">=2.6.4" },
+    { name = "multipart", specifier = ">=2.0.2,<3" },
     { name = "packaging", specifier = ">=26.0" },
     { name = "passlib", marker = "extra == 'passlib'", specifier = "==1.7.4" },
     { name = "pip", specifier = ">=26.0.1" },

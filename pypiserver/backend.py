@@ -2,6 +2,7 @@ import abc
 import errno
 import functools
 import hashlib
+import io
 import itertools
 import logging
 import os
@@ -9,6 +10,7 @@ import secrets
 import shutil
 import stat
 import typing as t
+from contextlib import contextmanager
 from pathlib import Path
 
 from .cache import ENABLE_CACHING, CacheManager, PackageListing
@@ -343,14 +345,36 @@ class CachingFileBackend(SimpleFileBackend):
             raise
 
 
+class _StagedUpload(io.BufferedRandom):
+    """Only files created by the server may be published without copying."""
+
+    path: Path
+
+
+@contextmanager
+def staged_upload(root: Path) -> t.Iterator[_StagedUpload]:
+    path = root / f".upload-{secrets.token_hex(16)}"
+
+    def private_open(name: str, flags: int) -> int:
+        return os.open(name, flags, 0o600)
+
+    raw = io.FileIO(path, "x+", opener=private_open)
+    try:
+        with raw, _StagedUpload(raw) as stream:
+            stream.path = path
+            yield stream
+    finally:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("Cannot clean up staged upload %s: %s", path, exc)
+
+
 def write_file(
     fh: t.BinaryIO, destination: PathLike, *, overwrite: bool = True
 ) -> None:
     """Publish a complete archive without exposing partial writes."""
     path = Path(destination)
-    # Same filesystem for atomic publication; hidden from package scans.
-    staging = path.with_name(f".upload-{secrets.token_hex(16)}")
-    offset = fh.tell()
     previous = None
     if overwrite:
         try:
@@ -362,35 +386,55 @@ def write_file(
                 path, os.W_OK
             ):
                 raise PermissionError(f"Cannot replace {path}")
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
-    fd = os.open(staging, flags, 0o666 if previous is None else 0o600)
-    try:
-        with os.fdopen(fd, "wb") as dest:
-            try:
-                shutil.copyfileobj(fh, dest, length=2**20)
-            finally:
-                fh.seek(offset)
-            if previous is not None and os.name == "posix":
-                dest.flush()
-                current = os.fstat(fd)
-                if (current.st_uid, current.st_gid) != (
-                    previous.st_uid,
-                    previous.st_gid,
-                ):
-                    os.fchown(fd, previous.st_uid, previous.st_gid)
-                os.fchmod(fd, previous.st_mode & 0o777)
-        if overwrite:
-            os.replace(staging, path)
-        elif os.name == "nt":
-            os.rename(staging, path)  # Windows refuses an existing target.
-        else:
-            # Unlike POSIX rename, link never replaces another publisher.
-            os.link(staging, path)
-    finally:
+    if (
+        isinstance(fh, _StagedUpload)
+        and fh.path.parent == path.parent
+        and fh.tell() == 0
+    ):
+        _publish(fh, path, previous, overwrite)
+        return
+    offset = fh.tell()
+    with staged_upload(path.parent) as dest:
         try:
-            staging.unlink(missing_ok=True)
-        except OSError as exc:
-            log.warning("Cannot clean up staged upload %s: %s", staging, exc)
+            shutil.copyfileobj(fh, dest, length=2**20)
+        finally:
+            fh.seek(offset)
+        _publish(dest, path, previous, overwrite)
+
+
+def _publish(
+    stream: _StagedUpload,
+    path: Path,
+    previous: os.stat_result | None,
+    overwrite: bool,
+) -> None:
+    stream.flush()
+    if os.name == "posix":
+        fd = stream.fileno()
+        if previous is not None:
+            current = os.fstat(fd)
+            if (current.st_uid, current.st_gid) != (
+                previous.st_uid,
+                previous.st_gid,
+            ):
+                os.fchown(fd, previous.st_uid, previous.st_gid)
+            mode = previous.st_mode
+        else:
+            # Ask the filesystem for the creation mode without changing the
+            # process-wide umask or exposing unvalidated upload bytes.
+            probe = stream.path.with_suffix(".mode")
+            with probe.open("xb") as empty:
+                os.unlink(probe)
+                mode = os.fstat(empty.fileno()).st_mode
+        os.fchmod(fd, mode & 0o777)
+    stream.close()
+    if overwrite:
+        os.replace(stream.path, path)
+    elif os.name == "nt":
+        os.rename(stream.path, path)  # Windows refuses an existing target.
+    else:
+        # Unlike POSIX rename, link never replaces another publisher.
+        os.link(stream.path, path)
 
 
 def listdir(root: Path) -> t.Iterator[PkgFile]:
