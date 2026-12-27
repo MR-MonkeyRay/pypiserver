@@ -332,6 +332,34 @@ def test_version_only_upload_keeps_index_after_ordered_read(tmp_path, nested):
         backend.backend.cache_manager.close()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Incremental POSIX scans")
+def test_snapshot_after_batched_removals_and_republication(tmp_path):
+    from pypiserver.backend import _refresh_listing, _scan_listing
+
+    original = tmp_path / "original-1.zip"
+    original.touch()
+    old = _scan_listing(tmp_path)
+    assert set(old.projects) == {"original"}
+    paths = [tmp_path / f"pkg{i}-1.zip" for i in range(1025)]
+    for path in paths:
+        path.touch()
+    first = _refresh_listing(tmp_path, old, {str(p) for p in paths[:600]})
+    original.unlink()
+    second = _refresh_listing(
+        tmp_path, first, {str(original), *(str(p) for p in paths[600:])}
+    )
+    assert len(second) == len(second.files) == len(second.projects) == 1025
+    assert original.name not in second.files
+    assert {p.fn for p in second} == {str(p) for p in paths}
+    original.touch()
+    paths[0].unlink()
+    third = _refresh_listing(tmp_path, second, {str(original), str(paths[0])})
+    assert third.files[original.name].pkgname == "original"
+    assert "pkg0" not in third.projects and "pkg0" in second.projects
+    assert set(first.projects) == {"original", *(f"pkg{i}" for i in range(600))}
+    assert list(old.files) == [original.name]
+
+
 def test_refresh_keeps_previous_project_and_file_snapshots(indexed):
     backend = indexed.backend
     before = next(backend._listings())
