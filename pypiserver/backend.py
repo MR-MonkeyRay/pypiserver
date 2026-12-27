@@ -10,7 +10,11 @@ from pathlib import Path
 
 from .cache import ENABLE_CACHING, CacheManager, PackageListing
 from .core import PkgFile
-from .pkg_helpers import guess_pkgname_and_version, normalize_pkgname
+from .pkg_helpers import (
+    guess_pkgname_and_version,
+    is_listed_path,
+    normalize_pkgname,
+)
 
 if t.TYPE_CHECKING:
     from .config import _ConfigCommon as Configuration
@@ -180,21 +184,18 @@ class CachingFileBackend(SimpleFileBackend):
 
     def add_package(self, filename: str, stream: t.BinaryIO) -> None:
         super().add_package(filename, stream)
-        self._invalidate(self.roots[0] / filename)
+        self.cache_manager.invalidate_file(self.roots[0] / filename)
 
     def remove_package(self, pkg: PkgFile) -> None:
         super().remove_package(pkg)
         if pkg.fn is not None:
-            self._invalidate(Path(pkg.fn))
-
-    def _invalidate(self, path: Path) -> None:
-        self.cache_manager.invalidate_file(path)
-        for root in self.roots:
-            if path.is_relative_to(root):
-                self.cache_manager.invalidate_root_cache(root)
+            self.cache_manager.invalidate_file(pkg.fn)
 
     def _listings(self) -> t.Iterator[PackageListing]:
-        return (self.cache_manager.listdir(r, listdir) for r in self.roots)
+        return (
+            self.cache_manager.listdir(r, _scan_listing, _refresh_listing)
+            for r in self.roots
+        )
 
     def get_all_packages(self) -> t.Iterable[PkgFile]:
         return itertools.chain.from_iterable(self._listings())
@@ -227,7 +228,7 @@ class CachingFileBackend(SimpleFileBackend):
                 pkg.fn, self.hash_algo, digest_file
             )
         except FileNotFoundError:
-            self._invalidate(Path(pkg.fn))
+            self.cache_manager.invalidate_file(pkg.fn)
             raise
 
 
@@ -250,8 +251,74 @@ def listdir(root: Path) -> t.Iterator[PkgFile]:
     yield from valid_packages(root, _listed_entries(root))
 
 
+def _scan_listing(root: Path) -> PackageListing:
+    listing = PackageListing()
+    listing.extend(valid_packages(root, _listed_entries(root, listing=listing)))
+    return listing
+
+
+def _refresh_listing(
+    root: Path, listing: PackageListing, changed: set[str]
+) -> PackageListing:
+    added: dict[str, PkgFile] = {}
+    removed = set()
+    for filename in changed:
+        path = Path(filename)
+        relative = path.relative_to(root)
+        if not is_listed_path(relative):
+            continue
+        if "\\" in relative.as_posix() or path.is_symlink():
+            return _scan_listing(root)
+        existing = listing.files.get(relative.as_posix())
+        if path.is_file():
+            if existing is None:
+                if any((root / p).is_symlink() for p in relative.parents):
+                    continue
+                for pkg in valid_packages(root, [path]):
+                    added[filename] = pkg
+        elif existing is not None:
+            removed.add(filename)
+    if not added and not removed:
+        return listing
+    # Preserve scan order for RPC and tied versions. A previously empty
+    # nested directory has no insertion point in the old snapshot.
+    if not added:
+        return PackageListing(p for p in listing if p.fn not in removed)
+    parents = {os.path.dirname(name) for name in added}
+    pending = parents.copy()
+    result = PackageListing()
+
+    prefix = len(os.path.join(root, ""))
+
+    def append_directory(parent: str) -> None:
+        pending.remove(parent)
+        for name in os.listdir(parent):
+            path = os.path.join(parent, name)
+            if path not in removed:
+                relpath = path[prefix:].replace(os.sep, "/")
+                pkg = added.get(path) or listing.files.get(relpath)
+                if pkg is not None:
+                    result.append(pkg)
+
+    try:
+        if str(root) in pending:
+            append_directory(str(root))
+        for pkg in listing:
+            parent = os.path.dirname(pkg.fn)
+            if parent in pending:
+                append_directory(parent)
+            if parent not in parents and pkg.fn not in removed:
+                result.append(pkg)
+    except OSError:
+        return _scan_listing(root)
+    return _scan_listing(root) if pending else result
+
+
 def _listed_entries(
-    root: Path, filename: str | None = None
+    root: Path,
+    filename: str | None = None,
+    *,
+    listing: PackageListing | None = None,
 ) -> t.Iterator[os.DirEntry[str]]:
     # Preserve os.walk's files-first ordering without statting every file.
     start = str(root)
@@ -275,6 +342,12 @@ def _listed_entries(
                 if entry.name.startswith("."):
                     continue
                 try:
+                    # Target changes can affect even dangling file symlinks.
+                    # Literal backslashes may alias a different download path.
+                    if listing is not None and (
+                        entry.is_symlink() or "\\" in entry.name
+                    ):
+                        listing.incremental = False
                     if entry.is_dir(follow_symlinks=False):
                         directories.append(entry.path)
                     elif filename is None or entry.name == filename:
