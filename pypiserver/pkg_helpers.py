@@ -1,6 +1,7 @@
 import os
 import re
 import typing as t
+from functools import lru_cache
 from pathlib import PurePath
 from urllib.parse import quote
 
@@ -36,6 +37,7 @@ def _parse_version_parts(s):
     yield "*final"  # ensure that alpha/beta/candidate are before final
 
 
+@lru_cache(maxsize=4096)
 def parse_version(s: str) -> tuple:
     parts = []
     for part in _parse_version_parts(s.lower()):
