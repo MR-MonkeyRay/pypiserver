@@ -80,6 +80,28 @@ def test_scan_and_conflict_checks_preserve_visibility(tmp_path):
         assert not backend.exists(name)
 
 
+@pytest.mark.parametrize("trust_links", ["0", "1"])
+def test_live_conflicts_across_flat_and_nested_roots(
+    tmp_path, monkeypatch, trust_links
+):
+    monkeypatch.setenv("PYPISERVER_TRUST_DIR_LINKS", trust_links)
+    roots = [tmp_path / "first", tmp_path / "second"]
+    for root in roots:
+        root.mkdir()
+    backend = SimpleFileBackend(Namespace(roots=roots, hash_algo=None))
+    name = "new-1.zip"
+    assert not backend.exists(name)
+    path = roots[1] / name
+    path.touch()
+    assert backend.exists(name)
+    path.unlink()
+    assert not backend.exists(name)
+    create_path(roots[1], Path("nested") / name)
+    assert backend.exists(name)
+    (roots[1] / "nested" / name).unlink()
+    assert not backend.exists(name)
+
+
 def test_upload_check_does_not_ignore_unreadable_directory(
     tmp_path, monkeypatch
 ):
