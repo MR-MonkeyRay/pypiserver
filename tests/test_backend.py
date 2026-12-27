@@ -170,6 +170,43 @@ def test_index_keeps_order_and_visibility(indexed):
     assert indexed.package_count() == 2
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Incremental POSIX scans")
+def test_addition_respects_reordered_unrelated_releases(indexed, monkeypatch):
+    root = indexed.backend.roots[0]
+    for name in ("other-1.zip", "other-1.tar.gz"):
+        (root / name).touch()
+    old = [p.relfn for p in indexed.find_project_packages("other")]
+    indexed.add_package("fresh-1.zip", BytesIO(b"x"))
+    original = os.listdir
+
+    def reordered(directory):
+        if directory == str(root):
+            return ["fresh-1.zip", *reversed(old), "nested"]
+        return original(directory)
+
+    monkeypatch.setattr(os, "listdir", reordered)
+    current = [p.relfn for p in indexed.find_project_packages("other")]
+    assert current == old[::-1]
+
+
+def test_refresh_keeps_previous_project_and_file_snapshots(indexed):
+    backend = indexed.backend
+    before = next(backend._listings())
+    old_files = before.files
+    old_project = before.projects["demo-pkg"]
+    name = "demo.pkg-2.1.zip"
+    indexed.add_package(name, BytesIO(b"new version"))
+    after = next(backend._listings())
+    assert name not in old_files
+    assert [p.version for p in old_project] == ["1.0"]
+    assert [p.version for p in after.projects["demo-pkg"]] == ["2.1", "1.0"]
+    indexed.remove_package(after.files[name])
+    assert name in after.files
+    assert [p.version for p in after.projects["demo-pkg"]] == ["2.1", "1.0"]
+    assert indexed.find_file(name) is None
+    assert indexed.get_projects() == {"demo-pkg"}
+
+
 def test_refresh_preserves_snapshot_and_scan_order(indexed):
     first, second = indexed.backend.roots
     old = list(indexed.get_all_packages())

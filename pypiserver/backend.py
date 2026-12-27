@@ -303,38 +303,68 @@ def _refresh_listing(
             removed.add(filename)
     if not added and not removed:
         return listing
-    # Preserve scan order for RPC and tied versions. A previously empty
-    # nested directory has no insertion point in the old snapshot.
-    if not added:
-        return PackageListing(p for p in listing if p.fn not in removed)
-    parents = {os.path.dirname(name) for name in added}
-    pending = parents.copy()
-    result = PackageListing()
-
+    # Readers may still be iterating the previous snapshot.
+    files = listing.files.copy()
+    affected = set()
     prefix = len(os.path.join(root, ""))
+    for filename in removed:
+        affected.add(files.pop(filename[prefix:]).pkgname_norm)
+    for pkg in added.values():
+        files[pkg.relfn_unix] = pkg
+        affected.add(pkg.pkgname_norm)
 
-    def append_directory(parent: str) -> None:
-        pending.remove(parent)
-        for name in os.listdir(parent):
-            path = os.path.join(parent, name)
-            if path not in removed:
-                relpath = path[prefix:].replace(os.sep, "/")
-                pkg = added.get(path) or listing.files.get(relpath)
-                if pkg is not None:
-                    result.append(pkg)
+    result = PackageListing()
+    result.files = files
+    if not added:
+        result.extend(pkg for pkg in listing if pkg.fn not in removed)
+    else:
+        # Preserve filesystem order for RPC and tied releases. Avoid path
+        # construction for every file in a large, flat repository.
+        parents = {os.path.dirname(name) for name in added}
+        pending = parents.copy()
 
-    try:
-        if str(root) in pending:
-            append_directory(str(root))
-        for pkg in listing:
-            parent = os.path.dirname(pkg.fn)
-            if parent in pending:
-                append_directory(parent)
-            if parent not in parents and pkg.fn not in removed:
-                result.append(pkg)
-    except OSError:
-        return _scan_listing(root)
-    return _scan_listing(root) if pending else result
+        def append_directory(parent: str) -> None:
+            pending.remove(parent)
+            base = os.path.join(parent, "")[prefix:]
+            names = os.listdir(parent)
+            keys = (base + name for name in names) if base else names
+            result.extend(filter(None, map(files.get, keys)))
+
+        try:
+            if str(root) in pending:
+                append_directory(str(root))
+            if len(result) != len(files):
+                for pkg in listing:
+                    parent = os.path.dirname(pkg.fn)
+                    if parent in pending:
+                        append_directory(parent)
+                    if parent not in parents and pkg.fn not in removed:
+                        result.append(pkg)
+        except OSError:
+            return _scan_listing(root)
+        if pending or len(result) != len(files):
+            return _scan_listing(root)
+
+    if "projects" in vars(listing):
+        # Additions can reorder unrelated entries in the same directory.
+        # Deletions preserve relative order, so only replace changed buckets.
+        if not added:
+            projects = listing.projects.copy()
+            for project in affected:
+                remaining = [
+                    p for p in projects[project] if p.fn not in removed
+                ]
+                if remaining:
+                    projects[project] = remaining
+                else:
+                    del projects[project]
+            result.projects = projects
+        if all(
+            (name in listing.projects) == (name in result.projects)
+            for name in affected
+        ):
+            result.revision = listing.revision
+    return result
 
 
 def _listed_entries(
