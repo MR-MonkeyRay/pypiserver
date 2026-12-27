@@ -117,6 +117,45 @@ def indexed(tmp_path, monkeypatch):
         backend.backend.cache_manager.close()
 
 
+def test_preload_reuses_only_visible_paths(tmp_path, monkeypatch):
+    from pypiserver import backend
+
+    monkeypatch.setenv("PYPISERVER_PRELOAD_METADATA", "1")
+    retained = tmp_path / "Demo_pkg-1.0.zip"
+    removed = tmp_path / "old-2.zip"
+    retained.write_bytes(b"before")
+    removed.touch()
+    scanned = []
+    scan = backend.listdir
+
+    def record_scan(root):
+        scanned.append(root)
+        return scan(root)
+
+    monkeypatch.setattr(backend, "listdir", record_scan)
+    application = app(roots=[tmp_path], backend_arg="cached-dir")
+    assert scanned == [tmp_path.resolve()]
+    proxy = application._pypiserver_config.backend
+    removed.unlink()
+    retained.write_bytes(b"replacement")
+    (tmp_path / "new-3.zip").touch()
+    parse = backend.guess_pkgname_and_version
+
+    def parse_new(name):
+        assert name != retained.name, "reparsed a preloaded filename"
+        return parse(name)
+
+    monkeypatch.setattr(backend, "guess_pkgname_and_version", parse_new)
+    try:
+        assert proxy.get_projects() == {"demo-pkg", "new"}
+        pkg = next(iter(proxy.find_project_packages("demo-pkg")))
+        assert pkg.fname_and_hash == retained.name + "#" + digest_file(
+            retained, "sha256"
+        )
+    finally:
+        proxy.backend.cache_manager.close()
+
+
 def test_index_keeps_order_and_visibility(indexed):
     assert indexed.package_count() == 3
     assert indexed.get_projects() == {"demo-pkg"}

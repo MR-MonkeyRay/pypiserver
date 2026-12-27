@@ -1,9 +1,11 @@
 import functools
+import os
 import pathlib
 import re as _re
 import sys
 import typing as t
 
+from pypiserver.backend import BackendProxy, CachingFileBackend
 from pypiserver.bottle_wrapper import Bottle
 from pypiserver.config import Config, RunConfig, strtobool
 
@@ -128,6 +130,13 @@ def app(**kwargs: t.Any) -> Bottle:
 
 def app_from_config(config: RunConfig) -> Bottle:
     """Construct a bottle app from the provided RunConfig."""
+    if os.environ.get("PYPISERVER_PRELOAD_METADATA") == "1":
+        backend = config.backend
+        if isinstance(backend, BackendProxy):
+            backend = backend.backend
+        if isinstance(backend, CachingFileBackend):
+            backend.preload_metadata()
+
     # The _app module instantiates a Bottle instance directly when it is
     # imported. That is `_app.app`. We directly mutate some global variables
     # on the imported `_app` module so that its endpoints will behave as
