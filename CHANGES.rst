@@ -4,6 +4,18 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+2.5.0 (2026-12-27)
+--------------------------
+
+- Use ``pypi-server run --auto-subdir`` to store new uploads and signatures
+  in directories named after normalized Python projects.
+- Preview existing package moves with ``pypi-server organize DIRECTORY``.
+  Add ``--execute`` to apply them after checking for conflicts.
+- Keep flat download URLs working after organizing packages. Exact paths
+  take precedence across all configured package directories.
+- Recognize legacy archive names such as ``aaa_bbb_0.0.1.tar.gz`` as
+  version ``0.0.1`` of ``aaa-bbb``.
+
 2.4.3 (2026-11-08)
 --------------------------
 

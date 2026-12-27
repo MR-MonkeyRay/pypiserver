@@ -439,6 +439,13 @@ _CONFIG_TEST_PARAMS: t.Tuple[ConfigTestCase, ...] = (
         exp_config_type=RunConfig,
         exp_config_values={"overwrite": True},
     ),
+    ConfigTestCase(
+        case="Run: group uploads by project",
+        args=["run", "--auto-subdir"],
+        legacy_args=["--auto-subdir"],
+        exp_config_type=RunConfig,
+        exp_config_values={"auto_subdir": True},
+    ),
     # hash-algo
     ConfigTestCase(
         case="Run: hash-algo unspecified",
@@ -705,6 +712,11 @@ class ConfigErrorCase(t.NamedTuple):
 
 
 _CONFIG_ERROR_CASES = (
+    ConfigErrorCase(
+        case="Organize requires an explicit directory",
+        args=["organize", "--execute"],
+        exp_txt="package_directory",
+    ),
     *(
         ConfigErrorCase(
             case=f"Invalid hash algo: {val}",

@@ -9,10 +9,10 @@ from pypiserver.backend import BackendProxy, CachingFileBackend
 from pypiserver.bottle_wrapper import Bottle
 from pypiserver.config import Config, RunConfig, strtobool
 
-__version__ = "2.4.3"
+__version__ = "2.5.0"
 version = __version__
 __version_info__ = tuple(_re.split("[.-]", __version__))
-__updated__ = "2026-11-08 22:27:35"
+__updated__ = "2026-12-27 09:08:03"
 
 __title__ = "pypiserver"
 __summary__ = "A minimal PyPI server for use with pip/easy_install."
@@ -216,6 +216,7 @@ def paste_app_factory(_global_config, **local_conf):
         # redirect_to_fallback is a deprecated argument for disable_fallback
         "redirect_to_fallback": to_bool,
         "overwrite": to_bool,
+        "auto_subdir": to_bool,
         "authenticate": functools.partial(to_list, sep=" "),
         # authenticated is a deprecated argument for authenticate
         "authenticated": functools.partial(to_list, sep=" "),

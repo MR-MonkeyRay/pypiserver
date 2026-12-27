@@ -670,6 +670,67 @@ def test_file_removed_while_rendering_links(
         backend.cache_manager.close()
 
 
+@pytest.mark.parametrize("backend", ["simple-dir", "cached-dir"])
+def test_flat_download_after_organize(tmp_path, backend):
+    from pypiserver import app
+
+    names = [
+        "aaa_bbb_0.0.1.tar.gz",
+        "aaa-bbb-0.0.1.tar.gz",
+        "AAA_BBB-0.0.2-py3-none-any.whl",
+        "AAA_BBB-0.0.2-py3-none-any.whl.asc",
+    ]
+    for name in names:
+        (tmp_path / name).write_bytes(name.encode())
+    __main__.main(["organize", "--execute", str(tmp_path)])
+    application = app(roots=[tmp_path], backend_arg=backend, cache_control=60)
+    config = application._pypiserver_config
+    client = webtest.TestApp(application)
+    try:
+        page = client.get("/simple/aaa-bbb/")
+        for name in names:
+            old = f"/packages/{name}"
+            new = f"/packages/aaa-bbb/{name}"
+            page.mustcontain(new, no=[old])
+            response = client.get(old, status=200)
+            assert response.body == client.get(new).body == name.encode()
+            assert response.headers["Cache-Control"] == "public, max-age=60"
+            assert client.head(old).content_length == len(name)
+            partial = client.get(old, headers={"Range": "bytes=1-3"}, status=206)
+            assert partial.body == name.encode()[1:4]
+            client.get(
+                old,
+                headers={"If-Modified-Since": response.headers["Last-Modified"]},
+                status=304,
+            )
+        client.get(f"/packages/legacy/{names[0]}", status=404)
+        client.get("/packages/aaa_bbb-0.0.1.tar.gz", status=404)
+        config.authenticate = ["download"]
+        client.get(f"/packages/{names[0]}", status=401)
+    finally:
+        if backend == "cached-dir":
+            config.backend.backend.cache_manager.close()
+
+
+@pytest.mark.parametrize("backend", ["simple-dir", "cached-dir"])
+def test_exact_download_in_later_root_beats_archived_copy(tmp_path, backend):
+    from pypiserver import app
+
+    first, second = tmp_path / "first", tmp_path / "second"
+    for root in (first, second):
+        (root / "demo").mkdir(parents=True)
+        (root / "demo/demo-1.zip").write_bytes(root.name.encode())
+    (second / "demo-1.zip").write_bytes(b"original")
+    application = app(roots=[first, second], backend_arg=backend)
+    client = webtest.TestApp(application)
+    try:
+        assert client.get("/packages/demo-1.zip").body == b"original"
+        assert client.get("/packages/demo/demo-1.zip").body == b"first"
+    finally:
+        if backend == "cached-dir":
+            application._pypiserver_config.backend.backend.cache_manager.close()
+
+
 @pytest.mark.parametrize("ranged", [False, True])
 def test_download_metadata_matches_opened_archive(
     tmp_path, testapp, monkeypatch, ranged
@@ -816,6 +877,95 @@ def test_incomplete_upload_keeps_previous_archive(root, app, short_body, size):
     assert result.status_int == 400
     assert target.read_binary() == b"complete"
     assert not list(pathlib.Path(root).glob(".upload-*"))
+
+
+@pytest.mark.parametrize("backend", ["simple-dir", "cached-dir"])
+def test_auto_subdir_upload(tmp_path, backend):
+    from pypiserver import app
+
+    application = app(
+        roots=[tmp_path],
+        backend_arg=backend,
+        auto_subdir=True,
+        authenticate=[],
+        password_file=".",
+    )
+    client = webtest.TestApp(application)
+    config = application._pypiserver_config
+    flat = tmp_path / "aaa_bbb-0.0.0.tar.gz"
+    flat.write_bytes(b"original")
+    names = ["aaa_bbb_0.0.1.tar.gz", "aaa-bbb-0.0.1.tar.gz"]
+    wheel = "AAA_BBB-0.0.2-py3-none-any.whl"
+    folder = tmp_path / "aaa-bbb"
+
+    def upload(name, data, status=200, signature=False):
+        files = [("content", name, data)]
+        if signature:
+            files.append(("gpg_signature", name + ".asc", b"sig"))
+        client.post(
+            "/",
+            params={":action": "file_upload"},
+            upload_files=files,
+            status=status,
+        )
+
+    try:
+        client.get("/simple/aaa-bbb/").mustcontain(flat.name)
+        for name in names:
+            upload(name, name.encode())
+            assert (folder / name).read_bytes() == name.encode()
+            url = f"/packages/aaa-bbb/{name}"
+            client.get("/simple/aaa-bbb/").mustcontain(url)
+            assert client.get(url).body == name.encode()
+        releases = client.get("/aaa-bbb/json").json["releases"]
+        paths = {urlparse(item["url"]).path for item in releases["0.0.1"]}
+        assert paths == {f"/packages/aaa-bbb/{n}" for n in names}
+        upload(wheel, b"w" * 524288, signature=True)
+        assert (folder / wheel).read_bytes() == b"w" * 524288
+        assert (folder / (wheel + ".asc")).read_bytes() == b"sig"
+        upload("AAA..__bbb-0.0.3.zip", b"third")
+        assert (folder / "AAA..__bbb-0.0.3.zip").read_bytes() == b"third"
+        assert len(client.get("/simple/").html("a")) == 1
+        upload(names[0], b"conflict", status=409)
+        upload(flat.name, b"conflict", status=409)
+        assert flat.read_bytes() == b"original"
+        config.overwrite = True
+        upload(names[0], b"replacement")
+        replaced = client.get(f"/packages/aaa-bbb/{names[0]}")
+        assert replaced.body == b"replacement"
+        upload(flat.name, b"updated", signature=True)
+        assert client.get(f"/packages/{flat.name}").body == b"updated"
+        assert (tmp_path / (flat.name + ".asc")).read_bytes() == b"sig"
+        assert not (folder / flat.name).exists()
+        assert not list(tmp_path.rglob(".upload-*"))
+    finally:
+        if backend == "cached-dir":
+            config.backend.backend.cache_manager.close()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires POSIX symlinks")
+def test_auto_subdir_does_not_follow_symlinks(tmp_path):
+    from pypiserver import app
+
+    root = tmp_path / "packages"
+    root.mkdir()
+    (root / "aaa-bbb").symlink_to(tmp_path, target_is_directory=True)
+    application = app(
+        roots=[root],
+        backend_arg="simple-dir",
+        auto_subdir=True,
+        authenticate=[],
+        password_file=".",
+    )
+    client = webtest.TestApp(application)
+    name = "aaa_bbb-1.zip"
+    client.post(
+        "/",
+        params={":action": "file_upload"},
+        upload_files=[("content", name, b"data")],
+        status=409,
+    )
+    assert not (tmp_path / name).exists()
 
 
 @pytest.mark.parametrize("conflict", [False, True])

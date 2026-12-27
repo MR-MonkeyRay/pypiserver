@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import IO, Any
 from wsgiref.simple_server import WSGIRequestHandler
 
-from pypiserver.config import Config, UpdateConfig
+from pypiserver.config import Config, OrganizeConfig, UpdateConfig
 
 log = logging.getLogger("pypiserver.main")
 
@@ -139,8 +139,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         stream=config.log_stream,
     )
 
-    # Check to see if we were asked to run an update command instead of running
-    # the server
+    if isinstance(config, OrganizeConfig):
+        from pypiserver.manage import organize_packages
+
+        try:
+            organize_packages(config.package_root, dry_run=not config.execute)
+        except OSError as exc:
+            raise SystemExit(f"organize: {exc}") from exc
+        return
     if isinstance(config, UpdateConfig):
         from pypiserver.manage import update_all_packages
 

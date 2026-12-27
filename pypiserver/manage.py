@@ -13,11 +13,47 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 import pip
+from packaging.utils import InvalidName
 from packaging.version import parse as packaging_parse
 
-from .backend import listdir
+from .backend import listdir, project_directory, publish_file
 from .core import PkgFile
 from .pkg_helpers import normalize_pkgname, parse_version
+
+
+def organize_packages(root: Path, *, dry_run: bool = True) -> None:
+    """Plan the entire migration before touching any package or signature."""
+    root = root.resolve()
+    moves: dict[Path, Path] = {}
+    for pkg in listdir(root):
+        assert pkg.fn is not None
+        source = Path(pkg.fn)
+        if source.is_symlink():
+            continue
+        try:
+            target = project_directory(root, pkg.pkgname) / source.name
+        except InvalidName:
+            print(f"Skipping invalid project name: {source}", file=sys.stderr)
+            continue
+        if source == target:
+            continue
+        if target in moves:
+            raise FileExistsError(
+                f"Both {moves[target]} and {source} would move to {target}"
+            )
+        if os.path.lexists(target):
+            raise FileExistsError(f"Cannot move {source}: {target} exists")
+        moves[target] = source
+
+    for target, source in moves.items():
+        if not dry_run:
+            target.parent.mkdir(exist_ok=True)
+            publish_file(source, target, overwrite=False)
+            if os.name != "nt":
+                source.unlink()
+        print(f"{source} -> {target}")
+    action = "Would move" if dry_run else "Moved"
+    print(f"{action} {len(moves)} files.")
 
 
 def is_stable_version(pversion: Sequence[str]) -> bool:

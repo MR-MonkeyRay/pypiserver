@@ -253,6 +253,69 @@ def test_update_release_selection(main, options, stable_only):
     assert main.update_kwargs["stable_only"] is stable_only
 
 
+def test_organize_preview_execute_and_repeat(tmp_path, capsys):
+    from pypiserver.backend import listdir
+
+    legacy = tmp_path / "old"
+    legacy.mkdir()
+    folder = tmp_path / "aaa-bbb"
+    sources = [
+        tmp_path / "aaa_bbb_0.0.1.tar.gz",
+        tmp_path / "aaa-bbb-0.0.1.tar.gz",
+        legacy / "AAA_BBB-0.0.2-py3-none-any.whl",
+        legacy / "AAA_BBB-0.0.2-py3-none-any.whl.asc",
+        tmp_path / "AAA..__bbb-0.0.3.zip",
+    ]
+    ignored = [tmp_path / "notes.txt", tmp_path / ".hidden-1.zip"]
+    for path in sources + ignored:
+        path.write_bytes(path.name.encode())
+    args = ["organize", str(tmp_path)]
+    __main__.main(args)
+    preview = capsys.readouterr().out
+    assert not folder.exists()
+    for source in sources:
+        assert source.is_file()
+        assert f"{source} -> {folder / source.name}" in preview
+
+    __main__.main([*args, "--execute"])
+    for source in sources:
+        assert not source.exists()
+        assert (folder / source.name).read_bytes() == source.name.encode()
+    assert all(p.is_file() for p in ignored)
+    assert {p.pkgname_norm for p in listdir(tmp_path)} == {"aaa-bbb"}
+    capsys.readouterr()
+    __main__.main([*args, "-x"])
+    assert "Moved 0 files" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("other", ["demo", "legacy"])
+def test_organize_conflict_prevents_all_moves(tmp_path, other):
+    (tmp_path / other).mkdir()
+    name = "demo-1.zip"
+    (tmp_path / name).write_bytes(b"first")
+    (tmp_path / other / name).write_bytes(b"second")
+    (tmp_path / "extra-1.zip").touch()
+    with pytest.raises(SystemExit, match=name):
+        __main__.main(["organize", "-x", str(tmp_path)])
+    assert (tmp_path / name).read_bytes() == b"first"
+    assert (tmp_path / other / name).read_bytes() == b"second"
+    assert (tmp_path / "extra-1.zip").is_file()
+    assert not (tmp_path / "extra").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires POSIX symlinks")
+def test_organize_rejects_symlink_destination(tmp_path):
+    root = tmp_path / "packages"
+    root.mkdir()
+    (root / "demo").symlink_to(tmp_path, target_is_directory=True)
+    source = root / "demo-1.zip"
+    source.write_bytes(b"archive")
+    with pytest.raises(SystemExit, match="Not a project directory"):
+        __main__.main(["organize", "--execute", str(root)])
+    assert source.read_bytes() == b"archive"
+    assert not (tmp_path / source.name).exists()
+
+
 def test_blacklist_file(main):
     """
     Test that calling the app with the --blacklist-file argument does not

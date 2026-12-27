@@ -1,18 +1,10 @@
 """Pypiserver configuration management.
 
-NOTE: THIS CONFIG IS NOT YET IN USE. It is the intended replacement for
-the current config logic, but has not yet been integrated.
-
 To add a config option:
 
-- If it should be available for all subcommands (run, update), add it to
-  the `add_common_args()` function
-- If it should only be available for the `run` command, add it to the
-  `run_parser` in the `get_parser()` function.
-- If it should only be available for the `update` command, add it to the
-  `update_parser` in the `get_parser() function`.
-- Add it to the appropriate Config class, `_ConfigCommon` for global options,
-  `RunConfig` for `run` options, and `UpdateConfig` for `update` options.
+- Add shared options to `add_common_args()` and command-specific options
+  to the corresponding subparser in `get_parser()`.
+- Add it to `_ConfigCommon` or the corresponding command's config class.
   - This requires adding it as an `__init__()` kwarg, setting it as an instance
     attribute in `__init__()`, and ensuring it will be parsed from the argparse
     namespace in the `kwargs_from_namespace()` method
@@ -25,8 +17,7 @@ it, but from `_ConfigCommon`. The `Config` provides the following constructors:
   run is the default pypiserver action) with default values, applying any
   specified overrides
 - `from_args(args: Optional[Sequence[str]])`: construct a config from the
-  provided arguments. Depending on arguments, the config will be either a
-  `RunConfig` or an `UpdateConfig`
+  provided arguments: `RunConfig`, `UpdateConfig` or `OrganizeConfig`.
 
 Legacy commandline arguments did not require a subcommand. This form is
 still supported, but deprecated. A warning is printing to stderr if
@@ -470,6 +461,11 @@ def get_parser() -> argparse.ArgumentParser:
         help="Allow overwriting existing package files during upload.",
     )
     run_parser.add_argument(
+        "--auto-subdir",
+        action="store_true",
+        help="Store uploads in subdirectories by normalized project name.",
+    )
+    run_parser.add_argument(
         "--welcome",
         metavar="HTML_FILE",
         # we want to run our `html_file_arg` function to get our default value
@@ -587,6 +583,28 @@ def get_parser() -> argparse.ArgumentParser:
             "a security risk - e.g. a malicious user might publish a higher "
             "version of the private package, containing arbitrary code."
         ),
+    )
+    organize_parser = subparsers.add_parser(
+        "organize",
+        help="Group existing packages by normalized project name.",
+        description=(
+            "Preview moves to the --auto-subdir layout. Stop writers before "
+            "using --execute. Flat download URLs remain valid; custom "
+            "subdirectory URLs may change."
+        ),
+    )
+    add_common_args(organize_parser)
+    organize_parser.add_argument(
+        "package_directory",
+        type=package_directory_arg,
+        nargs=1,
+        help="Package directory to organize recursively.",
+    )
+    organize_parser.add_argument(
+        "-x",
+        "--execute",
+        action="store_true",
+        help="Move files after checking for conflicts.",
     )
     return parser
 
@@ -736,9 +754,11 @@ class RunConfig(_ConfigCommon):
         log_err_frmt: str,
         server_base_url: str,
         auther: t.Optional[t.Callable[[str, str], bool]] = None,
+        auto_subdir: bool = False,
         **kwargs: t.Any,
     ) -> None:
         """Construct a RuntimeConfig."""
+        self.auto_subdir = auto_subdir
         super().__init__(**kwargs)
         self.port = port
         self.host = host
@@ -775,6 +795,7 @@ class RunConfig(_ConfigCommon):
             "health_endpoint": namespace.health_endpoint,
             "server_method": namespace.server,
             "overwrite": namespace.overwrite,
+            "auto_subdir": namespace.auto_subdir,
             "welcome_msg": namespace.welcome,
             "cache_control": namespace.cache_control,
             "log_req_frmt": namespace.log_req_frmt,
@@ -858,7 +879,22 @@ class UpdateConfig(_ConfigCommon):
         }
 
 
-Configuration = t.Union[RunConfig, UpdateConfig]
+class OrganizeConfig(_ConfigCommon):
+    def __init__(self, execute: bool, **kwargs: t.Any) -> None:
+        super().__init__(**kwargs)
+        self.execute = execute
+
+    @classmethod
+    def kwargs_from_namespace(
+        cls, namespace: argparse.Namespace
+    ) -> t.Dict[str, t.Any]:
+        return {
+            **super().kwargs_from_namespace(namespace),
+            "execute": namespace.execute,
+        }
+
+
+Configuration = t.Union[RunConfig, UpdateConfig, OrganizeConfig]
 
 
 class Config:
@@ -902,9 +938,8 @@ class Config:
             # printing the help or the version. Reraise in those cases.
             cap.seek(0)
             first_txt = cap.read()
-            if not exc.code or exc.code == 0:
-                # There usually won't have been any error text in these
-                # cases, but if there was, print it.
+            # The organize command has no legacy invocation.
+            if not exc.code or (args and args[0] == "organize"):
                 if first_txt:
                     print(first_txt, file=sys.stderr)
                 raise
@@ -949,6 +984,8 @@ class Config:
             return RunConfig.from_namespace(parsed)
         if parsed.cmd == "update":
             return UpdateConfig.from_namespace(parsed)
+        if parsed.cmd == "organize":
+            return OrganizeConfig.from_namespace(parsed)
         raise SystemExit(parser.format_usage())
 
     @staticmethod

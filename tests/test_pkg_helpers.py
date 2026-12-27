@@ -6,6 +6,12 @@ import pytest
 from pypiserver.pkg_helpers import guess_pkgname_and_version, is_listed_path
 
 files = [
+    ("aaa_bbb_0.0.1.tar.gz", "aaa_bbb", "0.0.1"),
+    ("aaa-bbb-0.0.1.tar.gz", "aaa-bbb", "0.0.1"),
+    ("aaa_bbb-0.0.1.tar.gz", "aaa_bbb", "0.0.1"),
+    ("aaa_bbb.zip", "aaa_bbb", ""),
+    ("aaa.bbb-ccc-1.tar.gz", "aaa.bbb-ccc", "1"),
+    ("aaa_bbb-1.0+local_2.3.tar.gz", "aaa_bbb", "1.0+local_2.3"),
     ("pytz-2012b.tar.bz2", "pytz", "2012b"),
     ("pytz-2012b.tgz", "pytz", "2012b"),
     ("pytz-2012b.ZIP", "pytz", "2012b"),

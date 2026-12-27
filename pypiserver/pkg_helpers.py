@@ -5,10 +5,13 @@ from functools import lru_cache
 from pathlib import PurePath
 from urllib.parse import quote
 
+from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
+
 
 def normalize_pkgname(name: str) -> str:
     """Perform PEP 503 normalization"""
-    return re.sub(r"[-_.]+", "-", name).lower()
+    return canonicalize_name(name)
 
 
 def normalize_pkgname_for_url(name: str) -> str:
@@ -70,7 +73,7 @@ wheel_file_re = re.compile(
     \.whl|\.dist-info)$""",
     re.VERBOSE,
 )
-_pkgname_re = re.compile(r"-\d+[a-z_.!+]", re.I)
+_pkgname_re = re.compile(r"-\d+(?:[a-z_.!+]|$)", re.I)
 _pkgname_parts_re = re.compile(
     r"[\.\-](?=cp\d|py\d|macosx|linux|sunos|solaris|irix|aix|cygwin|win)", re.I
 )
@@ -93,13 +96,22 @@ def _guess_pkgname_and_version_wheel(
 
 def guess_pkgname_and_version(path: str) -> t.Optional[t.Tuple[str, str]]:
     path = os.path.basename(path)
-    if path.endswith(".asc"):
-        path = path.rstrip(".asc")
+    path = path.removesuffix(".asc")
     if path.endswith(".whl"):
         return _guess_pkgname_and_version_wheel(path)
     if not _archive_suffix_rx.search(path):
         return None
     path = _archive_suffix_rx.sub("", path)
+    # Legacy sdists sometimes use an underscore before a dotted release.
+    if path.rfind("_") > path.rfind("-"):
+        name, _, suffix = path.rpartition("_")
+        if name and suffix[:1].isdigit() and "." in suffix and "+" not in name:
+            try:
+                Version(suffix)
+            except InvalidVersion:
+                pass
+            else:
+                return name, suffix
     if "-" not in path:
         pkgname, version = path, ""
     elif path.count("-") == 1:
