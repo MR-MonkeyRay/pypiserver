@@ -1,3 +1,4 @@
+import errno
 import hashlib
 import logging
 import mimetypes
@@ -6,22 +7,28 @@ import re
 import xmlrpc.client as xmlrpclib
 import zipfile
 from collections import defaultdict, namedtuple
+from contextlib import ExitStack
 from functools import lru_cache
 from io import BytesIO
 from itertools import chain, islice
 from json import dumps
+from pathlib import Path
+from tempfile import TemporaryFile
 from urllib.parse import quote, urljoin, urlparse
 from xml.parsers.expat import ExpatError
 
 import defusedxml.minidom
+import multipart
 from defusedxml.common import DefusedXmlException
 
 from pypiserver.config import RunConfig
 
 from . import __version__
 from ._digests import batch_digests
+from .backend import staged_upload
 from .bottle_wrapper import (
     Bottle,
+    FileUpload,
     HTTPError,
     redirect,
     request,
@@ -118,30 +125,29 @@ def root():
     )
 
 
-_bottle_upload_filename_re = re.compile(r"^[a-z0-9_.!+-]+$", re.I)
+_bottle_upload_filename_re = re.compile(r"[a-z0-9_.!+-]+", re.I)
 
 
 def is_valid_pkg_filename(fname):
     """See https://github.com/pypiserver/pypiserver/issues/102"""
-    return _bottle_upload_filename_re.match(fname) is not None
+    return _bottle_upload_filename_re.fullmatch(fname) is not None
 
 
-def doc_upload():
+def doc_upload(files):
     try:
-        content = request.files["content"]
+        content = files["content"]
     except KeyError:
         raise HTTPError(400, "Missing 'content' file-field!")
-    zip_data = content.file.read()
     try:
-        zf = zipfile.ZipFile(BytesIO(zip_data))
-        zf.getinfo("index.html")
+        with zipfile.ZipFile(content.file) as zf:
+            zf.getinfo("index.html")
     except Exception:
         raise HTTPError(400, "not a zip file")
 
 
-def remove_pkg():
-    name = request.forms.get("name")
-    version = request.forms.get("version")
+def remove_pkg(forms):
+    name = forms.get("name")
+    version = forms.get("version")
     if not name or not version:
         msg = f"Missing 'name'/'version' fields: name={name}, version={version}"
         raise HTTPError(400, msg)
@@ -156,10 +162,8 @@ def remove_pkg():
 Upload = namedtuple("Upload", "pkg sig")
 
 
-def file_upload():
-    ufiles = Upload._make(
-        request.files.get(f, None) for f in ("content", "gpg_signature")
-    )
+def file_upload(files):
+    ufiles = Upload(files.get("content"), files.get("gpg_signature"))
     if not ufiles.pkg:
         raise HTTPError(400, "Missing 'content' file-field!")
     if (
@@ -211,22 +215,124 @@ def file_upload():
         log.info(f"User {user!r} stored {uf.raw_filename!r}.")
 
 
+def _upload_stream(uploads):
+    try:
+        root = Path(config.package_root).resolve()
+        return uploads.enter_context(staged_upload(root))
+    except OSError as exc:
+        # The action can follow the file. Validation-only requests such as
+        # doc_upload are supported even on read-only package directories.
+        if exc.errno not in (errno.EROFS, errno.EACCES, errno.EPERM):
+            raise
+        return uploads.enter_context(TemporaryFile())
+
+
+def _multipart_chunks(chunks, boundary):
+    # The parser accepts '--boundary--suffix' as EOF. Require the first
+    # closing delimiter to end its line, even across short WSGI reads.
+    marker = b"\r\n--" + boundary.encode() + b"--"
+    tail = b""
+    for chunk in chunks:
+        data = tail + chunk if tail else chunk
+        index = data.find(marker)
+        if index >= 0:
+            end = index + len(marker)
+            if len(data) >= end + 2:
+                if not data.startswith(b"\r\n", end):
+                    raise HTTPError(400, "Malformed final multipart boundary")
+                yield chunk
+                yield from chunks
+                return
+        tail = data[-(len(marker) + 1) :]
+        if b"\r" not in tail:
+            tail = b""
+        yield chunk
+    if marker in tail and not tail.endswith(marker):
+        raise HTTPError(400, "Incomplete final multipart boundary")
+
+
+def _upload_form(uploads):
+    env = request.environ
+    if (
+        not request.content_type.startswith("multipart/form-data")
+        or "bottle.request.body" in env
+    ):
+        return request.forms, request.files
+
+    read = env["wsgi.input"].read
+    if request.chunked and env.get("wsgi.input_terminated"):
+        # Gunicorn decodes chunk framing and provides an EOF-delimited input.
+        chunks = iter(lambda: read(256 * 1024), b"")
+    elif not request.chunked and request.content_length > request.MEMFILE_MAX:
+        chunks = request._iter_body(read, 256 * 1024)
+    else:
+        return request.forms, request.files
+
+    forms, files = {}, {}
+    try:
+        _, options = multipart.parse_options_header(env["CONTENT_TYPE"])
+        boundary = options.get("boundary", "")
+        with multipart.PushMultipartParser(boundary) as parser:
+            checked = _multipart_chunks(chunks, boundary)
+            events = chain.from_iterable(map(parser.parse, checked))
+            for part in events:
+                # Every header is followed by payload chunks and a None marker.
+                sink = None
+                if part.filename is None:
+                    if part.name in (":action", "name", "version"):
+                        sink = BytesIO()
+                elif part.name in ("content", "gpg_signature"):
+                    if part.name in files:
+                        raise HTTPError(400, "Duplicate upload file")
+                    sink = _upload_stream(uploads)
+                for data in events:
+                    if data is None:
+                        break
+                    if sink is not None:
+                        if (
+                            part.filename is None
+                            and part.bytes_received > request.MEMFILE_MAX
+                        ):
+                            raise HTTPError(413, "Upload field too large")
+                        sink.write(data)
+                if sink is None:
+                    continue
+                if part.filename is None:
+                    forms[part.name] = sink.getvalue().decode(
+                        "utf-8", "replace"
+                    )
+                else:
+                    sink.seek(0)
+                    files[part.name] = FileUpload(
+                        sink, part.name, part.filename
+                    )
+    except multipart.MultipartError as exc:
+        raise HTTPError(400, "Invalid or incomplete multipart request") from exc
+    return forms, files
+
+
 @app.post("/")
 @auth("update")
 def update():
+    with ExitStack() as uploads:
+        forms, files = _upload_form(uploads)
+        return _dispatch_update(forms, files)
+
+
+def _dispatch_update(forms, files):
     try:
-        action = request.forms[":action"]
+        action = forms[":action"]
     except KeyError:
         raise HTTPError(400, "Missing ':action' field!")
 
     if action in ("verify", "submit"):
         log.warning(f"Ignored ':action': {action}")
     elif action == "doc_upload":
-        doc_upload()
+        doc_upload(files)
     elif action == "remove_pkg":
-        remove_pkg()
+        remove_pkg(forms)
     elif action == "file_upload":
-        file_upload()
+        file_upload(files)
     else:
         raise HTTPError(400, f"Unsupported ':action' field: {action}")
 

@@ -409,6 +409,9 @@ In that case, **pypiserver** is responsible for authenticating the upload-reques
 
 Each uploaded file becomes visible only after the complete file has been
 written. An interrupted overwrite leaves the previous archive available.
+For large multipart uploads with a known `Content-Length`, the server streams
+package files into hidden staging files in the first package directory. It
+publishes them there without copying the entire request to temporary storage.
 Allow enough free space for both versions during an overwrite. On POSIX,
 non-overwriting uploads require hard links within the package directory.
 
