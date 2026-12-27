@@ -670,6 +670,39 @@ def test_file_removed_while_rendering_links(
         backend.cache_manager.close()
 
 
+@pytest.mark.parametrize("ranged", [False, True])
+def test_download_metadata_matches_opened_archive(
+    tmp_path, testapp, monkeypatch, ranged
+):
+    from pypiserver.bottle_wrapper import bottle
+
+    path = tmp_path / "demo-1.zip"
+    path.write_bytes(b"old")
+    replacement = tmp_path / ".replacement"
+    replacement.write_bytes(b"published")
+
+    def publish_then_open(filename, mode):
+        if filename == str(path) and replacement.exists():
+            replacement.replace(path)
+        return open(filename, mode)
+
+    monkeypatch.setattr(bottle, "open", publish_then_open, raising=False)
+    url = "/packages/demo-1.zip"
+    headers = {"Range": "bytes=3-"} if ranged else {}
+    result = testapp.get(url, headers=headers, status=206 if ranged else 200)
+    assert result.body == (b"lished" if ranged else b"published")
+    assert result.content_length == len(result.body)
+    if ranged:
+        assert result.headers["Content-Range"] == "bytes 3-8/9"
+    assert testapp.head(url).content_length == 9
+    testapp.get(url, headers={"Range": "bytes=20-"}, status=416)
+    testapp.get(
+        url,
+        headers={"If-Modified-Since": result.headers["Last-Modified"]},
+        status=304,
+    )
+
+
 def test_no_cache_control_set(root, testapp):
     assert not testapp.app._pypiserver_config.cache_control
     root.join("foo_bar-1.0.tar.gz").write("")

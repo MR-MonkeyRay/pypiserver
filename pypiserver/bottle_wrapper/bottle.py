@@ -2512,7 +2512,19 @@ def static_file(filename, root, mimetype='auto', download=False, charset='UTF-8'
         download = os.path.basename(filename if download == True else download)
         headers['Content-Disposition'] = 'attachment; filename="%s"' % download
 
-    stats = os.stat(filename)
+    # A concurrent upload can replace the path. Serve metadata and bytes
+    # from the same open file, including for range requests.
+    body = ''
+    try:
+        if request.method == 'HEAD':
+            stats = os.stat(filename)
+        else:
+            body = open(filename, 'rb')
+            stats = os.fstat(body.fileno())
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return HTTPError(404, "File does not exist.")
+    except PermissionError:
+        return HTTPError(403, "You do not have permission to access this file.")
     headers['Content-Length'] = clen = stats.st_size
     lm = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime(stats.st_mtime))
     headers['Last-Modified'] = lm
@@ -2521,21 +2533,21 @@ def static_file(filename, root, mimetype='auto', download=False, charset='UTF-8'
     if ims:
         ims = parse_date(ims.split(";")[0].strip())
     if ims is not None and ims >= int(stats.st_mtime):
+        if body: body.close()
         headers['Date'] = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
         return HTTPResponse(status=304, **headers)
-
-    body = '' if request.method == 'HEAD' else open(filename, 'rb')
 
     headers["Accept-Ranges"] = "bytes"
     ranges = request.environ.get('HTTP_RANGE')
     if 'HTTP_RANGE' in request.environ:
         ranges = list(parse_range_header(request.environ['HTTP_RANGE'], clen))
         if not ranges:
+            if body: body.close()
             return HTTPError(416, "Requested Range Not Satisfiable")
         offset, end = ranges[0]
         headers["Content-Range"] = "bytes %d-%d/%d" % (offset, end-1, clen)
         headers["Content-Length"] = str(end-offset)
-        if body: body = _file_iter_range(body, offset, end-offset)
+        if body: body = _closeiter(_file_iter_range(body, offset, end-offset), body.close)
         return HTTPResponse(body, status=206, **headers)
     return HTTPResponse(body, **headers)
 
