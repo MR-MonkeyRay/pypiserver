@@ -22,7 +22,7 @@ class PkgFile:
         "pkgname_norm",  # The PEP503 normalized project name
         "digest",  # The file digest in the form of <algo>=<hash>
         "relfn_unix",  # The relative file path in unix notation
-        "parsed_version",  # The package version as a tuple of parts
+        "parsed_version",  # Lazily initialized by __getattr__.
         "digester",  # a function that calculates the digest for the package
     ]
     digest: t.Optional[str]
@@ -42,7 +42,6 @@ class PkgFile:
         self.pkgname = pkgname
         self.pkgname_norm = normalize_pkgname(pkgname)
         self.version = version
-        self.parsed_version: tuple = parse_version(version)
         self.fn = fn
         self.root = root
         self.relfn = relfn
@@ -61,6 +60,12 @@ class PkgFile:
                 ]
             ),
         )
+
+    def __getattr__(self, name: str) -> tuple:
+        if name != "parsed_version":
+            raise AttributeError(name)
+        self.parsed_version = parse_version(self.version)
+        return self.parsed_version
 
     @property
     def fname_and_hash(self) -> str:

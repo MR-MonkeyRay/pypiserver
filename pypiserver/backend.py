@@ -428,8 +428,9 @@ def with_digester(func: PkgFunc) -> PkgFunc:
         self: "BackendProxy", *args: t.Any, **kwargs: t.Any
     ) -> t.Iterable[PkgFile]:
         packages = func(self, *args, **kwargs)
+        digester = self.backend.digest
         for package in packages:
-            package.digester = self.backend.digest
+            package.digester = digester
             yield package
 
     return t.cast(PkgFunc, add_digester_method)
