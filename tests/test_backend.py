@@ -1,10 +1,17 @@
+import os
 from io import BytesIO
 from pathlib import Path
 
 import pytest
 
 from pypiserver import app
-from pypiserver.backend import digest_file, listdir
+from pypiserver.backend import (
+    SimpleFileBackend,
+    all_listed_files,
+    digest_file,
+    listdir,
+)
+from tests.doubles import Namespace
 
 
 def create_path(root: Path, path: Path):
@@ -42,6 +49,54 @@ def test_listdir_doesnt_generate_pkgfile_for_invalid_file(tmp_path, path_name):
     path = Path(path_name)
     create_path(tmp_path, path)
     assert not list(listdir(tmp_path))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires POSIX symlinks and FIFO")
+def test_scan_and_conflict_checks_preserve_visibility(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "external.zip").touch()
+    (root / "linked-dir").symlink_to(outside, target_is_directory=True)
+    (root / "linked.zip").symlink_to(outside / "external.zip")
+    (root / "loop.zip").symlink_to(root / "loop.zip")
+    os.mkfifo(root / "pipe.zip")
+    for path in ("nested/b.zip", "nested/bad.whl", "a.zip", ".hidden/c.zip"):
+        create_path(root, Path(path))
+    backend = SimpleFileBackend(Namespace(roots=[root], hash_algo=None))
+    assert {p.name for p in all_listed_files(root)} == {
+        "a.zip",
+        "b.zip",
+        "bad.whl",
+        "linked.zip",
+    }
+    names = [p.relfn_unix for p in backend.get_all_packages()]
+    assert set(names[:-1]) == {"a.zip", "linked.zip"}
+    assert names[-1] == "nested/b.zip"
+    for name in ("a.zip", "b.zip", "bad.whl", "linked.zip"):
+        assert backend.exists(name)
+    for name in ("c.zip", "external.zip", "loop.zip", "pipe.zip"):
+        assert not backend.exists(name)
+
+
+def test_upload_check_does_not_ignore_unreadable_directory(
+    tmp_path, monkeypatch
+):
+    backend = SimpleFileBackend(Namespace(roots=[tmp_path], hash_algo=None))
+    original = os.scandir
+    subdir = tmp_path / "nested"
+    subdir.mkdir()
+    (subdir / "existing.zip").touch()
+
+    def scan(path):
+        if path == str(subdir):
+            raise PermissionError(path)
+        return original(path)
+
+    monkeypatch.setattr(os, "scandir", scan)
+    with pytest.raises(PermissionError):
+        backend.exists("existing.zip")
 
 
 @pytest.fixture
