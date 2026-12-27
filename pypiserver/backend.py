@@ -439,7 +439,15 @@ def _refresh_nested(
         return _scan_listing(root)
     if pending or len(result) != len(files):
         return _scan_listing(root)
+    _restore_project_index(listing, result)
     return result
+
+
+def _restore_project_index(old: PackageListing, new: PackageListing) -> None:
+    # Rebuild previously used buckets in scan order, not insertion order.
+    # The simple index itself only depends on project names.
+    if "projects" in vars(old) and old.projects.keys() == new.projects.keys():
+        new.revision = old.revision
 
 
 def _order_flat_listing(root: Path, listing: PackageListing) -> PackageListing:
@@ -454,6 +462,7 @@ def _order_flat_listing(root: Path, listing: PackageListing) -> PackageListing:
         return _scan_listing(root)
     ordered.files = files
     ordered.revision = listing.revision
+    _restore_project_index(listing, ordered)
     return ordered
 
 
