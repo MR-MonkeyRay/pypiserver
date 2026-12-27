@@ -10,8 +10,8 @@
 
 | name        | description                                                                                                                                                                                                                                                                                                             |
 | :---------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Version     | 2.4.3                                                                                                                                                                                                                                                                                                                   |
-| Date:       | 2026-11-08                                                                                                                                                                                                                                                                                                              |
+| Version     | 2.5.0                                                                                                                                                                                                                                                                                                                   |
+| Date:       | 2026-12-27                                                                                                                                                                                                                                                                                                              |
 | Source      | <https://github.com/pypiserver/pypiserver>                                                                                                                                                                                                                                                                              |
 | PyPI        | <https://pypi.org/project/pypiserver/>                                                                                                                                                                                                                                                                                  |
 | Tests       | <https://github.com/pypiserver/pypiserver/actions>                                                                                                                                                                                                                                                                      |
@@ -65,6 +65,7 @@ Table of Contents
     - [Installing the Very Latest Version](#installing-the-very-latest-version)
   - [Recipes](#recipes)
     - [Package Directory Administration](#package-directory-administration)
+      - [Organizing Existing Packages](#organizing-existing-packages)
       - [Updating Packages in the Package Directory](#updating-packages-in-the-package-directory)
       - [Removing Packages through API](#removing-packages-through-api)
     - [Serving Thousands of Packages](#serving-thousands-of-packages)
@@ -160,18 +161,19 @@ Table of Contents
    usage: pypi-server [-h] [-v] [--log-file FILE] [--log-stream STREAM]
                       [--log-frmt FORMAT] [--hash-algo HASH_ALGO]
                       [--backend {auto,simple-dir,cached-dir}] [--version]
-                      {run,update} ...
+                      {run,update,organize} ...
 
    start PyPI compatible package server serving packages from PACKAGES_DIRECTORY. If PACKAGES_DIRECTORY is not given on the command line, it uses the default ~/packages. pypiserver scans this directory recursively for packages. It skips packages and directories starting with a dot. Multiple package directories may be specified.
 
    positional arguments:
-     {run,update}
+     {run,update,organize}
        run                 Run pypiserver, serving packages from
                            PACKAGES_DIRECTORY
        update              Handle updates of packages managed by pypiserver. By
                            default, a pip command to update the packages is
                            printed to stdout for introspection or pipelining. See
                            the `-x` option for updating packages directly.
+       organize            Group existing packages by normalized project name.
 
    options:
      -h, --help            show this help message and exit
@@ -209,7 +211,8 @@ usage: pypi-server run [-h] [-v] [--log-file FILE] [--log-stream STREAM]
                        [-P PASSWORD_FILE] [--disable-fallback]
                        [--fallback-url FALLBACK_URL]
                        [--health-endpoint HEALTH_ENDPOINT] [--server METHOD]
-                       [-o] [--welcome HTML_FILE] [--cache-control AGE]
+                       [-o] [--auto-subdir] [--welcome HTML_FILE]
+                       [--cache-control AGE]
                        [--log-req-frmt FORMAT] [--log-res-frmt FORMAT]
                        [--log-err-frmt FORMAT]
                        [--server-base-url SERVER_BASE_URL]
@@ -286,6 +289,8 @@ options:
                         one of paste, cherrypy, twisted, or wsgiref.
   -o, --overwrite       Allow overwriting existing package files during
                         upload.
+  --auto-subdir         Store uploads in subdirectories by normalized project
+                        name.
   --welcome HTML_FILE   Use the contents of HTML_FILE as a custom welcome
                         message on the home page.
   --cache-control AGE   Add "Cache-Control: max-age=AGE" header to package
@@ -406,6 +411,17 @@ index_url = http://localhost:8080/simple/
 Instead of copying packages directly to the server's folder (i.e. with **scp**),
 you may use python tools for the task, e.g. **python setup.py upload**.\
 In that case, **pypiserver** is responsible for authenticating the upload-requests.
+
+By default, uploads go directly into the first package directory. To group
+new uploads by project, run `pypi-server run --auto-subdir /packages`.
+The server creates one directory per [normalized project name](https://packaging.python.org/en/latest/specifications/name-normalization/):
+it lowercases the name and replaces each run of `-`, `_` or `.` with `-`.
+For example, `aaa_bbb-0.0.1.tar.gz`, `aaa-bbb-0.0.1.tar.gz` and
+`AAA_BBB-0.0.2-py3-none-any.whl` all go into `/packages/aaa-bbb/` with
+unchanged filenames and any accompanying `.asc` signatures. The index also
+recognizes legacy archives such as `aaa_bbb_0.0.1.tar.gz` as version `0.0.1`.
+Existing files stay accessible at their original URLs. With `--overwrite`,
+a matching file in the first package directory is replaced in place.
 
 Each uploaded file becomes visible only after the complete file has been
 written. An interrupted overwrite leaves the previous archive available.
@@ -625,10 +641,31 @@ pip install git+git://github.com/pypiserver/pypiserver.git
 
 ### Package Directory Administration
 
-> [!NOTE]
->
-> **pypi-server** supports two adminstrative operations:
-> to *update* and *remove* packages in its local directory.
+#### Organizing Existing Packages
+
+Preview the moves, then stop the server and any other writers before applying them:
+
+```bash
+pypi-server organize /packages
+pypi-server organize --execute /packages
+```
+
+`organize` scans one package directory recursively. It uses the same layout as
+`run --auto-subdir`: for example, `aaa_bbb_0.0.1.tar.gz` and
+`aaa-bbb-0.0.1.tar.gz` both move to `/packages/aaa-bbb/`. Filenames and
+`.asc` signatures are preserved. Already organized files, hidden paths,
+symlinks and unrecognized files are skipped. A conflicting destination stops
+the command before any moves. On POSIX the files must be on the same filesystem
+and support hard links.
+
+Old flat download URLs keep working without redirects or extra configuration.
+For example, `/packages/aaa_bbb_0.0.1.tar.gz` serves the file at
+`/packages/aaa-bbb/aaa_bbb_0.0.1.tar.gz` if no configured package directory
+contains the original flat file. The filename must match exactly. Links that
+included a custom subdirectory need updating if the file moved.
+
+Restart with `--auto-subdir` to keep future uploads in the same layout.
+The project index URL stays the same and lists only the actual file paths.
 
 #### Updating Packages in the Package Directory
 
@@ -729,6 +766,7 @@ listing the directory. Enable this only if **every** root is case-sensitive
 and a link count of two means it has no subdirectories. Other counts still
 trigger recursive checks. Leave it off on filesystems with synthetic counts:
 otherwise a conflicting name in a subdirectory could be missed.
+`--auto-subdir` always uses recursive conflict checks, ignoring this setting.
 
 For a large `cached-dir` repository with multiple pre-fork workers, set
 `PYPISERVER_PRELOAD_METADATA=1` and preload the application in the master:

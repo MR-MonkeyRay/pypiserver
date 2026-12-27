@@ -13,6 +13,8 @@ import typing as t
 from contextlib import contextmanager
 from pathlib import Path
 
+from packaging.utils import InvalidName, canonicalize_name
+
 from .cache import ENABLE_CACHING, CacheManager, PackageListing
 from .core import PkgFile
 from .pkg_helpers import (
@@ -29,6 +31,20 @@ log = logging.getLogger(__name__)
 
 
 PathLike = t.Union[str, os.PathLike]
+
+
+def _archived_path(filename: str) -> str | None:
+    """Only a flat download URL can alias an organized package."""
+    if "/" in filename or "\\" in filename or filename.startswith("."):
+        return None
+    parsed = guess_pkgname_and_version(filename)
+    if parsed is None:
+        return None
+    try:
+        project = canonicalize_name(parsed[0], validate=True)
+    except InvalidName:
+        return None
+    return f"{project}/{filename}"
 
 
 class IBackend(abc.ABC):
@@ -57,11 +73,15 @@ class IBackend(abc.ABC):
         return None
 
     def find_file(self, filename: str) -> PkgFile | None:
-        """Return the first listed package with this relative download path."""
-        return next(
-            (p for p in self.get_all_packages() if p.relfn_unix == filename),
-            None,
-        )
+        """Prefer an exact path in any root over the first archived copy."""
+        archived = _archived_path(filename)
+        fallback = None
+        for pkg in self.get_all_packages():
+            if pkg.relfn_unix == filename:
+                return pkg
+            if fallback is None and archived and pkg.relfn_unix == archived:
+                fallback = pkg
+        return fallback
 
     @abc.abstractmethod
     def exists(self, filename: str) -> bool:
@@ -163,12 +183,28 @@ class Backend(IBackend, abc.ABC):
         )
 
 
+def project_directory(root: Path, name: str) -> Path:
+    """Return the same safe project path for uploads and existing files."""
+    directory = root / canonicalize_name(name, validate=True)
+    try:
+        mode = directory.lstat().st_mode
+    except FileNotFoundError:
+        return directory
+    if not stat.S_ISDIR(mode) or (
+        os.name == "nt" and directory.resolve() != directory
+    ):
+        raise NotADirectoryError(f"Not a project directory: {directory}")
+    return directory
+
+
 class SimpleFileBackend(Backend):
     def __init__(self, config: "Configuration"):
         super().__init__(config)
         self.roots = [Path(root).resolve() for root in config.roots]
+        self._auto_subdir = getattr(config, "auto_subdir", False)
         self._trust_dir_links = (
-            os.name == "posix"
+            not self._auto_subdir
+            and os.name == "posix"
             and os.stat in os.supports_dir_fd
             and os.environ.get("PYPISERVER_TRUST_DIR_LINKS") == "1"
         )
@@ -179,7 +215,27 @@ class SimpleFileBackend(Backend):
     def add_package(
         self, filename: str, stream: t.BinaryIO, *, overwrite: bool = True
     ) -> None:
-        write_file(stream, self.roots[0] / filename, overwrite=overwrite)
+        root = self.roots[0]
+        if self._auto_subdir:
+            root = self._upload_directory(filename, overwrite)
+        self._write_package(root / filename, stream, overwrite)
+
+    def _upload_directory(self, filename: str, overwrite: bool) -> Path:
+        parsed = guess_pkgname_and_version(filename)
+        if parsed is None or Path(filename).name != filename:
+            raise InvalidName(filename)
+        root = self.roots[0]
+        # Replace a pre-existing flat archive (and its signature) in place.
+        if overwrite and (root / filename.removesuffix(".asc")).is_file():
+            return root
+        directory = project_directory(root, parsed[0])
+        directory.mkdir(exist_ok=True)
+        return directory
+
+    def _write_package(
+        self, path: Path, stream: t.BinaryIO, overwrite: bool
+    ) -> None:
+        write_file(stream, path, overwrite=overwrite, staging_dir=self.roots[0])
 
     def remove_package(self, pkg: PkgFile) -> None:
         if pkg.fn is not None:
@@ -246,11 +302,11 @@ class CachingFileBackend(SimpleFileBackend):
                     names.append(0)
             self._preloaded[root] = listing, names
 
-    def add_package(
-        self, filename: str, stream: t.BinaryIO, *, overwrite: bool = True
+    def _write_package(
+        self, path: Path, stream: t.BinaryIO, overwrite: bool
     ) -> None:
-        super().add_package(filename, stream, overwrite=overwrite)
-        self.cache_manager.invalidate_file(self.roots[0] / filename)
+        super()._write_package(path, stream, overwrite)
+        self.cache_manager.invalidate_file(path)
 
     def remove_package(self, pkg: PkgFile) -> None:
         super().remove_package(pkg)
@@ -328,10 +384,14 @@ class CachingFileBackend(SimpleFileBackend):
         )
 
     def find_file(self, filename: str) -> PkgFile | None:
+        fallback = None
         for listing in self._listings(ordered=False):
             if (pkg := listing.files.get(filename)) is not None:
                 return pkg
-        return None
+            if fallback is None and not listing.flat:
+                if archived := _archived_path(filename):
+                    fallback = listing.files.get(archived)
+        return fallback
 
     def digest(self, pkg: PkgFile) -> t.Optional[str]:
         if self.hash_algo is None or pkg.fn is None:
@@ -371,10 +431,16 @@ def staged_upload(root: Path) -> t.Iterator[_StagedUpload]:
 
 
 def write_file(
-    fh: t.BinaryIO, destination: PathLike, *, overwrite: bool = True
+    fh: t.BinaryIO,
+    destination: PathLike,
+    *,
+    overwrite: bool = True,
+    staging_dir: Path | None = None,
 ) -> None:
     """Publish a complete archive without exposing partial writes."""
     path = Path(destination)
+    if staging_dir is None:
+        staging_dir = path.parent
     previous = None
     if overwrite:
         try:
@@ -388,13 +454,13 @@ def write_file(
                 raise PermissionError(f"Cannot replace {path}")
     if (
         isinstance(fh, _StagedUpload)
-        and fh.path.parent == path.parent
+        and fh.path.parent == staging_dir
         and fh.tell() == 0
     ):
         _publish(fh, path, previous, overwrite)
         return
     offset = fh.tell()
-    with staged_upload(path.parent) as dest:
+    with staged_upload(staging_dir) as dest:
         try:
             shutil.copyfileobj(fh, dest, length=2**20)
         finally:
@@ -428,13 +494,26 @@ def _publish(
                 mode = os.fstat(empty.fileno()).st_mode
         os.fchmod(fd, mode & 0o777)
     stream.close()
-    if overwrite:
-        os.replace(stream.path, path)
-    elif os.name == "nt":
-        os.rename(stream.path, path)  # Windows refuses an existing target.
-    else:
-        # Unlike POSIX rename, link never replaces another publisher.
-        os.link(stream.path, path)
+    publish_file(stream.path, path, overwrite=overwrite)
+
+
+def publish_file(source: Path, path: Path, *, overwrite: bool) -> None:
+    """Publish without clobbering; POSIX links leave the source in place."""
+    if os.name == "nt":
+        # Windows rename refuses an existing target.
+        (os.replace if overwrite else os.rename)(source, path)
+        return
+    # Unlike POSIX rename, link never replaces another publisher.
+    publish = os.replace if overwrite else os.link
+    if path.parent == source.parent:
+        publish(source, path)
+        return
+    # Pin the project directory so it cannot be swapped for a symlink.
+    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        publish(source, path.name, dst_dir_fd=fd)
+    finally:
+        os.close(fd)
 
 
 def listdir(root: Path) -> t.Iterator[PkgFile]:

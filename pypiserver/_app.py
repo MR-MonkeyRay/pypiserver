@@ -20,6 +20,7 @@ from xml.parsers.expat import ExpatError
 import defusedxml.minidom
 import multipart
 from defusedxml.common import DefusedXmlException
+from packaging.utils import InvalidName
 
 from pypiserver.config import RunConfig
 
@@ -190,6 +191,10 @@ def file_upload(files):
             if not overwrite and backend.exists(uf.raw_filename):
                 raise FileExistsError(uf.raw_filename)
             backend.add_package(uf.raw_filename, uf.file, overwrite=overwrite)
+        except InvalidName as exc:
+            raise HTTPError(400, f"Bad filename: {uf.raw_filename}") from exc
+        except NotADirectoryError as exc:
+            raise HTTPError(409, "Project directory unavailable") from exc
         except FileExistsError:
             log.warning(
                 f"Cannot upload {uf.raw_filename!r} since it already exists! \n"
@@ -553,7 +558,7 @@ def server_static(filename):
         return HTTPError(404, f"Not Found ({filename} does not exist)\n\n")
 
     result = static_file(
-        filename,
+        package.relfn,
         root=package.root,
         mimetype=mimetypes.guess_type(filename)[0],
     )
