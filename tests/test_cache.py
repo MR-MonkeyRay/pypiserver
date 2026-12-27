@@ -9,6 +9,7 @@ from threading import Barrier, Event
 
 import pytest
 
+from pypiserver._digests import batch_digests
 from pypiserver.backend import digest_file, listdir
 from pypiserver.cache import CacheManager
 
@@ -43,6 +44,31 @@ manager.close()
         [sys.executable, "-c", script, str(path)], text=True, timeout=10
     )
     assert result.strip() == expected
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires POSIX change times")
+def test_batches_publish_only_current_digests(cache, tmp_path):
+    paths = [tmp_path / f"demo-{i}.zip" for i in range(130)]
+    for path in paths:
+        path.touch()
+    with batch_digests():
+        for path in paths:
+            cache.digest_file(str(path), "sha256", digest_file)
+        cache.invalidate_file(paths[-1])
+        db = sqlite3.connect(tmp_path / "cache" / "digests.sqlite3")
+        try:
+            assert db.execute("SELECT COUNT(*) FROM digests").fetchone() == (
+                128,
+            )
+        finally:
+            db.close()
+    db = sqlite3.connect(tmp_path / "cache" / "digests.sqlite3")
+    try:
+        assert {row[0] for row in db.execute("SELECT path FROM digests")} == {
+            os.fsencode(p) for p in paths[:-1]
+        }
+    finally:
+        db.close()
 
 
 def test_digest_changes_after_replacement(cache, tmp_path):

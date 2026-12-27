@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from pathlib import Path
 from zlib import crc32
 
@@ -20,6 +21,25 @@ except ImportError:  # Optional in some Python builds.
     sqlite3 = None
 
 log = logging.getLogger(__name__)
+
+_BATCH_SIZE = 128
+_batches: ContextVar[dict[DigestCache, list] | None] = ContextVar(
+    "digest_batches", default=None
+)
+
+
+@contextmanager
+def batch_digests() -> Iterator[None]:
+    """Group small writes per response, without holding a transaction open."""
+    batches: dict[DigestCache, list] = {}
+    token = _batches.set(batches)
+    try:
+        yield
+    finally:
+        _batches.reset(token)
+        for cache, rows in batches.items():
+            with cache._lock:
+                cache._flush(rows)
 
 
 def _version(path: str) -> tuple[int, ...]:
@@ -58,8 +78,8 @@ class DigestCache:
                 check_same_thread=False,
             )
             try:
-                db.execute("PRAGMA journal_mode=WAL")
                 db.execute("PRAGMA synchronous=NORMAL")
+                db.execute("PRAGMA journal_mode=WAL")
                 db.execute(
                     "CREATE TABLE IF NOT EXISTS digests ("
                     "path BLOB, algo TEXT, version TEXT, digest TEXT, "
@@ -156,6 +176,21 @@ class DigestCache:
         )
         return row[0] if row is not None else None
 
+    def _flush(self, rows: list) -> None:
+        if not self._directory or not rows:
+            return
+        params = []
+        for path, entries, key, hit in rows:
+            if self._files.get(path) is entries and entries.get(key[1]) is hit:
+                params.extend(key)
+                params.append(hit[1])
+        rows.clear()
+        if params:
+            values = ",".join(["(?,?,?,?)"] * (len(params) // 4))
+            self._query(
+                f"INSERT OR REPLACE INTO digests VALUES {values}", tuple(params)
+            )
+
     def get(
         self, path: str, algo: str, compute: Callable[[str, str], str]
     ) -> str:
@@ -207,10 +242,18 @@ class DigestCache:
                     if self._files.get(path) is entries:
                         entries[algo] = version, digest
                         if self._directory:
-                            self._query(
-                                "INSERT OR REPLACE INTO digests VALUES (?, ?, ?, ?)",
-                                (*key, digest),
-                            )
+                            batches = _batches.get()
+                            if batches is not None and version[2] < 2**20:
+                                rows = batches.setdefault(self, [])
+                                rows.append((path, entries, key, entries[algo]))
+                                if len(rows) == _BATCH_SIZE:
+                                    self._flush(rows)
+                            else:
+                                # Publish before releasing a large-file claim.
+                                self._query(
+                                    "INSERT OR REPLACE INTO digests VALUES (?, ?, ?, ?)",
+                                    (*key, digest),
+                                )
                 return digest
         finally:
             with self._lock:

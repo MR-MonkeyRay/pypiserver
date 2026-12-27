@@ -17,6 +17,7 @@ from defusedxml.common import DefusedXmlException
 from pypiserver.config import RunConfig
 
 from . import __version__
+from ._digests import batch_digests
 from .bottle_wrapper import (
     Bottle,
     HTTPError,
@@ -312,6 +313,7 @@ def _package_links(packages, base, *, project_page=False):
 
 @app.route("/simple/:project/")
 @auth("list")
+@batch_digests()
 def simple(project):
     # PEP 503: require normalized project
     normalized = normalize_pkgname_for_url(project)
@@ -353,6 +355,7 @@ def simple(project):
 
 @app.route("/packages/")
 @auth("list")
+@batch_digests()
 def list_packages():
     fp = request_fullpath(request)
     packages = sorted(
