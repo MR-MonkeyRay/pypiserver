@@ -33,11 +33,15 @@ class IBackend(abc.ABC):
         pass
 
     @abc.abstractmethod
-    def find_project_packages(self, project: str) -> t.Iterable[PkgFile]:
+    def find_project_packages(
+        self, project: str, *, ordered: bool = True
+    ) -> t.Iterable[PkgFile]:
         pass
 
     @abc.abstractmethod
-    def find_version(self, name: str, version: str) -> t.Iterable[PkgFile]:
+    def find_version(
+        self, name: str, version: str, *, ordered: bool = True
+    ) -> t.Iterable[PkgFile]:
         pass
 
     @abc.abstractmethod
@@ -131,7 +135,9 @@ class Backend(IBackend, abc.ABC):
         """
         return set(package.pkgname_norm for package in self.get_all_packages())
 
-    def find_project_packages(self, project: str) -> t.Iterable[PkgFile]:
+    def find_project_packages(
+        self, project: str, *, ordered: bool = True
+    ) -> t.Iterable[PkgFile]:
         """Find all packages from a given project. The project may be given
         as either the normalized or canonical name. When implementing a
         Backend class, either use this method as is, or override it with a
@@ -142,11 +148,13 @@ class Backend(IBackend, abc.ABC):
             x for x in self.get_all_packages() if normalized == x.pkgname_norm
         )
 
-    def find_version(self, name: str, version: str) -> t.Iterable[PkgFile]:
+    def find_version(
+        self, name: str, version: str, *, ordered: bool = True
+    ) -> t.Iterable[PkgFile]:
         """Return packages matching name and version (PEP 503-normalized)."""
         return (
             pkg
-            for pkg in self.find_project_packages(name)
+            for pkg in self.find_project_packages(name, ordered=ordered)
             if pkg.version == version
         )
 
@@ -241,10 +249,13 @@ class CachingFileBackend(SimpleFileBackend):
     def _initial_listing(self, root: Path) -> PackageListing:
         return _scan_listing(root, self._preloaded.pop(root, None))
 
-    def _listings(self) -> t.Iterator[PackageListing]:
+    def _listings(self, *, ordered: bool = True) -> t.Iterator[PackageListing]:
         return (
             self.cache_manager.listdir(
-                r, self._initial_listing, _refresh_listing
+                r,
+                self._initial_listing,
+                _refresh_listing,
+                order=_order_flat_listing if ordered else None,
             )
             for r in self.roots
         )
@@ -253,24 +264,31 @@ class CachingFileBackend(SimpleFileBackend):
         return itertools.chain.from_iterable(self._listings())
 
     def package_count(self) -> int:
-        return sum(len(listing) for listing in self._listings())
+        return sum(len(listing) for listing in self._listings(ordered=False))
 
     def project_revision(self) -> tuple[object, ...]:
-        return tuple(listing.revision for listing in self._listings())
+        return tuple(
+            listing.revision for listing in self._listings(ordered=False)
+        )
 
     def get_projects(self) -> t.Iterable[str]:
         return {
-            name for listing in self._listings() for name in listing.projects
+            name
+            for listing in self._listings(ordered=False)
+            for name in listing.projects
         }
 
-    def find_project_packages(self, project: str) -> t.Iterable[PkgFile]:
+    def find_project_packages(
+        self, project: str, *, ordered: bool = True
+    ) -> t.Iterable[PkgFile]:
         normalized = normalize_pkgname(project)
         return itertools.chain.from_iterable(
-            listing.projects.get(normalized, ()) for listing in self._listings()
+            listing.projects.get(normalized, ())
+            for listing in self._listings(ordered=ordered)
         )
 
     def find_file(self, filename: str) -> PkgFile | None:
-        for listing in self._listings():
+        for listing in self._listings(ordered=False):
             if (pkg := listing.files.get(filename)) is not None:
                 return pkg
         return None
@@ -350,58 +368,93 @@ def _refresh_listing(
         files[pkg.relfn_unix] = pkg
         affected.add(pkg.pkgname_norm)
 
-    result = PackageListing()
-    result.files = files
-    if not added:
-        result.extend(pkg for pkg in listing if pkg.fn not in removed)
+    if listing.flat and any("/" in p.relfn_unix for p in added.values()):
+        return _scan_listing(root)
+    if added and not listing.flat:
+        return _refresh_nested(root, listing, files, added, removed)
+
+    if listing.flat and (listing.needs_order or added):
+        result = PackageListing(files.values())
+    elif len(removed) == 1:
+        result = PackageListing(listing)
+        filename = next(iter(removed))
+        result.remove(listing.files[filename[prefix:]])
     else:
-        # Preserve filesystem order for RPC and tied releases. Avoid path
-        # construction for every file in a large, flat repository.
-        parents = {os.path.dirname(name) for name in added}
-        pending = parents.copy()
-
-        def append_directory(parent: str) -> None:
-            pending.remove(parent)
-            base = os.path.join(parent, "")[prefix:]
-            names = os.listdir(parent)
-            keys = (base + name for name in names) if base else names
-            result.extend(filter(None, map(files.get, keys)))
-
-        try:
-            if str(root) in pending:
-                append_directory(str(root))
-            if len(result) != len(files):
-                for pkg in listing:
-                    parent = os.path.dirname(pkg.fn)
-                    if parent in pending:
-                        append_directory(parent)
-                    if parent not in parents and pkg.fn not in removed:
-                        result.append(pkg)
-        except OSError:
-            return _scan_listing(root)
-        if pending or len(result) != len(files):
-            return _scan_listing(root)
-
+        result = PackageListing(p for p in listing if p.fn not in removed)
+    result.files = files
+    result.flat = listing.flat
+    result.needs_order = listing.needs_order or bool(added)
     if "projects" in vars(listing):
-        # Additions can reorder unrelated entries in the same directory.
-        # Deletions preserve relative order, so only replace changed buckets.
-        if not added:
-            projects = listing.projects.copy()
-            for project in affected:
-                remaining = [
-                    p for p in projects[project] if p.fn not in removed
-                ]
-                if remaining:
-                    projects[project] = remaining
-                else:
-                    del projects[project]
-            result.projects = projects
+        projects = listing.projects.copy()
+        for project in affected:
+            projects[project] = [
+                p for p in projects.get(project, ()) if p.fn not in removed
+            ]
+        for pkg in added.values():
+            projects[pkg.pkgname_norm].append(pkg)
+        for project in affected:
+            if not projects[project]:
+                del projects[project]
+        result.projects = projects
         if all(
-            (name in listing.projects) == (name in result.projects)
+            (name in listing.projects) == (name in projects)
             for name in affected
         ):
             result.revision = listing.revision
     return result
+
+
+def _refresh_nested(
+    root: Path,
+    listing: PackageListing,
+    files: dict[str, PkgFile],
+    added: dict[str, PkgFile],
+    removed: set[str],
+) -> PackageListing:
+    # Re-enumerate touched directories in place to preserve traversal order.
+    result = PackageListing()
+    result.flat = False
+    result.files = files
+    parents = {os.path.dirname(name) for name in added}
+    pending = parents.copy()
+    prefix = len(os.path.join(root, ""))
+
+    def append_directory(parent: str) -> None:
+        pending.remove(parent)
+        base = os.path.join(parent, "")[prefix:]
+        names = os.listdir(parent)
+        keys = (base + name for name in names) if base else names
+        result.extend(filter(None, map(files.get, keys)))
+
+    try:
+        if str(root) in pending:
+            append_directory(str(root))
+        for pkg in listing:
+            parent = os.path.dirname(pkg.fn)
+            if parent in pending:
+                append_directory(parent)
+            if parent not in parents and pkg.fn not in removed:
+                result.append(pkg)
+    except OSError:
+        return _scan_listing(root)
+    if pending or len(result) != len(files):
+        return _scan_listing(root)
+    return result
+
+
+def _order_flat_listing(root: Path, listing: PackageListing) -> PackageListing:
+    # Only ordered consumers (RPC, JSON and full listings) need a fresh
+    # directory enumeration. Keep the previous snapshot intact for readers.
+    try:
+        files = listing.files
+        ordered = PackageListing(filter(None, map(files.get, os.listdir(root))))
+    except OSError:
+        return _scan_listing(root)
+    if len(ordered) != len(files):
+        return _scan_listing(root)
+    ordered.files = files
+    ordered.revision = listing.revision
+    return ordered
 
 
 def _listed_entries(
@@ -439,6 +492,8 @@ def _listed_entries(
                     ):
                         listing.incremental = False
                     if entry.is_dir(follow_symlinks=False):
+                        if listing is not None:
+                            listing.flat = False
                         directories.append(entry.path)
                     elif filename is None or entry.name == filename:
                         if entry.is_file():
@@ -535,11 +590,15 @@ class BackendProxy(IBackend):
         return self.backend.get_all_packages()
 
     @with_digester
-    def find_project_packages(self, project: str) -> t.Iterable[PkgFile]:
-        return self.backend.find_project_packages(project)
+    def find_project_packages(
+        self, project: str, *, ordered: bool = True
+    ) -> t.Iterable[PkgFile]:
+        return self.backend.find_project_packages(project, ordered=ordered)
 
-    def find_version(self, name: str, version: str) -> t.Iterable[PkgFile]:
-        return self.backend.find_version(name, version)
+    def find_version(
+        self, name: str, version: str, *, ordered: bool = True
+    ) -> t.Iterable[PkgFile]:
+        return self.backend.find_version(name, version, ordered=ordered)
 
     def get_projects(self) -> t.Iterable[str]:
         return self.backend.get_projects()

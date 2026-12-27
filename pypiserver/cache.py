@@ -21,6 +21,8 @@ if t.TYPE_CHECKING:
 
 class PackageListing(list["PkgFile"]):
     incremental = os.name == "posix"
+    flat = True
+    needs_order = False
 
     @cached_property
     def revision(self) -> object:
@@ -153,6 +155,8 @@ class CacheManager:
         impl_fn: t.Callable[[Path], t.Iterable["PkgFile"]],
         refresh: t.Callable[[Path, PackageListing, set[str]], PackageListing]
         | None = None,
+        *,
+        order: t.Callable[[Path, PackageListing], PackageListing] | None = None,
     ) -> PackageListing:
         directory = self._worker().watch(str(root))
         with directory.lock:
@@ -172,6 +176,8 @@ class CacheManager:
                     Path(root), directory.listing, changed
                 )
             changed.clear()
+            if order is not None and directory.listing.needs_order:
+                directory.listing = order(Path(root), directory.listing)
             return directory.listing
 
     def digest_file(
