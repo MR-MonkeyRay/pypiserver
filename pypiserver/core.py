@@ -64,7 +64,9 @@ class PkgFile:
 
     @property
     def fname_and_hash(self) -> str:
-        if self.digest is None and self.digester is not None:
-            self.digest = self.digester(self)
-        hashpart = f"#{self.digest}" if self.digest else ""
+        digest = self.digest
+        if digest is None and self.digester is not None:
+            # A cached package may outlive the contents of its file.
+            digest = self.digester(self)
+        hashpart = f"#{digest}" if digest else ""
         return self.relfn_unix + hashpart  # type: ignore

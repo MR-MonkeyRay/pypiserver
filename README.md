@@ -693,19 +693,32 @@ curl -u user_name:password \
 
 ### Serving Thousands of Packages
 
-> [!IMPORTANT]
-> By default, **pypiserver** scans the entire packages directory each time an
-> incoming HTTP request occurs. This isn't a problem for a small number of
-> packages, but causes noticeable slow-downs when serving thousands of packages.
-
-If you run into this problem, significant speedups can be gained by enabling
-pypiserver's directory caching functionality. The only requirement is to
-install the **watchdog** package, or it can be installed during **pypiserver**
-installation, by specifying the **cache** extras option::
+Without **watchdog** 6 or later, the `auto` backend scans the package directories
+on each lookup. Install the `cache` extra to enable `cached-dir` automatically:
 
 ```shell
-pip install pypiserver[cache]
+pip install 'pypiserver[cache]'
 ```
+
+Each worker keeps its own directory index. File changes invalidate it through
+filesystem notifications, so other workers may briefly see the previous listing.
+Use `--backend simple-dir` on mounts that do not deliver these notifications.
+
+To reuse hashes across workers and restarts on the same POSIX host, point
+`PYPISERVER_CACHE_DIR` at a private, writable directory on a local filesystem
+**outside all package roots**. Only the server account should have write access.
+For example:
+
+```shell
+PYPISERVER_CACHE_DIR="$HOME/.cache/pypiserver" gunicorn -w 4 'pypiserver:app(root="/srv/packages")'
+```
+
+The optional SQLite cache uses the file path, hash algorithm, device, inode,
+size and modification and change timestamps. Use it with filesystems that
+reliably update those values. Concurrent cold requests may hash the same file.
+Without this setting, on Windows, or if SQLite is unavailable, hashes stay in
+worker memory.
+`--hash-algo off` skips hashing entirely.
 
 Additional speedups can be obtained by using your webserver's builtin
 caching functionality. For example, if you are using `nginx` as a

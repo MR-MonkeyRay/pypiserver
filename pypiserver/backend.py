@@ -7,7 +7,7 @@ import os
 import typing as t
 from pathlib import Path
 
-from .cache import ENABLE_CACHING, CacheManager
+from .cache import ENABLE_CACHING, CacheManager, PackageListing
 from .core import PkgFile
 from .pkg_helpers import (
     guess_pkgname_and_version,
@@ -176,15 +176,25 @@ class CachingFileBackend(SimpleFileBackend):
     ):
         super().__init__(config)
 
-        self.cache_manager = cache_manager or CacheManager()  # type: ignore
+        self.cache_manager = cache_manager or CacheManager()
 
     def add_package(self, filename: str, stream: t.BinaryIO) -> None:
         super().add_package(filename, stream)
-        self.cache_manager.invalidate_root_cache(self.roots[0])
+        self._invalidate(self.roots[0] / filename)
 
     def remove_package(self, pkg: PkgFile) -> None:
         super().remove_package(pkg)
-        self.cache_manager.invalidate_root_cache(pkg.root)
+        if pkg.fn is not None:
+            self._invalidate(Path(pkg.fn))
+
+    def _invalidate(self, path: Path) -> None:
+        self.cache_manager.invalidate_file(path)
+        for root in self.roots:
+            if path.is_relative_to(root):
+                self.cache_manager.invalidate_root_cache(root)
+
+    def _listings(self) -> t.Iterator[PackageListing]:
+        return (self.cache_manager.listdir(r, listdir) for r in self.roots)
 
     def get_all_packages(self) -> t.Iterable[PkgFile]:
         return itertools.chain.from_iterable(
@@ -194,9 +204,13 @@ class CachingFileBackend(SimpleFileBackend):
     def digest(self, pkg: PkgFile) -> t.Optional[str]:
         if self.hash_algo is None or pkg.fn is None:
             return None
-        return self.cache_manager.digest_file(
-            pkg.fn, self.hash_algo, digest_file
-        )
+        try:
+            return self.cache_manager.digest_file(
+                pkg.fn, self.hash_algo, digest_file
+            )
+        except FileNotFoundError:
+            self._invalidate(Path(pkg.fn))
+            raise
 
 
 def write_file(fh: t.BinaryIO, destination: PathLike) -> None:

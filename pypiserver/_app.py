@@ -6,6 +6,7 @@ import xmlrpc.client as xmlrpclib
 import zipfile
 from collections import defaultdict, namedtuple
 from io import BytesIO
+from itertools import chain
 from json import dumps
 from urllib.parse import quote, urljoin, urlparse
 from xml.parsers.expat import ExpatError
@@ -294,6 +295,21 @@ def simpleindex():
     return template(tmpl, links=links)
 
 
+def _package_links(packages, base, *, project_page=False):
+    for pkg in packages:
+        try:
+            filename = pkg.fname_and_hash
+        except FileNotFoundError:
+            # Another worker removed the package after the directory scan.
+            continue
+        if project_page:
+            filename = f"../../packages/{filename}"
+            label = os.path.basename(pkg.relfn)
+        else:
+            label = pkg.relfn_unix
+        yield label, urljoin(base, filename)
+
+
 @app.route("/simple/:project/")
 @auth("list")
 def simple(project):
@@ -308,20 +324,14 @@ def simple(project):
         config.backend.find_project_packages(project),
         key=lambda x: (x.parsed_version, x.relfn),
     )
-    if not packages:
+    links = _package_links(
+        packages, request_fullpath(request), project_page=True
+    )
+    first = next(links, None)
+    if first is None:
         if not config.disable_fallback:
             return redirect(f"{config.fallback_url.rstrip('/')}/{project}/")
         return HTTPError(404, f"Not Found ({normalized} does not exist)\n\n")
-
-    current_uri = request_fullpath(request)
-
-    links = (
-        (
-            os.path.basename(pkg.relfn),
-            urljoin(current_uri, f"../../packages/{pkg.fname_and_hash}"),
-        )
-        for pkg in packages
-    )
 
     tmpl = """<!DOCTYPE html>
 <html lang="en">
@@ -338,7 +348,7 @@ def simple(project):
     </body>
 </html>
     """
-    return template(tmpl, project=project, links=links)
+    return template(tmpl, project=project, links=chain((first,), links))
 
 
 @app.route("/packages/")
@@ -350,9 +360,7 @@ def list_packages():
         key=lambda x: (os.path.dirname(x.relfn), x.pkgname, x.parsed_version),
     )
 
-    links = (
-        (pkg.relfn_unix, urljoin(fp, pkg.fname_and_hash)) for pkg in packages
-    )
+    links = _package_links(packages, fp)
 
     tmpl = """<!DOCTYPE html>
 <html lang="en">
