@@ -85,12 +85,16 @@ class DigestCache:
                     "path BLOB, algo TEXT, version TEXT, digest TEXT, "
                     "PRIMARY KEY(path, algo))"
                 )
-                # Prune in batches, including entries for deleted packages.
-                db.execute(
-                    "CREATE TRIGGER IF NOT EXISTS prune AFTER INSERT ON digests "
-                    "WHEN NEW.rowid % 1024 = 0 BEGIN DELETE FROM digests "
-                    "WHERE rowid <= NEW.rowid - 65536; END"
-                )
+                # Replace the old 64K window once, atomically across workers.
+                if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                    db.executescript(
+                        "BEGIN IMMEDIATE;"
+                        "DROP TRIGGER IF EXISTS prune;"
+                        "CREATE TRIGGER prune AFTER INSERT ON digests "
+                        "WHEN NEW.rowid % 1024 = 0 BEGIN DELETE FROM digests "
+                        "WHERE rowid <= NEW.rowid - 262144; END;"
+                        "PRAGMA user_version=1; COMMIT;"
+                    )
             except sqlite3.Error:
                 db.close()
                 raise
