@@ -715,7 +715,11 @@ PYPISERVER_CACHE_DIR="$HOME/.cache/pypiserver" gunicorn -w 4 'pypiserver:app(roo
 
 The optional SQLite cache uses the file path, hash algorithm, device, inode,
 size and modification and change timestamps. Use it with filesystems that
-reliably update those values. Concurrent cold requests may hash the same file.
+reliably update those values. Concurrent requests in one worker share a single
+computation per path and algorithm. For files of at least 1 MiB, other workers
+wait up to two seconds for an in-progress hash before computing it themselves.
+This requires local file locking in the cache directory; smaller files and
+filesystems without locking may incur duplicate reads on cold requests.
 Without this setting, on Windows, or if SQLite is unavailable, hashes stay in
 worker memory.
 `--hash-algo off` skips hashing entirely.

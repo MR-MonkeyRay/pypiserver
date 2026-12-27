@@ -5,8 +5,14 @@ from __future__ import annotations
 import logging
 import os
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from zlib import crc32
+
+if os.name == "posix":
+    import fcntl
 
 try:
     import sqlite3
@@ -25,9 +31,10 @@ class DigestCache:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._files: dict[str, dict[str, tuple[tuple[int, ...], str]]] = {}
+        self._pending: dict[tuple[str, str], threading.Event] = {}
         self._db: sqlite3.Connection | None = None
         self._directory = os.environ.get("PYPISERVER_CACHE_DIR")
-        if self._directory and (sqlite3 is None or os.name == "nt"):
+        if self._directory and (sqlite3 is None or os.name != "posix"):
             # Windows ctime is creation time and cannot detect offline writes.
             log.warning("Shared digest cache requires SQLite and POSIX ctime")
             self._directory = None
@@ -106,38 +113,105 @@ class DigestCache:
             for path in stale:
                 del self._files[path]
 
+    @contextmanager
+    def _claim(self, key: tuple) -> Iterator[bool]:
+        # Only lock cache files, never package files or a SQLite transaction.
+        directory = self._directory
+        if not directory:
+            yield False
+            return
+        slot = crc32(repr(key).encode())
+        lock = Path(directory) / f"pending-{slot:x}"
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            try:
+                handle = lock.open("a")
+            except OSError:
+                break
+            with handle:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    time.sleep(0.01)
+                    continue
+                except OSError:
+                    break
+                # An earlier owner may have unlinked this inode since open().
+                if not os.fstat(handle.fileno()).st_nlink:
+                    continue
+                try:
+                    yield True
+                finally:
+                    try:
+                        lock.unlink()
+                    except OSError as exc:
+                        log.warning("Cannot remove digest lock: %s", exc)
+                return
+        yield False
+
+    def _shared(self, key: tuple) -> str | None:
+        row = self._query(
+            "SELECT digest FROM digests WHERE path=? AND algo=? AND version=?",
+            key,
+        )
+        return row[0] if row is not None else None
+
     def get(
         self, path: str, algo: str, compute: Callable[[str, str], str]
     ) -> str:
         path = os.path.abspath(path)
-        version = _version(path)
-        with self._lock:
-            entries = self._files.setdefault(path, {})
-            hit = entries.get(algo)
-            if hit is not None and hit[0] == version:
-                return hit[1]
-            if self._directory:
-                key = os.fsencode(path), algo, str(version)
-                row = self._query(
-                    "SELECT digest FROM digests "
-                    "WHERE path=? AND algo=? AND version=?",
-                    key,
-                )
-                if row is not None:
-                    entries[algo] = version, row[0]
-                    return row[0]
+        request = path, algo
+        while True:
+            version = _version(path)
+            with self._lock:
+                entries = self._files.setdefault(path, {})
+                hit = entries.get(algo)
+                if hit is not None and hit[0] == version:
+                    return hit[1]
+                pending = self._pending.get(request)
+                if pending is None:
+                    if self._directory:
+                        key = os.fsencode(path), algo, str(version)
+                        digest = self._shared(key)
+                        if digest is not None:
+                            entries[algo] = version, digest
+                            return digest
+                    self._pending[request] = threading.Event()
+                    break
+            pending.wait()
 
-        # Never hold a database or process-wide lock while reading a package.
-        digest = compute(path, algo)
-        if _version(path) != version:
-            return compute(path, algo)
-        with self._lock:
-            # Don't republish a digest invalidated during the read.
-            if self._files.get(path) is entries:
-                entries[algo] = version, digest
-                if self._directory:
-                    self._query(
-                        "INSERT OR REPLACE INTO digests VALUES (?, ?, ?, ?)",
-                        (*key, digest),
-                    )
-        return digest
+        try:
+            # Small archives cost less to read than to coordinate on disk.
+            claim = (
+                self._claim(key)
+                if self._directory and version[2] >= 2**20
+                else nullcontext(False)
+            )
+            with claim as acquired:
+                if acquired:
+                    # The owner may have published or the file may have been
+                    # replaced while this worker waited for the claim.
+                    if _version(path) != version:
+                        return compute(path, algo)
+                    with self._lock:
+                        if self._directory and self._files.get(path) is entries:
+                            digest = self._shared(key)
+                            if digest is not None:
+                                entries[algo] = version, digest
+                                return digest
+                digest = compute(path, algo)
+                if _version(path) != version:
+                    return compute(path, algo)
+                with self._lock:
+                    # Don't republish a digest invalidated during the read.
+                    if self._files.get(path) is entries:
+                        entries[algo] = version, digest
+                        if self._directory:
+                            self._query(
+                                "INSERT OR REPLACE INTO digests VALUES (?, ?, ?, ?)",
+                                (*key, digest),
+                            )
+                return digest
+        finally:
+            with self._lock:
+                self._pending.pop(request).set()
