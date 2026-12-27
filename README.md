@@ -708,6 +708,8 @@ pip install 'pypiserver[cache]'
 Each worker keeps its own directory index. File changes invalidate it through
 filesystem notifications, so other workers may briefly see the previous listing.
 Use `--backend simple-dir` on mounts that do not deliver these notifications.
+A directory scan that fails because of permissions or an I/O error fails the
+request instead of caching an incomplete list. The next lookup retries the scan.
 
 For large internal repositories, point installers at `/simple/` so they request
 only the projects they need. Clients listing all projects can reuse the

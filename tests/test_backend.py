@@ -1,3 +1,4 @@
+import errno
 import os
 from io import BytesIO
 from pathlib import Path
@@ -175,6 +176,37 @@ def test_upload_check_does_not_ignore_unreadable_directory(
     monkeypatch.setattr(os, "scandir", scan)
     with pytest.raises(PermissionError):
         backend.exists("existing.zip")
+
+
+@pytest.mark.parametrize("failure", [errno.EMFILE, errno.EACCES, errno.EIO])
+@pytest.mark.parametrize("nested", [False, True])
+def test_failed_scan_is_not_cached(tmp_path, monkeypatch, failure, nested):
+    from pypiserver.backend import _scan_listing
+    from pypiserver.cache import CacheManager
+
+    (tmp_path / "root-1.zip").touch()
+    create_path(tmp_path, Path("sub/demo-1.zip"))
+    directory = tmp_path / "sub" if nested else tmp_path
+    cache = CacheManager()
+    scan = os.scandir
+
+    def fail(path):
+        if path == str(directory):
+            raise OSError(failure, os.strerror(failure), path)
+        return scan(path)
+
+    try:
+        cache.listdir(tmp_path, _scan_listing)
+        cache.invalidate_root_cache(tmp_path)
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "scandir", fail)
+            with pytest.raises(OSError) as exc:
+                cache.listdir(tmp_path, _scan_listing)
+            assert exc.value.errno == failure
+        listing = cache.listdir(tmp_path, _scan_listing)
+        assert set(listing.files) == {"root-1.zip", "sub/demo-1.zip"}
+    finally:
+        cache.close()
 
 
 @pytest.fixture
