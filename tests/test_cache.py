@@ -1,0 +1,173 @@
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+
+from pypiserver.backend import digest_file, listdir
+from pypiserver.cache import CacheManager
+
+
+@pytest.fixture
+def cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYPISERVER_CACHE_DIR", str(tmp_path / "cache"))
+    manager = CacheManager()
+    try:
+        yield manager
+    finally:
+        manager.close()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires POSIX change times")
+def test_digest_shared_across_processes(cache, tmp_path):
+    path = tmp_path / "package.zip"
+    path.write_bytes(b"content")
+    expected = cache.digest_file(str(path), "sha256", digest_file)
+    script = """
+import sys
+from pypiserver.cache import CacheManager
+
+def unexpected_read(*args):
+    raise AssertionError('Worker recomputed the cached digest')
+
+manager = CacheManager()
+print(manager.digest_file(sys.argv[1], 'sha256', unexpected_read))
+manager.close()
+"""
+    result = subprocess.check_output(
+        [sys.executable, "-c", script, str(path)], text=True, timeout=10
+    )
+    assert result.strip() == expected
+
+
+def test_digest_changes_after_replacement(cache, tmp_path):
+    path = tmp_path / "package.zip"
+    path.write_bytes(b"before")
+    previous = cache.digest_file(str(path), "sha256", digest_file)
+    replacement = tmp_path / "new"
+    replacement.write_bytes(b"after!")
+    os.utime(replacement, ns=(0, path.stat().st_mtime_ns))
+    replacement.replace(path)
+    current = cache.digest_file(str(path), "sha256", digest_file)
+    assert previous != current == digest_file(path, "sha256")
+    assert cache.digest_file(str(path), "md5", digest_file) == digest_file(
+        path, "md5"
+    )
+
+
+def test_file_replaced_during_digest(cache, tmp_path):
+    path = tmp_path / "package.zip"
+    path.write_bytes(b"before")
+
+    def replace_once(filename, algo):
+        digest = digest_file(filename, algo)
+        if path.stat().st_size == 6:
+            path.write_bytes(b"new")
+        return digest
+
+    assert cache.digest_file(str(path), "sha256", replace_once) == digest_file(
+        path, "sha256"
+    )
+
+
+def test_unavailable_shared_cache(cache, tmp_path):
+    (tmp_path / "cache").touch()
+    path = tmp_path / "package.zip"
+    path.write_bytes(b"content")
+    assert cache.digest_file(str(path), "sha256", digest_file) == digest_file(
+        path, "sha256"
+    )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires POSIX change times")
+def test_shared_cache_recovers_after_write_lock(cache, tmp_path):
+    path = tmp_path / "demo.zip"
+    path.touch()
+    cache.digest_file(str(path), "sha256", digest_file)
+    db = sqlite3.connect(tmp_path / "cache" / "digests.sqlite3")
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        cache.digest_file(str(path), "sha512", digest_file)
+        db.rollback()
+        expected = cache.digest_file(str(path), "md5", digest_file)
+        row = db.execute("SELECT digest FROM digests WHERE algo='md5'")
+        assert row.fetchone() == (expected,)
+    finally:
+        db.close()
+
+
+def test_unrelated_hashes_run_concurrently(cache, tmp_path):
+    barrier = Barrier(2, timeout=5)
+
+    def compute(path, algo):
+        barrier.wait()
+        return digest_file(path, algo)
+
+    paths = [tmp_path / name for name in ("a.zip", "b.zip")]
+    for path in paths:
+        path.write_bytes(path.name.encode())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [
+            pool.submit(cache.digest_file, str(path), "sha256", compute)
+            for path in paths
+        ]
+        assert [r.result() for r in results] == [
+            digest_file(path, "sha256") for path in paths
+        ]
+
+
+def test_subtree_move_preserves_unrelated_hashes(tmp_path, monkeypatch):
+    from pypiserver._digests import DigestCache
+
+    monkeypatch.delenv("PYPISERVER_CACHE_DIR", raising=False)
+    cache = DigestCache()
+    moved = tmp_path / "demo"
+    other = tmp_path / "demo-extra"
+    calls = []
+
+    def compute(path, algo):
+        calls.append(path)
+        return digest_file(path, algo)
+
+    for directory in (moved, other):
+        directory.mkdir()
+        path = directory / "pkg.zip"
+        path.touch()
+        cache.get(str(path), "sha256", compute)
+    cache.invalidate_directories({str(moved)})
+    calls.clear()
+    for directory in (moved, other):
+        cache.get(str(directory / "pkg.zip"), "sha256", compute)
+    assert calls == [str(moved / "pkg.zip")]
+
+
+def test_external_changes_refresh_watched_tree(cache, tmp_path):
+    root = tmp_path / "packages"
+    root.mkdir()
+    incoming = tmp_path / "incoming"
+    incoming.mkdir()
+    (incoming / "demo.zip").touch()
+
+    def expect(files):
+        deadline = time.monotonic() + 5
+        while True:
+            names = [p.relfn_unix for p in cache.listdir(root, listdir)]
+            if names == files:
+                return
+            if time.monotonic() >= deadline:
+                pytest.fail(f"Expected {files}, got {names}")
+            time.sleep(0.01)
+
+    expect([])
+    incoming.rename(root / "subdir")
+    expect(["subdir/demo.zip"])
+    (root / "subdir" / "demo.zip").unlink()
+    expect([])
+    (root / "subdir" / "new.zip").touch()
+    expect(["subdir/new.zip"])
+    (root / "subdir").rename(incoming)
+    expect([])

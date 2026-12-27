@@ -527,6 +527,51 @@ def test_json_info_normalized_name_redirect(testapp, package, normalized):
     assert resp.location.endswith("/{0}/json".format(normalized))
 
 
+@pytest.mark.parametrize(
+    "url, remaining, disable_fallback, status",
+    [
+        ("/simple/demo/", True, False, 200),
+        ("/packages/", True, False, 200),
+        ("/simple/demo/", False, True, 404),
+        ("/simple/demo/", False, False, "3*"),
+    ],
+)
+def test_file_removed_while_rendering_links(
+    tmp_path, monkeypatch, url, remaining, disable_fallback, status
+):
+    from pypiserver import app
+
+    application = app(
+        roots=[tmp_path],
+        backend_arg="cached-dir",
+        disable_fallback=disable_fallback,
+    )
+    client = webtest.TestApp(application)
+    backend = application._pypiserver_config.backend.backend
+    removed = tmp_path / "demo-1.zip"
+    removed.touch()
+    if remaining:
+        (tmp_path / "demo-2.zip").touch()
+    original = backend.digest
+
+    def remove_before_hash(pkg):
+        if pkg.fn == str(removed):
+            removed.unlink()
+        return original(pkg)
+
+    try:
+        client.get(url).mustcontain(removed.name)
+        monkeypatch.setattr(backend, "digest", remove_before_hash)
+        response = client.get(url, status=status)
+        if remaining:
+            response.mustcontain("demo-2.zip", no=[removed.name])
+        elif not disable_fallback:
+            assert response.location.endswith("/simple/demo/")
+        assert backend.package_count() == int(remaining)
+    finally:
+        backend.cache_manager.close()
+
+
 def test_no_cache_control_set(root, testapp):
     assert not testapp.app._pypiserver_config.cache_control
     root.join("foo_bar-1.0.tar.gz").write("")
