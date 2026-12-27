@@ -370,6 +370,22 @@ def test_version_only_upload_keeps_index_after_ordered_read(tmp_path, nested):
         backend.backend.cache_manager.close()
 
 
+def test_scan_keeps_distinct_spellings_and_versions(tmp_path):
+    from pypiserver.backend import _scan_listing
+
+    expected = {
+        "Demo_pkg-1.0.zip": ("Demo_pkg", "1.0"),
+        "demo-pkg-1.0.0-py3-none-any.whl": ("demo-pkg", "1.0.0"),
+        "Demo_pkg-1.0.tar.gz": ("Demo_pkg", "1.0"),
+    }
+    for name in expected:
+        (tmp_path / name).touch()
+    listing = _scan_listing(tmp_path)
+    assert {
+        p.relfn: (p.pkgname, p.version) for p in listing.projects["demo-pkg"]
+    } == expected
+
+
 @pytest.mark.skipif(os.name != "posix", reason="Incremental POSIX scans")
 def test_snapshot_after_batched_removals_and_republication(tmp_path):
     from pypiserver.backend import _refresh_listing, _scan_listing
