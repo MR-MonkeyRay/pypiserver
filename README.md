@@ -407,6 +407,11 @@ Instead of copying packages directly to the server's folder (i.e. with **scp**),
 you may use python tools for the task, e.g. **python setup.py upload**.\
 In that case, **pypiserver** is responsible for authenticating the upload-requests.
 
+Each uploaded file becomes visible only after the complete file has been
+written. An interrupted overwrite leaves the previous archive available.
+Allow enough free space for both versions during an overwrite. On POSIX,
+non-overwriting uploads require hard links within the package directory.
+
 > [!IMPORTANT]
 >
 > We strongly advise to ***password-protect*** your uploads!
