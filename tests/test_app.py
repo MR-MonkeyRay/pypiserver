@@ -188,6 +188,40 @@ def test_packages_redirect(testapp):
     assert resp.location.endswith("/packages/")
 
 
+def test_packages_stream_in_order_without_hashing_ahead(
+    app, root, monkeypatch
+):
+    for version in range(300):
+        root.join(f"demo-{version}.zip").write("")
+    backend = app._pypiserver_config.backend.backend
+    hashed = []
+
+    def digest(pkg):
+        hashed.append(pkg.relfn)
+        if pkg.version == "270":
+            raise PermissionError(pkg.fn)
+        if pkg.version == "271":
+            raise IsADirectoryError(pkg.fn)
+        return "sha256=example"
+
+    monkeypatch.setattr(backend, "digest", digest)
+    environ = webtest.TestRequest.blank("/packages/").environ
+    body = app(environ, lambda status, headers, exc_info=None: None)
+    try:
+        chunks = iter(body)
+        first = next(chunks)
+        assert 0 < len(hashed) < 300
+        complete = first + b"".join(chunks)
+        assert hashed == [f"demo-{i}.zip" for i in range(300)]
+        assert complete.count(b"#sha256=example") == 298
+        assert b"demo-270.zip" not in complete
+        assert b"demo-271.zip" not in complete
+        assert b"demo-299.zip" in complete
+        assert complete.rstrip().endswith(b"</html>")
+    finally:
+        body.close()
+
+
 def test_packages_empty(testapp):
     resp = testapp.get("/packages/")
     assert len(resp.html("a")) == 0
