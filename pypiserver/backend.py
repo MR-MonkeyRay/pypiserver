@@ -68,7 +68,9 @@ class IBackend(abc.ABC):
         pass
 
     @abc.abstractmethod
-    def add_package(self, filename: str, stream: t.BinaryIO) -> None:
+    def add_package(
+        self, filename: str, stream: t.BinaryIO, *, overwrite: bool = True
+    ) -> None:
         pass
 
     @abc.abstractmethod
@@ -88,12 +90,14 @@ class Backend(IBackend, abc.ABC):
         pass
 
     @abc.abstractmethod
-    def add_package(self, filename: str, stream: t.BinaryIO) -> None:
+    def add_package(
+        self, filename: str, stream: t.BinaryIO, *, overwrite: bool = True
+    ) -> None:
         """Add a package to the Backend. `filename` is the package's filename
         (without any directory parts). It is just a name, there is no file by
         that name (yet). `stream` is an open file-like object that can be used
         to read the file's content. To convert the package into an actual file
-        on disk, run `write_file(filename, stream)`.
+        on disk, run `write_file(stream, filename, overwrite=overwrite)`.
         """
         pass
 
@@ -160,8 +164,10 @@ class SimpleFileBackend(Backend):
     def get_all_packages(self) -> t.Iterable[PkgFile]:
         return itertools.chain.from_iterable(listdir(r) for r in self.roots)
 
-    def add_package(self, filename: str, stream: t.BinaryIO) -> None:
-        write_file(stream, self.roots[0].joinpath(filename))
+    def add_package(
+        self, filename: str, stream: t.BinaryIO, *, overwrite: bool = True
+    ) -> None:
+        write_file(stream, self.roots[0] / filename, overwrite=overwrite)
 
     def remove_package(self, pkg: PkgFile) -> None:
         if pkg.fn is not None:
@@ -221,8 +227,10 @@ class CachingFileBackend(SimpleFileBackend):
                 pkg.fn: pkg for pkg in listdir(root) if pkg.fn is not None
             }
 
-    def add_package(self, filename: str, stream: t.BinaryIO) -> None:
-        super().add_package(filename, stream)
+    def add_package(
+        self, filename: str, stream: t.BinaryIO, *, overwrite: bool = True
+    ) -> None:
+        super().add_package(filename, stream, overwrite=overwrite)
         self.cache_manager.invalidate_file(self.roots[0] / filename)
 
     def remove_package(self, pkg: PkgFile) -> None:
@@ -279,14 +287,16 @@ class CachingFileBackend(SimpleFileBackend):
             raise
 
 
-def write_file(fh: t.BinaryIO, destination: PathLike) -> None:
+def write_file(
+    fh: t.BinaryIO, destination: PathLike, *, overwrite: bool = True
+) -> None:
     """write a byte stream into a destination file. Writes are chunked to reduce
     the memory footprint
     """
     chunk_size = 2**20  # 1 MB
     offset = fh.tell()
     try:
-        with open(destination, "wb") as dest:
+        with open(destination, "wb" if overwrite else "xb") as dest:
             for chunk in iter(lambda: fh.read(chunk_size), b""):
                 dest.write(chunk)
     finally:
@@ -547,9 +557,11 @@ class BackendProxy(IBackend):
     def package_count(self) -> int:
         return self.backend.package_count()
 
-    def add_package(self, filename: str, fh: t.BinaryIO) -> None:
+    def add_package(
+        self, filename: str, fh: t.BinaryIO, *, overwrite: bool = True
+    ) -> None:
         assert "/" not in filename
-        return self.backend.add_package(filename, fh)
+        return self.backend.add_package(filename, fh, overwrite=overwrite)
 
     def remove_package(self, pkg: PkgFile) -> None:
         return self.backend.remove_package(pkg)
