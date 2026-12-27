@@ -703,6 +703,52 @@ def test_download_metadata_matches_opened_archive(
     )
 
 
+@pytest.mark.parametrize("gevent", [True, False])
+@pytest.mark.parametrize("start,stop", [(0, None), (31, None), (7, 600001)])
+def test_large_download_bounds(tmp_path, app, gevent, start, stop):
+    from wsgiref.util import FileWrapper
+
+    data = bytes(range(256)) * 4096
+    (tmp_path / "demo-1.zip").write_bytes(data)
+    request = webtest.TestRequest.blank("/packages/demo-1.zip")
+    request.environ["wsgi.file_wrapper"] = FileWrapper
+    if gevent:
+        socket = type("Socket", (), {"__module__": "gevent._socket3"})
+        request.environ["gunicorn.socket"] = socket()
+    if start:
+        last = "" if stop is None else str(stop - 1)
+        request.headers["Range"] = f"bytes={start}-{last}"
+    result = request.get_response(app)
+    assert result.status_int == (206 if start else 200)
+    assert result.body == data[start:stop]
+    assert result.content_length == len(result.body)
+
+
+@pytest.mark.parametrize("abort", [True, False])
+def test_range_does_not_follow_growth(tmp_path, app, monkeypatch, abort):
+    from pypiserver.bottle_wrapper import bottle
+
+    path = tmp_path / "demo-1.zip"
+    data = b"x" * (1024 * 1024)
+    path.write_bytes(data)
+    handles = []
+
+    def record_open(*args):
+        handles.append(open(*args))
+        return handles[-1]
+
+    monkeypatch.setattr(bottle, "open", record_open, raising=False)
+    req = webtest.TestRequest.blank("/packages/demo-1.zip")
+    req.headers["Range"] = "bytes=101-"
+    result = app(req.environ, lambda status, headers: None)
+    with path.open("ab") as out:
+        out.write(b"added after response headers")
+    if not abort:
+        assert b"".join(result) == data[101:]
+    result.close()
+    assert handles[0].closed
+
+
 def test_no_cache_control_set(root, testapp):
     assert not testapp.app._pypiserver_config.cache_control
     root.join("foo_bar-1.0.tar.gz").write("")

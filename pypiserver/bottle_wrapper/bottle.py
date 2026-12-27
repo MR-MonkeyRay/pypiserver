@@ -931,7 +931,7 @@ class Bottle(object):
         # File-like objects.
         if hasattr(out, 'read'):
             if 'wsgi.file_wrapper' in request.environ:
-                return request.environ['wsgi.file_wrapper'](out)
+                return request.environ['wsgi.file_wrapper'](out, 256 * 1024)
             elif hasattr(out, 'close') or not hasattr(out, '__iter__'):
                 return WSGIFileWrapper(out)
 
@@ -2254,7 +2254,7 @@ class AppStack(list):
 
 class WSGIFileWrapper(object):
 
-    def __init__(self, fp, buffer_size=1024*64):
+    def __init__(self, fp, buffer_size=256*1024):
         self.fp, self.buffer_size = fp, buffer_size
         for attr in ('fileno', 'close', 'read', 'readlines', 'tell', 'seek'):
             if hasattr(fp, attr): setattr(self, attr, getattr(fp, attr))
@@ -2462,7 +2462,20 @@ def redirect(url, code=None):
     raise res
 
 
-def _file_iter_range(fp, offset, bytes, maxread=1024*1024):
+class _FileRange(object):
+    '''Expose a seekable file to Gunicorn, bounding reads if sendfile is off.'''
+    def __init__(self, fp, offset, end):
+        fp.seek(offset)
+        self.fp, self.end = fp, end
+        self.close, self.fileno, self.seek = fp.close, fp.fileno, fp.seek
+        self.mode = fp.mode
+
+    def read(self, size=-1):
+        remaining = max(0, self.end - self.fp.tell())
+        return self.fp.read(remaining if size < 0 else min(size, remaining))
+
+
+def _file_iter_range(fp, offset, bytes, maxread=256*1024):
     ''' Yield chunks from a range in a file. No chunk is bigger than maxread.'''
     fp.seek(offset)
     while bytes > 0:
@@ -2542,18 +2555,28 @@ def static_file(filename, root, mimetype='auto', download=False, charset='UTF-8'
         return HTTPResponse(status=304, **headers)
 
     headers["Accept-Ranges"] = "bytes"
-    ranges = request.environ.get('HTTP_RANGE')
+    status, offset, end = 200, 0, clen
     if 'HTTP_RANGE' in request.environ:
-        ranges = list(parse_range_header(request.environ['HTTP_RANGE'], clen))
-        if not ranges:
+        selected = next(parse_range_header(request.environ['HTTP_RANGE'], clen), None)
+        if not selected:
             if body: body.close()
             return HTTPError(416, "Requested Range Not Satisfiable")
-        offset, end = ranges[0]
+        status = 206
+        offset, end = selected
         headers["Content-Range"] = "bytes %d-%d/%d" % (offset, end-1, clen)
         headers["Content-Length"] = str(end-offset)
-        if body: body = _closeiter(_file_iter_range(body, offset, end-offset), body.close)
-        return HTTPResponse(body, status=206, **headers)
-    return HTTPResponse(body, **headers)
+    if body:
+        # gevent emulates sendfile with 8 KiB reads. Only Gunicorn's native
+        # path is known to honor both the seek offset and Content-Length.
+        sock = request.environ.get('gunicorn.socket')
+        gevent = type(sock).__module__.startswith('gevent.')
+        wrapper = request.environ.get('wsgi.file_wrapper')
+        if (status == 206 and not gevent and
+                getattr(wrapper, '__module__', '') == 'gunicorn.http.wsgi'):
+            body = _FileRange(body, offset, end)
+        elif status == 206 or (gevent and clen):
+            body = _closeiter(_file_iter_range(body, offset, end-offset), body.close)
+    return HTTPResponse(body, status=status, **headers)
 
 
 
