@@ -23,6 +23,11 @@ class PackageListing(list["PkgFile"]):
     incremental = os.name == "posix"
 
     @cached_property
+    def revision(self) -> object:
+        # A page can retain this token without retaining an obsolete listing.
+        return object()
+
+    @cached_property
     def projects(self) -> dict[str, list["PkgFile"]]:
         projects: dict[str, list[PkgFile]] = {}
         for pkg in self:

@@ -356,6 +356,40 @@ def test_simple_index_list(root, testapp):
     assert len(resp.html("a")) == 3
 
 
+def test_cached_index_tracks_roots_and_auth(tmp_path):
+    from pypiserver import app
+
+    roots = [tmp_path / "a", tmp_path / "b"]
+    for root in roots:
+        root.mkdir()
+    (roots[1] / "Other-1.zip").touch()
+    application = app(roots=roots, backend_arg="cached-dir")
+    client = webtest.TestApp(application)
+    config = application._pypiserver_config
+    backend = config.backend
+    try:
+        initial = client.get("/simple/")
+        initial.mustcontain('href="other/"')
+        other = client.get("/simple/", headers={"Host": "other.test"})
+        assert other.body == initial.body
+        config.authenticate = ["list"]
+        client.get("/simple/", status=401)
+        config.authenticate = []
+        client.post(
+            "/",
+            params={":action": "file_upload"},
+            upload_files=[("content", "New_pkg-1.zip", b"data")],
+        )
+        client.get("/simple/").mustcontain('href="new-pkg/"', 'href="other/"')
+        (pkg,) = backend.find_project_packages("other")
+        backend.remove_package(pkg)
+        client.get("/simple/").mustcontain(
+            'href="new-pkg/"', no=['href="other/"']
+        )
+    finally:
+        backend.backend.cache_manager.close()
+
+
 def test_simple_index_case(root, testapp):
     root.join("FooBar-1.0.zip").write("")
     root.join("FooBar-1.1.zip").write("")

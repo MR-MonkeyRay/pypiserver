@@ -5,6 +5,7 @@ import re
 import xmlrpc.client as xmlrpclib
 import zipfile
 from collections import defaultdict, namedtuple
+from functools import lru_cache
 from io import BytesIO
 from itertools import chain
 from json import dumps
@@ -277,7 +278,21 @@ def handle_rpc():
 @app.route("/simple/")
 @auth("list")
 def simpleindex():
-    links = sorted(config.backend.get_projects())
+    backend = config.backend
+    revision = backend.project_revision()
+    if revision is None:
+        return _render_index(backend)
+    return _cached_index(backend, revision)
+
+
+@lru_cache(maxsize=1)
+def _cached_index(backend, revision):
+    # Only this page uses relative links independent of host and mount point.
+    return _render_index(backend)
+
+
+def _render_index(backend):
+    links = sorted(backend.get_projects())
     tmpl = """<!DOCTYPE html>
 <html lang="en">
     <head>

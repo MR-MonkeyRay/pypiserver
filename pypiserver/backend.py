@@ -43,6 +43,10 @@ class IBackend(abc.ABC):
     def get_projects(self) -> t.Iterable[str]:
         pass
 
+    def project_revision(self) -> tuple[object, ...] | None:
+        """None means that the project index must be rebuilt each request."""
+        return None
+
     def find_file(self, filename: str) -> PkgFile | None:
         """Return the first listed package with this relative download path."""
         return next(
@@ -202,6 +206,9 @@ class CachingFileBackend(SimpleFileBackend):
 
     def package_count(self) -> int:
         return sum(len(listing) for listing in self._listings())
+
+    def project_revision(self) -> tuple[object, ...]:
+        return tuple(listing.revision for listing in self._listings())
 
     def get_projects(self) -> t.Iterable[str]:
         return {
@@ -445,6 +452,9 @@ class BackendProxy(IBackend):
 
     def get_projects(self) -> t.Iterable[str]:
         return self.backend.get_projects()
+
+    def project_revision(self) -> tuple[object, ...] | None:
+        return self.backend.project_revision()
 
     def find_file(self, filename: str) -> PkgFile | None:
         return self.backend.find_file(filename)
