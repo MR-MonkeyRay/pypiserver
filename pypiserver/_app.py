@@ -311,19 +311,27 @@ def _render_index(backend):
     return template(tmpl, links=links)
 
 
+# Only fast-path ordinary package names. Keep urljoin's handling of URL
+# syntax, unusual filesystem names and paths with dot components.
+_plain_path = re.compile(
+    r"[a-zA-Z0-9_+!-][a-zA-Z0-9_.+!-]*(?:/[a-zA-Z0-9_+!-][a-zA-Z0-9_.+!-]*)*"
+)
+
+
 def _package_links(packages, base, *, project_page=False):
+    prefix = "../../packages/" if project_page else ""
+    directory = urljoin(base, prefix or "./")
     for pkg in packages:
         try:
             filename = pkg.fname_and_hash
         except FileNotFoundError:
             # Another worker removed the package after the directory scan.
             continue
-        if project_page:
-            filename = f"../../packages/{filename}"
-            label = os.path.basename(pkg.relfn)
+        label = os.path.basename(pkg.relfn) if project_page else pkg.relfn_unix
+        if _plain_path.fullmatch(pkg.relfn_unix):
+            yield label, directory + filename
         else:
-            label = pkg.relfn_unix
-        yield label, urljoin(base, filename)
+            yield label, urljoin(base, prefix + filename)
 
 
 @app.route("/simple/:project/")
@@ -427,27 +435,28 @@ def json_info(project):
             urljoin(request_fullpath(request), f"../{normalized}/json"), 301
         )
 
-    packages = sorted(
-        config.backend.find_project_packages(project),
-        key=lambda x: x.parsed_version,
-        reverse=True,
-    )
-
-    if not packages:
-        raise HTTPError(404, f"package {project} not found")
-
-    latest_version = packages[0].version
+    versions = {}
     releases = defaultdict(list)
     req_url = request.url
-    for x in packages:
-        releases[x.version].append(
-            # The route is ``/:project/json``, so only one level up is needed
-            # to reach ``/packages/``; going two levels up escapes any prefix
-            # the app is mounted under (see ``--server-base-url``).
-            {"url": urljoin(req_url, "../packages/" + x.relfn)}
+    directory = urljoin(req_url, "../packages/")
+    for x in config.backend.find_project_packages(project):
+        if x.version not in versions:
+            versions[x.version] = x.parsed_version
+        filename = x.relfn_unix if os.sep == "\\" else x.relfn
+        url = (
+            directory + filename
+            if _plain_path.fullmatch(filename)
+            else urljoin(req_url, "../packages/" + filename)
         )
+        releases[x.version].append({"url": url})
 
-    rv = {"info": {"version": latest_version}, "releases": releases}
+    if not versions:
+        raise HTTPError(404, f"package {project} not found")
+    ordered = sorted(versions, key=versions.__getitem__, reverse=True)
+    rv = {
+        "info": {"version": ordered[0]},
+        "releases": {v: releases[v] for v in ordered},
+    }
     response.content_type = "application/json"
     return dumps(rv)
 
