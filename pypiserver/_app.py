@@ -383,22 +383,20 @@ def list_packages():
 @app.route("/packages/:filename#.*#")
 @auth("download")
 def server_static(filename):
-    entries = config.backend.get_all_packages()
-    for x in entries:
-        f = x.relfn_unix
-        if f == filename:
-            response = static_file(
-                filename,
-                root=x.root,
-                mimetype=mimetypes.guess_type(filename)[0],
-            )
-            if config.cache_control:
-                response.set_header(
-                    "Cache-Control", f"public, max-age={config.cache_control}"
-                )
-            return response
+    package = config.backend.find_file(filename)
+    if package is None:
+        return HTTPError(404, f"Not Found ({filename} does not exist)\n\n")
 
-    return HTTPError(404, f"Not Found ({filename} does not exist)\n\n")
+    result = static_file(
+        filename,
+        root=package.root,
+        mimetype=mimetypes.guess_type(filename)[0],
+    )
+    if config.cache_control:
+        result.set_header(
+            "Cache-Control", f"public, max-age={config.cache_control}"
+        )
+    return result
 
 
 @app.route("/:project/json")

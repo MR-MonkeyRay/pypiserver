@@ -42,6 +42,13 @@ class IBackend(abc.ABC):
     def get_projects(self) -> t.Iterable[str]:
         pass
 
+    def find_file(self, filename: str) -> PkgFile | None:
+        """Return the first listed package with this relative download path."""
+        return next(
+            (p for p in self.get_all_packages() if p.relfn_unix == filename),
+            None,
+        )
+
     @abc.abstractmethod
     def exists(self, filename: str) -> bool:
         pass
@@ -120,20 +127,17 @@ class Backend(IBackend, abc.ABC):
         Backend class, either use this method as is, or override it with a
         more performant version.
         """
+        normalized = normalize_pkgname(project)
         return (
-            x
-            for x in self.get_all_packages()
-            if normalize_pkgname(project) == x.pkgname_norm
+            x for x in self.get_all_packages() if normalized == x.pkgname_norm
         )
 
     def find_version(self, name: str, version: str) -> t.Iterable[PkgFile]:
         """Return packages matching name and version (PEP 503-normalized)."""
-        normalized = normalize_pkgname(name)
-        return filter(
-            lambda pkg: (
-                pkg.pkgname_norm == normalized and pkg.version == version
-            ),
-            self.get_all_packages(),
+        return (
+            pkg
+            for pkg in self.find_project_packages(name)
+            if pkg.version == version
         )
 
 
@@ -197,9 +201,27 @@ class CachingFileBackend(SimpleFileBackend):
         return (self.cache_manager.listdir(r, listdir) for r in self.roots)
 
     def get_all_packages(self) -> t.Iterable[PkgFile]:
+        return itertools.chain.from_iterable(self._listings())
+
+    def package_count(self) -> int:
+        return sum(len(listing) for listing in self._listings())
+
+    def get_projects(self) -> t.Iterable[str]:
+        return {
+            name for listing in self._listings() for name in listing.projects
+        }
+
+    def find_project_packages(self, project: str) -> t.Iterable[PkgFile]:
+        normalized = normalize_pkgname(project)
         return itertools.chain.from_iterable(
-            self.cache_manager.listdir(r, listdir) for r in self.roots
+            listing.projects.get(normalized, ()) for listing in self._listings()
         )
+
+    def find_file(self, filename: str) -> PkgFile | None:
+        for listing in self._listings():
+            if (pkg := listing.files.get(filename)) is not None:
+                return pkg
+        return None
 
     def digest(self, pkg: PkgFile) -> t.Optional[str]:
         if self.hash_algo is None or pkg.fn is None:
@@ -319,6 +341,9 @@ class BackendProxy(IBackend):
 
     def get_projects(self) -> t.Iterable[str]:
         return self.backend.get_projects()
+
+    def find_file(self, filename: str) -> PkgFile | None:
+        return self.backend.find_file(filename)
 
     def exists(self, filename: str) -> bool:
         assert "/" not in filename
