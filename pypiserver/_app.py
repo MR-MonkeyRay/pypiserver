@@ -180,7 +180,13 @@ def file_upload():
         ):
             raise HTTPError(400, f"Bad filename: {uf.raw_filename}")
 
-        if not config.overwrite and config.backend.exists(uf.raw_filename):
+        backend = config.backend
+        overwrite = config.overwrite
+        try:
+            if not overwrite and backend.exists(uf.raw_filename):
+                raise FileExistsError(uf.raw_filename)
+            backend.add_package(uf.raw_filename, uf.file, overwrite=overwrite)
+        except FileExistsError:
             log.warning(
                 f"Cannot upload {uf.raw_filename!r} since it already exists! \n"
                 "  You may start server with `--overwrite` option. "
@@ -198,7 +204,6 @@ def file_upload():
                 "  You may start server with `--overwrite` option.",
             )
 
-        config.backend.add_package(uf.raw_filename, uf.file)
         if request.auth:
             user = request.auth[0]
         else:

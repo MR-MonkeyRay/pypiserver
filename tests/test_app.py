@@ -715,6 +715,30 @@ def test_upload(package, root, testapp):
     assert uploaded_pkgs[0].lower() == package.lower()
 
 
+@pytest.mark.parametrize("agent,status", [("pip", 409), ("twine", 400)])
+def test_concurrent_upload_cannot_overwrite(
+    root, app, testapp, monkeypatch, agent, status
+):
+    name = "demo-1.zip"
+    backend = app._pypiserver_config.backend
+    exists = backend.exists
+
+    def publish_after_check(filename):
+        assert not exists(filename)
+        root.join(filename).write_binary(b"first")
+        return False
+
+    monkeypatch.setattr(backend, "exists", publish_after_check)
+    testapp.post(
+        "/",
+        params={":action": "file_upload"},
+        upload_files=[("content", name, b"second")],
+        headers={"User-Agent": agent},
+        status=status,
+    )
+    assert root.join(name).read_binary() == b"first"
+
+
 def test_upload_conflict_on_existing(root, testapp):
     package = "foo_bar-1.0.tar.gz"
     root.join("foo_bar-1.0.tar.gz").write("")
