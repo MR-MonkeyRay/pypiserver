@@ -473,6 +473,25 @@ def test_root_no_relative_paths(testpriv):
     ]
 
 
+def test_nested_package_links_keep_request_prefix_and_release_order(
+    root, testpriv
+):
+    directory = root.mkdir("builds")
+    for name in ("demo-1.9.zip", "demo-1.10.zip", "demo-1.10.tar.gz"):
+        directory.join(name).write("data")
+    expected = "/priv/packages/builds/demo-1.10.zip"
+    for url in ("/priv/simple/demo/", "/priv/packages/"):
+        links = testpriv.get(url).html("a")
+        assert any(a["href"].startswith(expected + "#sha256=") for a in links)
+    releases = testpriv.get("/priv/demo/json?ignored=1").json
+    assert list(releases["releases"]) == ["1.10", "1.9"]
+    assert releases["info"]["version"] == "1.10"
+    assert {urlparse(f["url"]).path for f in releases["releases"]["1.10"]} == {
+        expected,
+        "/priv/packages/builds/demo-1.10.tar.gz",
+    }
+
+
 def test_simple_index_list_no_duplicates(root, testapp):
     root.join("foo-bar-1.0.tar.gz").write("")
     root.join("foo_bar-1.0-py2.7.egg").write("")
