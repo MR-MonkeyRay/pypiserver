@@ -1,10 +1,11 @@
 import os
+import select
 import sqlite3
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
 
@@ -98,6 +99,104 @@ def test_shared_cache_recovers_after_write_lock(cache, tmp_path):
         assert row.fetchone() == (expected,)
     finally:
         db.close()
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_simultaneous_requests_share_one_read(
+    cache, tmp_path, monkeypatch, shared
+):
+    if not shared:
+        monkeypatch.delenv("PYPISERVER_CACHE_DIR")
+    path = tmp_path / "package.zip"
+    path.write_bytes(b"content")
+    started = Event()
+    release = Event()
+    calls = []
+
+    def compute(filename, algo):
+        calls.append(filename)
+        started.set()
+        assert release.wait(5)
+        return digest_file(filename, algo)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(cache.digest_file, str(path), "sha256", compute)
+        assert started.wait(5)
+        pending = cache._worker().digests._pending[str(path), "sha256"]
+        waiting = Event()
+        original_wait = pending.wait
+
+        def wait():
+            waiting.set()
+            return original_wait(timeout=5)
+
+        monkeypatch.setattr(pending, "wait", wait)
+        second = pool.submit(cache.digest_file, str(path), "sha256", compute)
+        assert waiting.wait(5)
+        release.set()
+        assert first.result() == second.result() == digest_file(path, "sha256")
+    assert calls == [str(path)]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires local file locks")
+def test_workers_share_in_progress_digest(cache, tmp_path):
+    path = tmp_path / "package.zip"
+    path.write_bytes(b"x" * 2**20)
+    script = """
+import fcntl, sys
+from pypiserver.cache import CacheManager
+
+original = fcntl.flock
+
+def report_contention(*args):
+    try:
+        original(*args)
+    except BlockingIOError:
+        print('waiting', flush=True)
+        raise
+
+fcntl.flock = report_contention
+manager = CacheManager()
+print(manager.digest_file(sys.argv[1], 'sha256', lambda *_: 'duplicate'))
+manager.close()
+"""
+    processes = []
+
+    def compute(filename, algo):
+        child = subprocess.Popen(
+            [sys.executable, "-c", script, filename],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        processes.append(child)
+        assert select.select([child.stdout], [], [], 5)[0]
+        assert child.stdout.readline().strip() == "waiting"
+        return digest_file(filename, algo)
+
+    try:
+        expected = cache.digest_file(str(path), "sha256", compute)
+        (child,) = processes
+        assert child.wait(timeout=5) == 0
+        assert child.stdout.read().splitlines()[-1] == expected
+    finally:
+        for child in processes:
+            child.kill()
+            child.wait()
+            child.stdout.close()
+
+
+def test_failed_digest_can_be_retried(cache, tmp_path):
+    path = tmp_path / "demo.zip"
+    path.touch()
+
+    def fail(*args):
+        raise OSError("read failed")
+
+    with pytest.raises(OSError, match="read failed"):
+        cache.digest_file(str(path), "sha256", fail)
+    assert cache.digest_file(str(path), "sha256", digest_file) == digest_file(
+        path, "sha256"
+    )
 
 
 def test_unrelated_hashes_run_concurrently(cache, tmp_path):
