@@ -38,6 +38,7 @@ if __name__ == '__main__':
 import base64, email.utils, functools, hmac, itertools, mimetypes,\
         os, re, subprocess, sys, tempfile, threading, time, warnings, hashlib
 
+from contextvars import ContextVar
 from datetime import date as datedate, datetime, timedelta
 from tempfile import TemporaryFile
 from traceback import format_exc, print_exc
@@ -1682,14 +1683,17 @@ class BaseResponse(object):
 
 def local_property(name=None):
     if name: depr('local_property() is deprecated and will be removed.') #0.12
-    ls = threading.local()
+    # Gunicorn --preload imports Bottle before gevent patches threading.local.
+    # Concurrent greenlets must not share request data or response headers.
+    missing = object()
+    var = ContextVar('bottle.local', default=missing)
     def fget(self):
-        try: return ls.var
-        except AttributeError:
-            raise RuntimeError("Request context not initialized.")
-    def fset(self, value): ls.var = value
-    def fdel(self): del ls.var
-    return property(fget, fset, fdel, 'Thread-local property')
+        value = var.get()
+        if value is missing: raise RuntimeError("Request context not initialized.")
+        return value
+    def fset(self, value): var.set(value)
+    def fdel(self): var.set(missing)
+    return property(fget, fset, fdel, 'Request-local property')
 
 
 class LocalRequest(BaseRequest):

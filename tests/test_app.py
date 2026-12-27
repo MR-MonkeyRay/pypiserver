@@ -710,6 +710,31 @@ def test_no_cache_control_set(root, testapp):
     assert "Cache-Control" not in resp.headers
 
 
+def test_interleaved_requests_keep_their_own_headers():
+    from greenlet import getcurrent, greenlet
+
+    server = bottle_wrapper.Bottle()
+    parent = getcurrent()
+
+    @server.get("/:name")
+    def identify(name):
+        bottle_wrapper.response.set_header("X-Name", name)
+        if name == "first":
+            parent.switch()
+        return bottle_wrapper.request.path
+
+    def get(name):
+        return webtest.TestRequest.blank("/" + name).get_response(server)
+
+    first = greenlet(get)
+    first.switch("first")
+    second = greenlet(get).switch("second")
+    resumed = first.switch()
+    assert second.headers["X-Name"] == "second"
+    assert resumed.headers["X-Name"] == "first"
+    assert resumed.body == b"/first"
+
+
 def test_cache_control_set(root):
     from pypiserver import app
 
