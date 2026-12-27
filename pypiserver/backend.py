@@ -228,14 +228,21 @@ class CachingFileBackend(SimpleFileBackend):
         super().__init__(config)
 
         self.cache_manager = cache_manager or CacheManager()
-        self._preloaded: dict[Path, PackageListing] = {}
+        self._preloaded: dict[Path, tuple[PackageListing, bytearray]] = {}
 
     def preload_metadata(self) -> None:
         # Do not start watchdog or open digest storage before the fork.
         for root in dict.fromkeys(self.roots):
             listing = _scan_listing(root)
             _ = listing.files, listing.projects  # Materialize before fork.
-            self._preloaded[root] = listing
+            # Iterating shared Python keys in each worker dirties their pages
+            # through reference counts. Compare one packed sequence instead.
+            names = bytearray()
+            if listing.incremental:
+                for name in listing.files:
+                    names.extend(os.fsencode(name))
+                    names.append(0)
+            self._preloaded[root] = listing, names
 
     def add_package(
         self, filename: str, stream: t.BinaryIO, *, overwrite: bool = True
@@ -249,29 +256,32 @@ class CachingFileBackend(SimpleFileBackend):
             self.cache_manager.invalidate_file(pkg.fn)
 
     def _initial_listing(self, root: Path) -> PackageListing:
-        cached = self._preloaded.pop(root, None)
-        if cached is None:
+        preloaded = self._preloaded.pop(root, None)
+        if preloaded is None:
             return _scan_listing(root)
+        cached, names = preloaded
         if not cached.incremental:
             return _scan_listing(root, cached.files)
 
-        # Check live membership and order without touching each PkgFile:
-        # even reference counts can force private copies of forked pages.
         live = PackageListing()
         entries = _listed_entries(root, listing=live)
-        names = iter(cached.files)
-        expected = next(names, None)
+        offset = 0
         prefix = len(os.path.join(root, ""))
         for entry in entries:
             name = entry.path[prefix:]
-            if name == expected:
-                expected = next(names, None)
+            record = os.fsencode(name) + b"\0"
+            if names.startswith(record, offset):
+                offset += len(record)
                 continue
             if name in cached.files or guess_pkgname_and_version(entry.name):
                 entries.close()  # Release scandir before the fallback scan.
                 break
         else:
-            if live.incremental and live.flat == cached.flat and not expected:
+            if (
+                offset == len(names)
+                and live.incremental
+                and live.flat == cached.flat
+            ):
                 return cached
 
         # The directory changed since the fork. Reuse only exact path matches.

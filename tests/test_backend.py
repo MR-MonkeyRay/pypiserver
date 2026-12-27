@@ -304,6 +304,22 @@ def test_preload_checks_live_order_and_contents(tmp_path, monkeypatch, change):
         proxy.backend.cache_manager.close()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX byte filenames")
+def test_preload_exact_path_boundaries(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYPISERVER_PRELOAD_METADATA", "1")
+    original = os.fsdecode(b"demo-\xff.zip.tar.gz")
+    replacement = os.fsdecode(b"demo-\xff.zip")
+    (tmp_path / original).touch()
+    application = app(roots=[tmp_path], backend_arg="cached-dir")
+    proxy = application._pypiserver_config.backend
+    (tmp_path / original).rename(tmp_path / replacement)
+    try:
+        assert proxy.find_file(original) is None
+        assert proxy.find_file(replacement).relfn == replacement
+    finally:
+        proxy.backend.cache_manager.close()
+
+
 def test_index_keeps_order_and_visibility(indexed):
     assert indexed.package_count() == 3
     assert indexed.get_projects() == {"demo-pkg"}
