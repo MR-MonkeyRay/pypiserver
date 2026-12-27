@@ -367,7 +367,7 @@ def _scan_listing(
 ) -> PackageListing:
     listing = PackageListing()
     entries = _listed_entries(root, listing=listing)
-    listing.extend(valid_packages(root, entries, preloaded))
+    listing.packages.extend(valid_packages(root, entries, preloaded))
     return listing
 
 
@@ -395,46 +395,46 @@ def _refresh_listing(
     if not added and not removed:
         return listing
     # Readers may still be iterating the previous snapshot.
-    files = listing.files.copy()
+    changes: dict[str, PkgFile | None] = {}
     affected = set()
     prefix = len(os.path.join(root, ""))
     for filename in removed:
-        affected.add(files.pop(filename[prefix:]).pkgname_norm)
-    for pkg in added.values():
-        files[pkg.relfn_unix] = pkg
+        name = filename[prefix:]
+        affected.add(listing.files[name].pkgname_norm)
+        changes[name] = None
+    for filename, pkg in added.items():
+        changes[filename[prefix:]] = pkg
         affected.add(pkg.pkgname_norm)
+    files = listing.files.updated(changes, edits=len(changes))
 
     if listing.flat and any("/" in p.relfn_unix for p in added.values()):
         return _scan_listing(root)
     if added and not listing.flat:
         return _refresh_nested(root, listing, files, added, removed)
 
-    if listing.flat and (listing.needs_order or added):
-        result = PackageListing(files.values())
-    elif len(removed) == 1:
-        result = PackageListing(listing)
-        filename = next(iter(removed))
-        result.remove(listing.files[filename[prefix:]])
+    if listing.flat:
+        result = PackageListing()
+        result.needs_order = True
     else:
         result = PackageListing(p for p in listing if p.fn not in removed)
     result.files = files
     result.flat = listing.flat
-    result.needs_order = listing.needs_order or bool(added)
     if "projects" in vars(listing):
-        projects = listing.projects.copy()
-        for project in affected:
-            projects[project] = [
-                p for p in projects.get(project, ()) if p.fn not in removed
+        buckets = {
+            name: [
+                p for p in listing.projects.get(name, ()) if p.fn not in removed
             ]
-        for pkg in added.values():
-            projects[pkg.pkgname_norm].append(pkg)
-        for project in affected:
-            if not projects[project]:
-                del projects[project]
-        result.projects = projects
-        if all(
-            (name in listing.projects) == (name in projects)
             for name in affected
+        }
+        for pkg in added.values():
+            buckets[pkg.pkgname_norm].append(pkg)
+        result.projects = listing.projects.updated(
+            {name: bucket or None for name, bucket in buckets.items()},
+            edits=len(changes),
+        )
+        if all(
+            (name in listing.projects) == bool(bucket)
+            for name, bucket in buckets.items()
         ):
             result.revision = listing.revision
     return result
@@ -443,7 +443,7 @@ def _refresh_listing(
 def _refresh_nested(
     root: Path,
     listing: PackageListing,
-    files: dict[str, PkgFile],
+    files: t.Mapping[str, PkgFile],
     added: dict[str, PkgFile],
     removed: set[str],
 ) -> PackageListing:
@@ -460,7 +460,7 @@ def _refresh_nested(
         base = os.path.join(parent, "")[prefix:]
         names = os.listdir(parent)
         keys = (base + name for name in names) if base else names
-        result.extend(filter(None, map(files.get, keys)))
+        result.packages.extend(filter(None, map(files.get, keys)))
 
     try:
         if str(root) in pending:
@@ -470,7 +470,7 @@ def _refresh_nested(
             if parent in pending:
                 append_directory(parent)
             if parent not in parents and pkg.fn not in removed:
-                result.append(pkg)
+                result.packages.append(pkg)
     except OSError:
         return _scan_listing(root)
     if pending or len(result) != len(files):

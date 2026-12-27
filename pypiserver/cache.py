@@ -3,6 +3,7 @@
 import os
 import threading
 import typing as t
+from collections.abc import Mapping
 from functools import cached_property
 from pathlib import Path
 
@@ -19,10 +20,85 @@ if t.TYPE_CHECKING:
     from pypiserver.core import PkgFile
 
 
-class PackageListing(list["PkgFile"]):
+_Value = t.TypeVar("_Value")
+
+
+class _Index(Mapping[str, _Value]):
+    """One immutable base and a bounded change set, never a chain of snapshots."""
+
+    def __init__(self, base: dict[str, _Value]):
+        self.base = base
+        self.changes: dict[str, _Value | None] = {}
+        self.size = len(base)
+        self.edits = 0
+
+    def __len__(self) -> int:
+        return self.size
+
+    def __getitem__(self, key: str) -> _Value:
+        if key not in self.changes:
+            return self.base[key]
+        value = self.changes[key]
+        if value is None:
+            raise KeyError(key)
+        return value
+
+    def __iter__(self) -> t.Iterator[str]:
+        if not self.changes:
+            yield from self.base
+            return
+        for key in self.base:
+            if key not in self.changes or self.changes[key] is not None:
+                yield key
+        for key in self.changes:
+            if key not in self.base:
+                yield key
+
+    def _merged(self) -> dict[str, _Value]:
+        result = self.base.copy()
+        for key, value in self.changes.items():
+            if value is None:
+                del result[key]
+            else:
+                result[key] = value
+        return result
+
+    def updated(
+        self, changes: dict[str, _Value | None], *, edits: int
+    ) -> "_Index[_Value]":
+        result = _Index(self.base)
+        # Count files, not keys: a single project may lose many releases.
+        result.edits = self.edits + edits
+        result.changes = self.changes.copy()
+        result.size = self.size
+        for key, value in changes.items():
+            result.size += (value is not None) - (key in self)
+            if value is None and key not in self.base:
+                result.changes.pop(key, None)
+            else:
+                result.changes[key] = value
+        if not result.changes:
+            result.edits = 0
+        elif result.edits > 1024:
+            return _Index(result._merged())
+        return result
+
+
+class PackageListing:
     incremental = os.name == "posix"
     flat = True
     needs_order = False
+
+    def __init__(self, packages: t.Iterable["PkgFile"] = ()) -> None:
+        self.packages = list(packages)
+
+    def __len__(self) -> int:
+        return len(self.files) if self.needs_order else len(self.packages)
+
+    def __iter__(self) -> t.Iterator["PkgFile"]:
+        if self.needs_order:
+            return iter(self.files.values())
+        return iter(self.packages)
 
     @cached_property
     def revision(self) -> object:
@@ -30,19 +106,19 @@ class PackageListing(list["PkgFile"]):
         return object()
 
     @cached_property
-    def projects(self) -> dict[str, list["PkgFile"]]:
+    def projects(self) -> _Index[list["PkgFile"]]:
         projects: dict[str, list[PkgFile]] = {}
         for pkg in self:
             projects.setdefault(pkg.pkgname_norm, []).append(pkg)
-        return projects
+        return _Index(projects)
 
     @cached_property
-    def files(self) -> dict[str, "PkgFile"]:
+    def files(self) -> _Index["PkgFile"]:
         files: dict[str, PkgFile] = {}
         for pkg in self:
             if pkg.relfn_unix is not None:
                 files.setdefault(pkg.relfn_unix, pkg)
-        return files
+        return _Index(files)
 
 
 class _Directory:
