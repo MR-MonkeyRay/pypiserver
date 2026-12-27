@@ -1,4 +1,5 @@
 import abc
+import errno
 import functools
 import hashlib
 import itertools
@@ -9,11 +10,7 @@ from pathlib import Path
 
 from .cache import ENABLE_CACHING, CacheManager, PackageListing
 from .core import PkgFile
-from .pkg_helpers import (
-    guess_pkgname_and_version,
-    is_listed_path,
-    normalize_pkgname,
-)
+from .pkg_helpers import guess_pkgname_and_version, normalize_pkgname
 
 if t.TYPE_CHECKING:
     from .config import _ConfigCommon as Configuration
@@ -166,9 +163,8 @@ class SimpleFileBackend(Backend):
 
     def exists(self, filename: str) -> bool:
         return any(
-            filename == existing_file.name
+            next(_listed_entries(root, filename), None) is not None
             for root in self.roots
-            for existing_file in all_listed_files(root)
         )
 
 
@@ -251,36 +247,71 @@ def write_file(fh: t.BinaryIO, destination: PathLike) -> None:
 
 def listdir(root: Path) -> t.Iterator[PkgFile]:
     root = root.resolve()
-    files = all_listed_files(root)
-    yield from valid_packages(root, files)
+    yield from valid_packages(root, _listed_entries(root))
+
+
+def _listed_entries(
+    root: Path, filename: str | None = None
+) -> t.Iterator[os.DirEntry[str]]:
+    # Preserve os.walk's files-first ordering without statting every file.
+    start = str(root)
+    pending = [start]
+    while pending:
+        directory = pending.pop()
+        if directory != start and os.path.islink(directory):
+            continue
+        directories = []
+        try:
+            scan = os.scandir(directory)
+        except OSError as exc:
+            if filename is not None and exc.errno not in (
+                errno.ENOENT,
+                errno.ENOTDIR,
+            ):
+                raise
+            continue
+        with scan:
+            for entry in scan:
+                if entry.name.startswith("."):
+                    continue
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        directories.append(entry.path)
+                    elif filename is None or entry.name == filename:
+                        if entry.is_file():
+                            yield entry
+                except OSError as exc:
+                    # Ignore vanished files and symlink loops, not I/O errors.
+                    if exc.errno not in (
+                        errno.ENOENT,
+                        errno.ENOTDIR,
+                        errno.ELOOP,
+                    ):
+                        raise
+        pending.extend(reversed(directories))
 
 
 def all_listed_files(root: Path) -> t.Iterator[Path]:
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = (
-            dirname for dirname in dirnames if is_listed_path(Path(dirname))
-        )
-        for filename in filenames:
-            if not is_listed_path(Path(filename)):
-                continue
-            filepath = root / dirpath / filename
-            if Path(filepath).is_file():
-                yield filepath
+    for entry in _listed_entries(root):
+        yield Path(entry.path)
 
 
-def valid_packages(root: Path, files: t.Iterable[Path]) -> t.Iterator[PkgFile]:
+def valid_packages(
+    root: Path, files: t.Iterable[Path | os.DirEntry[str]]
+) -> t.Iterator[PkgFile]:
+    root_name = str(root)
+    prefix = len(os.path.join(root_name, ""))
     for file in files:
-        res = guess_pkgname_and_version(str(file.name))
+        res = guess_pkgname_and_version(file.name)
         if res is not None:
             pkgname, version = res
-            fn = str(file)
-            root_name = str(root)
+            fn = os.fspath(file)
             yield PkgFile(
                 pkgname=pkgname,
                 version=version,
                 fn=fn,
                 root=root_name,
-                relfn=fn[len(root_name) + 1 :],
+                relfn=fn[prefix:],
             )
 
 
