@@ -71,6 +71,36 @@ def test_batches_publish_only_current_digests(cache, tmp_path):
         db.close()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Requires shared SQLite cache")
+def test_shared_cache_upgrades_existing_prune_window(cache, tmp_path):
+    directory = tmp_path / "cache"
+    directory.mkdir()
+    db = sqlite3.connect(directory / "digests.sqlite3")
+    try:
+        db.executescript(
+            "CREATE TABLE digests (path BLOB, algo TEXT, version TEXT, "
+            "digest TEXT, PRIMARY KEY(path, algo));"
+            "CREATE TRIGGER prune AFTER INSERT ON digests "
+            "WHEN NEW.rowid % 1024 = 0 BEGIN DELETE FROM digests "
+            "WHERE rowid <= NEW.rowid - 65536; END;"
+            "INSERT INTO digests VALUES ('first','sha256','v','retained');"
+        )
+        path = tmp_path / "pkg.zip"
+        path.touch()
+        cache.digest_file(str(path), "sha256", digest_file)
+        # Sparse rowids exercise both boundaries without writing 256K rows.
+        for rowid, expected in ((131072, 1), (263168, 0)):
+            db.execute(
+                "INSERT INTO digests(rowid, path) VALUES (?, ?)",
+                (rowid, str(rowid)),
+            )
+            assert db.execute(
+                "SELECT COUNT(*) FROM digests WHERE digest='retained'"
+            ).fetchone() == (expected,)
+    finally:
+        db.close()
+
+
 def test_digest_changes_after_replacement(cache, tmp_path):
     path = tmp_path / "package.zip"
     path.write_bytes(b"before")
