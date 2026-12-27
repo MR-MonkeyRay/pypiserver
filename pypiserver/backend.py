@@ -393,7 +393,22 @@ def _scan_listing(
 ) -> PackageListing:
     listing = PackageListing()
     entries = _listed_entries(root, listing=listing)
-    listing.packages.extend(valid_packages(root, entries, preloaded))
+    packages = valid_packages(root, entries, preloaded)
+    if preloaded is not None:
+        # Reused packages already share strings from the master's scan.
+        listing.packages.extend(packages)
+        return listing
+
+    pool: dict[str, str] = {}
+    for pkg in packages:
+        # Bound temporary storage even when every name is unique.
+        if len(pool) >= 65536:
+            pool.clear()
+        pkg.pkgname = pool.setdefault(pkg.pkgname, pkg.pkgname)
+        norm = pkg.pkgname_norm
+        pkg.pkgname_norm = pool.setdefault(norm, norm)
+        pkg.version = pool.setdefault(pkg.version, pkg.version)
+        listing.packages.append(pkg)
     return listing
 
 
