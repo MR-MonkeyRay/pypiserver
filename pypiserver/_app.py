@@ -4,9 +4,11 @@ import logging
 import mimetypes
 import os
 import re
+import threading
+import time
 import xmlrpc.client as xmlrpclib
 import zipfile
-from collections import defaultdict, namedtuple
+from collections import OrderedDict, defaultdict, namedtuple
 from contextlib import ExitStack
 from functools import lru_cache
 from io import BytesIO
@@ -26,6 +28,7 @@ from pypiserver.config import RunConfig
 
 from . import __version__
 from ._digests import batch_digests
+from ._metrics import metrics
 from .backend import staged_upload
 from .bottle_wrapper import (
     Bottle,
@@ -37,11 +40,17 @@ from .bottle_wrapper import (
     static_file,
     template,
 )
-from .pkg_helpers import guess_pkgname_and_version, normalize_pkgname_for_url
+from .pkg_helpers import (
+    guess_pkgname_and_version,
+    normalize_pkgname_for_url,
+    parse_version,
+)
 
 log = logging.getLogger(__name__)
 config: RunConfig
 app = Bottle()
+if metrics is not None:
+    app.wsgi = metrics.instrument(app.wsgi)
 
 
 def request_fullpath(request):
@@ -116,11 +125,14 @@ def root():
 
     # Ensure template() does not consider `msg` as filename!
     msg = config.welcome_msg + "\n"
+    count = config.backend.package_count()
+    if metrics is not None:
+        metrics.set("package_count", count)
     return template(
         msg,
         URL=request.url.rstrip("/") + "/",
         VERSION=__version__,
-        NUMPKGS=config.backend.package_count(),
+        NUMPKGS=count,
         PACKAGES=fp.rstrip("/") + "/packages/",
         SIMPLE=fp.rstrip("/") + "/simple/",
     )
@@ -319,9 +331,15 @@ def _upload_form(uploads):
 @app.post("/")
 @auth("update")
 def update():
+    if metrics is not None:
+        start = time.monotonic()
     with ExitStack() as uploads:
         forms, files = _upload_form(uploads)
-        return _dispatch_update(forms, files)
+        result = _dispatch_update(forms, files)
+        if metrics is not None and forms.get(":action") == "file_upload":
+            metrics.add("uploads")
+            metrics.add("upload_seconds", time.monotonic() - start)
+        return result
 
 
 def _dispatch_update(forms, files):
@@ -399,7 +417,10 @@ def simpleindex():
     revision = backend.project_revision()
     if revision is None:
         return _render_index(backend)
-    body, etag = _cached_index(backend, revision)
+    return _conditional(*_cached_index(backend, revision))
+
+
+def _conditional(body, etag):
     response.set_header("ETag", etag)
     response.set_header("Cache-Control", "private, no-cache")
     validators = request.headers.get("If-None-Match", "").strip()
@@ -417,12 +438,18 @@ def simpleindex():
 @lru_cache(maxsize=1)
 def _cached_index(backend, revision):
     # A content validator also works when the next request hits another worker.
-    body = _render_index(backend).encode("utf-8")
+    return _representation(_render_index(backend))
+
+
+def _representation(text):
+    body = text.encode("utf-8")
     return body, '"' + hashlib.blake2b(body, digest_size=16).hexdigest() + '"'
 
 
 def _render_index(backend):
     links = sorted(backend.get_projects())
+    if metrics is not None:
+        metrics.set("project_count", len(links))
     tmpl = """<!DOCTYPE html>
 <html lang="en">
     <head>
@@ -448,9 +475,7 @@ _plain_path = re.compile(
 )
 
 
-def _package_links(packages, base, *, project_page=False):
-    prefix = "../../packages/" if project_page else ""
-    directory = urljoin(base, prefix or "./")
+def _hashed_files(packages, *, project_page=False):
     for pkg in packages:
         try:
             filename = pkg.fname_and_hash
@@ -463,11 +488,55 @@ def _package_links(packages, base, *, project_page=False):
             # The archive listing may already have sent its first chunk.
             log.warning("Skipping unreadable package %s: %s", pkg.fn, exc)
             continue
-        label = os.path.basename(pkg.relfn) if project_page else pkg.relfn_unix
-        if _plain_path.fullmatch(pkg.relfn_unix):
+        relfn = pkg.relfn if project_page else pkg.relfn_unix
+        yield relfn, pkg.version, filename
+
+
+def _package_links(files, base, *, project_page=False):
+    prefix = "../../packages/" if project_page else ""
+    directory = urljoin(base, prefix or "./")
+    for relfn, _, filename in files:
+        label = os.path.basename(relfn) if project_page else relfn
+        if _plain_path.fullmatch(relfn):
             yield label, directory + filename
         else:
             yield label, urljoin(base, prefix + filename)
+
+
+# Keep only the latest representation per project and URL. Never hold the
+# lock while reading files, rendering templates or writing a response.
+_pages = OrderedDict()
+_pages_lock = threading.Lock()
+_page_bytes = 0
+_page_budget = 8 * 1024 * 1024
+
+
+def _project_page(render, project, base, files):
+    global _page_bytes
+    key = render, project, base
+    with _pages_lock:
+        entry = _pages.get(key)
+        if entry is not None:
+            _pages.move_to_end(key)
+    if entry is not None and entry[0] == files:
+        if metrics is not None:
+            metrics.add("page_hits")
+        return _conditional(*entry[1])
+    if metrics is not None:
+        metrics.add("page_misses")
+    page = _representation(render(project, base, files))
+    size = len(page[0])
+    if size <= _page_budget:
+        with _pages_lock:
+            previous = _pages.pop(key, None)
+            if previous:
+                _page_bytes -= len(previous[1][0])
+            while len(_pages) >= 128 or _page_bytes + size > _page_budget:
+                _, (_, evicted) = _pages.popitem(last=False)
+                _page_bytes -= len(evicted[0])
+            _pages[key] = files, page
+            _page_bytes += size
+    return _conditional(*page)
 
 
 @app.route("/simple/:project/")
@@ -481,19 +550,21 @@ def simple(project):
             urljoin(request_fullpath(request), f"../{normalized}/"), 301
         )
 
-    packages = sorted(
-        config.backend.find_project_packages(project, ordered=False),
-        key=lambda x: (x.parsed_version, x.relfn),
-    )
-    links = _package_links(
-        packages, request_fullpath(request), project_page=True
-    )
-    first = next(links, None)
-    if first is None:
+    packages = config.backend.find_project_packages(project, ordered=False)
+    # Overwrites can change hashes without changing the directory listing.
+    files = tuple(_hashed_files(packages, project_page=True))
+    if not files:
         if not config.disable_fallback:
             return redirect(f"{config.fallback_url.rstrip('/')}/{project}/")
         return HTTPError(404, f"Not Found ({normalized} does not exist)\n\n")
+    return _project_page(
+        _render_project, project, request_fullpath(request), files
+    )
 
+
+def _render_project(project, base, files):
+    ordered = sorted(files, key=lambda x: (parse_version(x[1]), x[0]))
+    links = _package_links(ordered, base, project_page=True)
     tmpl = """<!DOCTYPE html>
 <html lang="en">
     <head>
@@ -509,19 +580,15 @@ def simple(project):
     </body>
 </html>
     """
-    return template(tmpl, project=project, links=chain((first,), links))
+    return template(tmpl, project=project, links=links)
 
 
 @app.route("/packages/")
 @auth("list")
 def list_packages():
     fp = request_fullpath(request)
-    packages = sorted(
-        config.backend.get_all_packages(),
-        key=lambda x: (os.path.dirname(x.relfn), x.pkgname, x.parsed_version),
-    )
-
-    links = _package_links(packages, fp)
+    packages = config.backend.get_sorted_packages()
+    links = _package_links(_hashed_files(packages), fp)
     header = """<!DOCTYPE html>
 <html lang="en">
     <head>
@@ -568,6 +635,13 @@ def server_static(filename):
         result.set_header(
             "Cache-Control", f"public, max-age={config.cache_control}"
         )
+    if (
+        metrics is not None
+        and request.method == "GET"
+        and result.status_code in (200, 206)
+    ):
+        metrics.add("downloads")
+        metrics.add("download_bytes", result.content_length)
     return result
 
 
@@ -581,29 +655,36 @@ def json_info(project):
             urljoin(request_fullpath(request), f"../{normalized}/json"), 301
         )
 
+    packages = tuple(
+        (pkg.version, pkg.relfn_unix if os.sep == "\\" else pkg.relfn)
+        for pkg in config.backend.find_project_packages(project)
+    )
+    if not packages:
+        raise HTTPError(404, f"package {project} not found")
+    response.content_type = "application/json"
+    base = request.urlparts._replace(query="").geturl()
+    return _project_page(_render_json, project, base, packages)
+
+
+def _render_json(_project, req_url, packages):
     versions = {}
     releases = defaultdict(list)
-    req_url = request.url
     directory = urljoin(req_url, "../packages/")
-    for x in config.backend.find_project_packages(project):
-        if x.version not in versions:
-            versions[x.version] = x.parsed_version
-        filename = x.relfn_unix if os.sep == "\\" else x.relfn
+    for version, filename in packages:
+        if version not in versions:
+            versions[version] = parse_version(version)
         url = (
             directory + filename
             if _plain_path.fullmatch(filename)
             else urljoin(req_url, "../packages/" + filename)
         )
-        releases[x.version].append({"url": url})
+        releases[version].append({"url": url})
 
-    if not versions:
-        raise HTTPError(404, f"package {project} not found")
     ordered = sorted(versions, key=versions.__getitem__, reverse=True)
     rv = {
         "info": {"version": ordered[0]},
         "releases": {v: releases[v] for v in ordered},
     }
-    response.content_type = "application/json"
     return dumps(rv)
 
 

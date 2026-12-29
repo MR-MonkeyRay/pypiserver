@@ -222,9 +222,88 @@ def test_packages_stream_in_order_without_hashing_ahead(
         body.close()
 
 
+def test_cached_archive_order_updates_versions_and_digests(tmp_path):
+    from io import BytesIO
+
+    from pypiserver import app
+
+    roots = [tmp_path / "first", tmp_path / "second"]
+    for root in roots:
+        root.mkdir()
+    (roots[1] / "demo-10.zip").touch()
+    application = app(roots=roots, backend_arg="cached-dir")
+    client = webtest.TestApp(application)
+    backend = application._pypiserver_config.backend
+    try:
+        backend.add_package("demo-2.zip", BytesIO(b"a"))
+        first = client.get("/packages/")
+        assert [a.text for a in first.html("a")] == [
+            "demo-2.zip",
+            "demo-10.zip",
+        ]
+        backend.add_package("demo-2.zip", BytesIO(b"b"))
+        second = client.get("/packages/")
+        assert first.html("a")[0]["href"] != second.html("a")[0]["href"]
+        backend.add_package("demo-7.zip", BytesIO(b"c"))
+        backend.remove_package(backend.find_file("demo-2.zip"))
+        assert [a.text for a in client.get("/packages/").html("a")] == [
+            "demo-7.zip",
+            "demo-10.zip",
+        ]
+    finally:
+        backend.backend.cache_manager.close()
+
+
 def test_packages_empty(testapp):
     resp = testapp.get("/packages/")
     assert len(resp.html("a")) == 0
+
+
+def test_metrics_are_opt_in_and_count_partial_get_not_head(tmp_path):
+    import json
+    import subprocess
+    import sys
+
+    (tmp_path / "demo-1.zip").write_bytes(b"abcdef")
+    script = """
+import sys, webtest
+from pypiserver import app
+from pypiserver._metrics import metrics
+client = webtest.TestApp(app(roots=[sys.argv[1]], backend_arg='cached-dir'))
+client.get('/simple/demo/?private-value')
+client.get('/simple/demo/')
+url = '/packages/demo-1.zip'
+client.head(url)
+client.get(url, headers={'Range': 'bytes=1-2'}, status=206)
+if metrics is not None:
+    metrics._next_log = 0
+client.get('/health')
+client.app._pypiserver_config.backend.backend.cache_manager.close()
+"""
+    for enabled in ("0", "1"):
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(tmp_path)],
+            env={**os.environ, "PYPISERVER_METRICS": enabled},
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        )
+        lines = [
+            line.split("pypiserver_metrics ", 1)[1]
+            for line in result.stderr.splitlines()
+            if "pypiserver_metrics " in line
+        ]
+        if enabled == "0":
+            assert not lines
+            continue
+        assert len(lines) == 2
+        assert "private-value" not in result.stderr
+        counts = json.loads(lines[-1])
+        assert counts["requests"] == 5
+        assert counts["responses_206"] == counts["downloads"] == 1
+        assert counts["download_bytes"] == 2
+        assert counts["page_misses"] == counts["page_hits"] == 1
 
 
 def test_health_default_endpoint(testapp):
@@ -433,6 +512,89 @@ def test_cached_index_tracks_roots_and_auth(tmp_path):
         )
     finally:
         backend.backend.cache_manager.close()
+
+
+@pytest.mark.parametrize("backend", ["simple-dir", "cached-dir"])
+@pytest.mark.parametrize("url", ["/simple/demo/", "/demo/json"])
+def test_project_validators_follow_content_prefix_and_auth(
+    tmp_path, backend, url
+):
+    from io import BytesIO
+
+    from pypiserver import app
+
+    application = app(
+        roots=[tmp_path], backend_arg=backend, disable_fallback=True
+    )
+    client = webtest.TestApp(application)
+    config = application._pypiserver_config
+    storage = config.backend
+    try:
+        storage.add_package("demo-1.zip", BytesIO(b"old"))
+        first = client.get(url)
+        etag = first.headers["ETag"]
+        headers = {"If-None-Match": f'"older", W/{etag}'}
+        hit = client.get(url, headers=headers, status=304)
+        assert hit.body == b"" and hit.headers["ETag"] == etag
+        assert hit.headers["Cache-Control"] == "private, no-cache"
+        client.head(url, headers={"If-None-Match": "*"}, status=304)
+        config.authenticate = ["list"]
+        client.get(url, headers=headers, status=401)
+        config.authenticate = []
+        proxied = client.get(
+            url, headers={**headers, "X-Forwarded-Host": "repo.test/prefix"}
+        )
+        proxied.mustcontain("/prefix/packages/demo-1.zip")
+        assert proxied.headers["ETag"] != etag
+        if url.endswith("json"):
+            other = client.get(url, headers={**headers, "Host": "elsewhere"})
+            other.mustcontain("http://elsewhere/packages/demo-1.zip")
+            client.get(url + "?unused=1", headers=headers, status=304)
+        storage.add_package("demo-1.zip", BytesIO(b"new"))
+        if url.endswith("json"):
+            client.get(url, headers=headers, status=304)
+        else:
+            replaced = client.get(url, headers=headers, status=200)
+            assert replaced.body != first.body
+            assert replaced.headers["ETag"] != etag
+        storage.add_package("demo-2.zip", BytesIO(b"two"))
+        updated = client.get(url, headers=headers, status=200)
+        updated.mustcontain("demo-1.zip", "demo-2.zip")
+        for pkg in list(storage.find_project_packages("demo")):
+            storage.remove_package(pkg)
+        client.get(url, headers={"If-None-Match": "*"}, status=404)
+    finally:
+        if backend == "cached-dir":
+            storage.backend.cache_manager.close()
+
+
+@pytest.mark.parametrize("url", ["/simple/demo/", "/demo/json"])
+def test_project_etag_across_apps_without_hashes(tmp_path, url):
+    from pypiserver import app
+
+    (tmp_path / "demo-1.zip").touch()
+    options = dict(roots=[tmp_path], backend_arg="simple-dir", hash_algo=None)
+    first = webtest.TestApp(app(**options)).get(url)
+    second = webtest.TestApp(app(**options))
+    headers = {"If-None-Match": first.headers["ETag"]}
+    second.get(url, headers=headers, status=304)
+    (tmp_path / "demo-2.zip").touch()
+    second.get(url, headers=headers, status=200).mustcontain("demo-2.zip")
+
+
+def test_project_cache_isolates_origins_across_evictions(root, testapp):
+    root.join("demo-1.zip").write("")
+    first = testapp.get("/demo/json")
+    for n in range(130):
+        host = f"repo{n}.example"
+        result = testapp.get("/demo/json", headers={"Host": host})
+        assert result.json["releases"]["1"][0]["url"] == (
+            f"http://{host}/packages/demo-1.zip"
+        )
+    headers = {"If-None-Match": first.headers["ETag"]}
+    testapp.get("/demo/json", headers=headers, status=304)
+    root.join("demo-2.zip").write("")
+    testapp.get("/demo/json", headers=headers).mustcontain("demo-2.zip")
 
 
 def test_simple_index_case(root, testapp):
