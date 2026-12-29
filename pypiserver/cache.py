@@ -1,16 +1,20 @@
 """Process-local package indexes for the optional watchdog backend."""
 
+import errno
 import logging
 import os
 import random
+import sys
 import threading
 import time
 import typing as t
 from collections.abc import Mapping
+from contextlib import contextmanager
 from functools import cached_property
 from pathlib import Path
 
-from ._digests import DigestCache
+from ._changes import Changes
+from ._digests import DigestCache, gevent_patched
 from ._metrics import metrics
 
 try:
@@ -129,9 +133,33 @@ class PackageListing:
         return _Index(files)
 
 
+def _scan(root, impl_fn):
+    packages = impl_fn(Path(root))
+    if isinstance(packages, PackageListing):
+        return packages
+    return PackageListing(packages)
+
+
+class IndexBusy(TimeoutError):
+    """Another request is already building this worker's package index."""
+
+
+@contextmanager
+def _index_lock(lock):
+    # Bound the queue behind a slow scan without cancelling its owner.
+    if not lock.acquire(timeout=0.5):
+        raise IndexBusy("Package index is being refreshed")
+    try:
+        yield
+    finally:
+        lock.release()
+
+
 class _Directory:
-    def __init__(self, digests: DigestCache) -> None:
+    def __init__(self, digests: DigestCache, changes: Changes | None) -> None:
         self.lock = threading.Lock()
+        self.changes = changes
+        self.cursor = b"", 0
         self.listing: PackageListing | None = None
         self.digests = digests
         self.changed_dirs: set[str] = set()
@@ -156,6 +184,27 @@ class _Directory:
                     self.listing = None
                     self.changed_files.clear()
 
+    def sync(self) -> None:
+        if self.changes is None:
+            return
+        try:
+            self.cursor, valid = self.changes.read(
+                self.cursor, self.changed_files
+            )
+        except OSError as exc:
+            log.warning("Cannot read package notifications: %s", exc)
+            valid = False
+        if not valid:
+            if self.listing is not None:
+                self.digests.invalidate_directories(
+                    {os.path.dirname(self.changes.prefix)}
+                )
+            self.listing = None
+            self.changed_files.clear()
+        else:
+            for path in self.changed_files:
+                self.digests.invalidate(path)
+
     def dispatch(self, event):
         if event.is_directory:
             # Inotify attaches a watch and synthesizes child events on mkdir,
@@ -166,12 +215,19 @@ class _Directory:
                 self.changed_dirs.add(event.src_path)
             if event.dest_path:
                 self.changed_dirs.add(event.dest_path)
-            self.invalidate()
+            if self.changes is not None:
+                self.changes.publish()
+            else:
+                self.invalidate()
             return
         for path in (event.src_path, event.dest_path):
             if path:
-                self.digests.invalidate(path)
-                self.changed(path)
+                if self.changes is not None:
+                    if not os.path.basename(path).startswith(".upload-"):
+                        self.changes.publish(path)
+                else:
+                    self.digests.invalidate(path)
+                    self.changed(path)
 
 
 class _Worker:
@@ -180,15 +236,42 @@ class _Worker:
         self.directories: dict[str, _Directory] = {}
         self.watch_lock = threading.Lock()
         self.digests = DigestCache()
+        self.channels: dict[str, Changes | None] = {}
+        self.shared = os.environ.get("PYPISERVER_CACHE_DIR")
+
+    def channel(self, root: str) -> Changes | None:
+        if not self.shared or not sys.platform.startswith("linux"):
+            return None
+        if root not in self.channels:
+            try:
+                directory = Path(self.shared).resolve()
+                if directory.is_relative_to(root):
+                    return None  # Watching the journal itself would feed back.
+                channel = Changes(directory, root)
+            except OSError as exc:
+                log.warning("Using independent package watches: %s", exc)
+                channel = None
+            winner = self.channels.setdefault(root, channel)
+            if channel is not None and channel is not winner:
+                channel.file.close()
+        return self.channels[root]
 
     def _current(self, root: str) -> _Directory | None:
         directory = self.directories.get(root)
         observer = self.observer
-        if (
-            directory is not None
-            and observer is not None
+        if directory is None or time.monotonic() >= directory.renew_at:
+            return None
+        if directory.emitter is None:
+            if directory.changes is None:
+                return directory
+            try:
+                if not directory.changes.claim():
+                    return directory
+            except OSError:
+                return None  # Retry under watch_lock or watch independently.
+        elif (
+            observer is not None
             and not directory.changed_dirs
-            and time.monotonic() < directory.renew_at
             and observer.is_alive()
             and directory.emitter.is_alive()
         ):
@@ -204,7 +287,7 @@ class _Worker:
         from watchdog import events
         from watchdog.observers import Observer
 
-        with self.watch_lock:
+        with _index_lock(self.watch_lock):
             if directory := self._current(root):
                 return directory
             if self.observer is not None and not self.observer.is_alive():
@@ -212,10 +295,13 @@ class _Worker:
                     metrics.add("watcher_errors")
                 log.warning("Restarting stopped package observer")
                 self.observer.stop()
+                for watched in self.directories.values():
+                    if watched.changes is not None:
+                        watched.changes.release()
                 self.directories.clear()
                 self.observer = None
             directory = self.directories.pop(root, None)
-            if directory is not None:
+            if directory is not None and directory.emitter is not None:
                 if not directory.emitter.is_alive():
                     if metrics is not None:
                         metrics.add("watcher_errors")
@@ -223,9 +309,20 @@ class _Worker:
                 self.observer.unschedule(directory.watch)
                 if directory.changed_dirs:
                     self.digests.invalidate_directories(directory.changed_dirs)
-            directory = _Directory(self.digests)
+            changes = self.channel(root)
+            directory = _Directory(self.digests, changes)
             if not os.path.isdir(root):
+                if changes is not None:
+                    changes.release()
                 return directory
+            if changes is not None:
+                try:
+                    if not changes.claim():
+                        self.directories[root] = directory
+                        return directory
+                except OSError as exc:
+                    log.warning("Cannot share package watch: %s", exc)
+                    directory.changes = changes = None
             directory.full_events = (
                 Observer.__module__ == "watchdog.observers.inotify"
             )
@@ -252,11 +349,27 @@ class _Worker:
                         events.FileMovedEvent,
                     ],
                 )
-            except (OSError, RuntimeError):
+            except (OSError, RuntimeError) as exc:
+                if changes is not None:
+                    changes.release()
                 if metrics is not None:
                     metrics.add("watcher_errors")
+                if isinstance(exc, OSError) and exc.errno in (
+                    errno.ENOSPC,
+                    errno.EMFILE,
+                ):
+                    log.warning(
+                        "Watch limit reached; scanning %s: %s", root, exc
+                    )
+                    directory.changes = None
+                    directory.renew_at = time.monotonic() + 30
+                    self.directories[root] = directory
+                    return directory
                 log.exception("Cannot watch package directory %s", root)
                 raise
+            if changes is not None:
+                # A new lease may have missed writes before registration.
+                changes.publish()
             directory.emitter = next(
                 e for e in self.observer.emitters if e.watch == directory.watch
             )
@@ -292,18 +405,23 @@ class CacheManager:
         order: t.Callable[[Path, PackageListing], PackageListing] | None = None,
     ) -> PackageListing:
         directory = self._worker().watch(str(root))
-        with directory.lock:
+        with _index_lock(directory.lock):
+            if directory.emitter is None and directory.changes is None:
+                directory.listing = None  # No active source of notifications.
+            directory.sync()
             changed = directory.changed_files
             if directory.listing is None or (
                 changed
                 and (refresh is None or not directory.listing.incremental)
             ):
-                packages = impl_fn(Path(root))
-                directory.listing = (
-                    packages
-                    if isinstance(packages, PackageListing)
-                    else PackageListing(packages)
-                )
+                if gevent_patched():
+                    from gevent import get_hub
+
+                    directory.listing = get_hub().threadpool.apply(
+                        _scan, (root, impl_fn)
+                    )
+                else:
+                    directory.listing = _scan(root, impl_fn)
             elif changed and refresh is not None:
                 if metrics is not None:
                     start = time.monotonic()
@@ -325,12 +443,18 @@ class CacheManager:
     ) -> str:
         return self._worker().digests.get(fpath, hash_algo, impl_fn)
 
-    def invalidate_file(self, path: Path | str) -> None:
+    def invalidate_file(self, path: Path | str, *, roots=()) -> None:
         worker = self._worker()
         worker.digests.invalidate(str(path))
-        for root, directory in tuple(worker.directories.items()):
+        # The publishing worker may never have served a listing itself.
+        for root in set(worker.directories).union(map(str, roots)):
             if Path(path).is_relative_to(root):
-                directory.changed(str(path))
+                channel = worker.channel(root)
+                if channel is not None:
+                    channel.publish(str(path))
+                directory = worker.directories.get(root)
+                if directory is not None and directory.changes is None:
+                    directory.changed(str(path))
 
     def invalidate_root_cache(self, root: Path | str):
         directory = self._worker().directories.get(str(root))
@@ -343,4 +467,7 @@ class CacheManager:
             if worker.observer is not None:
                 worker.observer.stop()
                 worker.observer.join()
+            for channel in worker.channels.values():
+                if channel is not None:
+                    channel.file.close()
             worker.digests.close()

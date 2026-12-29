@@ -3,6 +3,7 @@ import hashlib
 import logging
 import mimetypes
 import os
+import posixpath
 import re
 import threading
 import time
@@ -16,7 +17,7 @@ from itertools import chain, islice
 from json import dumps
 from pathlib import Path
 from tempfile import TemporaryFile
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
 from xml.parsers.expat import ExpatError
 
 import defusedxml.minidom
@@ -40,6 +41,7 @@ from .bottle_wrapper import (
     static_file,
     template,
 )
+from .cache import IndexBusy
 from .pkg_helpers import (
     guess_pkgname_and_version,
     normalize_pkgname_for_url,
@@ -67,6 +69,25 @@ def get_bad_url_redirect_path(request, project):
     project = quote(project)
     uri += f"/simple/{project}/"
     return uri
+
+
+def _busy():
+    return HTTPError(
+        503,
+        "Package index is being refreshed",
+        headers={"Retry-After": "1", "Cache-Control": "no-store"},
+    )
+
+
+@app.install
+def _index_errors(callback):
+    def handle(*args, **kwargs):
+        try:
+            return callback(*args, **kwargs)
+        except IndexBusy:
+            return _busy()
+
+    return handle
 
 
 class auth:
@@ -111,6 +132,13 @@ def log_response():
 @app.error
 def log_error(http_error):
     log.info(config.log_err_frmt, vars(http_error))
+
+
+@app.error(404)
+def _not_found(error):
+    # A missing project or archive may be uploaded on the next request.
+    response.set_header("Cache-Control", "no-store")
+    return app.default_error_handler(error)
 
 
 @app.route("/favicon.ico")
@@ -539,6 +567,31 @@ def _project_page(render, project, base, files):
     return _conditional(*page)
 
 
+def _redirects_to_self(location):
+    url = request.url
+    try:
+        current = urlsplit(url)
+        port = current.port
+    except ValueError as exc:
+        raise HTTPError(400, "Invalid request URL") from exc
+    target = urlsplit(urljoin(url, location))
+    if target.scheme != current.scheme or target.hostname != current.hostname:
+        return False
+    default_port = 443 if current.scheme == "https" else 80
+    if (target.port or default_port) != (port or default_port):
+        return False
+
+    # Include SCRIPT_NAME and any path in X-Forwarded-Host exactly once.
+    path = posixpath.normpath(request_fullpath(request))
+    prefix = request.environ.get("HTTP_X_FORWARDED_PREFIX", "").rstrip("/")
+    if prefix and not path.startswith(prefix + "/"):
+        path = prefix + path
+    # The short project route also redirects back to /simple/:project/.
+    root, _, project = path.rpartition("/simple/")
+    destination = posixpath.normpath(unquote(target.path))
+    return destination in (path, f"{root}/{project}")
+
+
 @app.route("/simple/:project/")
 @auth("list")
 @batch_digests()
@@ -555,7 +608,10 @@ def simple(project):
     files = tuple(_hashed_files(packages, project_page=True))
     if not files:
         if not config.disable_fallback:
-            return redirect(f"{config.fallback_url.rstrip('/')}/{project}/")
+            location = f"{config.fallback_url.rstrip('/')}/{project}/"
+            if not _redirects_to_self(location):
+                response.set_header("Cache-Control", "no-store")
+                return redirect(location)
         return HTTPError(404, f"Not Found ({normalized} does not exist)\n\n")
     return _project_page(
         _render_project, project, request_fullpath(request), files
@@ -586,6 +642,14 @@ def _render_project(project, base, files):
 @app.route("/packages/")
 @auth("list")
 def list_packages():
+    # Bottle starts consuming a streaming response after route plugins return.
+    try:
+        yield from _archive()
+    except IndexBusy:
+        raise _busy() from None
+
+
+def _archive():
     fp = request_fullpath(request)
     packages = iter(config.backend.get_sorted_packages())
     header = """<!DOCTYPE html>

@@ -625,6 +625,104 @@ def test_external_mkdir_and_subsequent_writes_keep_watch(tmp_path):
         cache.close()
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="inotify")
+def test_shared_watch_takeover_and_missed_uploads(tmp_path, monkeypatch):
+    from pypiserver import _changes, cache
+
+    root = tmp_path / "packages"
+    root.mkdir()
+    monkeypatch.setenv("PYPISERVER_CACHE_DIR", str(tmp_path / "state"))
+
+    def storage():
+        return app(
+            roots=[root], backend_arg="cached-dir", auto_subdir=True
+        )._pypiserver_config.backend
+
+    owner, follower, writer = storage(), storage(), storage()
+    first = owner.backend.cache_manager
+    second = follower.backend.cache_manager
+    try:
+        assert owner.package_count() == follower.package_count() == 0
+        assert first._worker().observer.is_alive()
+        assert second._worker().observer is None
+        # The uploading process need not have a listing or receive any events.
+        with monkeypatch.context() as patch:
+            patch.setattr(cache._Directory, "dispatch", lambda *_: None)
+            writer.add_package("Demo_pkg-1.zip", BytesIO(b"first"))
+            name = "demo-pkg/Demo_pkg-1.zip"
+            for reader in (owner, follower):
+                assert reader.find_file(name).version == "1"
+            original = follower.digest(follower.find_file(name))
+            writer.add_package("Demo_pkg-1.zip", BytesIO(b"second"))
+            assert follower.digest(follower.find_file(name)) != original
+            # Lagging readers must recover even after losing their cursor.
+            patch.setattr(_changes, "_LIMIT", 1)
+            writer.add_package("next-1.zip", BytesIO(b"data"))
+            writer.remove_package(owner.find_file(name))
+            assert follower.get_projects() == {"next"}
+            assert follower.find_file(name) is None
+        first.close()
+        (root / "unreported-1.zip").touch()
+        assert follower.get_projects() == {"next", "unreported"}
+        assert second._worker().observer.is_alive()
+        (root / "live-1.zip").touch()
+        deadline = time.monotonic() + 5
+        while follower.find_file("live-1.zip") is None:
+            if time.monotonic() >= deadline:
+                pytest.fail("successor did not observe external publication")
+            time.sleep(0.01)
+    finally:
+        for reader in (owner, follower, writer):
+            reader.backend.cache_manager.close()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="inotify")
+def test_independent_watches_when_locking_unavailable(tmp_path, monkeypatch):
+    from pypiserver._changes import Changes
+    from pypiserver.cache import CacheManager
+
+    def unavailable(self):
+        raise OSError(errno.ENOLCK, "locking unavailable")
+
+    root = tmp_path / "packages"
+    root.mkdir()
+    monkeypatch.setenv("PYPISERVER_CACHE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(Changes, "claim", unavailable)
+    cache = CacheManager()
+    try:
+        assert not cache.listdir(root, listdir)
+        (root / "live-1.zip").touch()
+        deadline = time.monotonic() + 5
+        while "live-1.zip" not in cache.listdir(root, listdir).files:
+            if time.monotonic() >= deadline:
+                pytest.fail("independent watch missed a file")
+            time.sleep(0.01)
+    finally:
+        cache.close()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="inotify")
+def test_watch_limit_does_not_freeze_index(tmp_path, monkeypatch):
+    from watchdog.observers import Observer
+
+    from pypiserver.cache import CacheManager
+
+    def exhausted(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "watch limit")
+
+    cache = CacheManager()
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(Observer, "schedule", exhausted)
+            assert not cache.listdir(tmp_path, listdir)
+            (tmp_path / "visible-1.zip").touch()
+            assert "visible-1.zip" in cache.listdir(tmp_path, listdir).files
+        cache._worker().directories[str(tmp_path)].renew_at = 0
+        assert cache._worker().watch(str(tmp_path)).emitter.is_alive()
+    finally:
+        cache.close()
+
+
 @pytest.mark.parametrize("failure", ["observer", "emitter", "missed"])
 def test_watch_recovery_finds_unreported_files(tmp_path, failure, monkeypatch):
     from pypiserver import cache as cache_module
