@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import logging
 import os
+import struct
 import sys
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
+from dataclasses import dataclass
 from pathlib import Path
 from zlib import crc32
 
@@ -27,6 +29,7 @@ log = logging.getLogger(__name__)
 
 _BATCH_SIZE = 128
 _LARGE_FILE = 2**20
+_VERSION = struct.Struct("=QQQqq")
 
 
 class _Batch:
@@ -87,9 +90,40 @@ def _version(path: str) -> tuple[int, ...]:
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
-def _use_gevent(size: int) -> bool:
+def _compact(version: tuple[int, ...]) -> bytes | tuple[int, ...]:
+    try:
+        return _VERSION.pack(*version)
+    except struct.error:
+        # Windows file IDs and some filesystem timestamps exceed 64 bits.
+        return version
+
+
+@dataclass(slots=True)
+class _Entry:
+    """One file version, normally requested with just one algorithm."""
+
+    version: bytes | tuple[int, ...]
+    algo: str
+    digest: str | None = None
+    others: dict[str, str] | None = None
+
+    def get(self, algo: str) -> str | None:
+        if algo == self.algo:
+            return self.digest
+        return self.others.get(algo) if self.others else None
+
+    def store(self, algo: str, digest: str) -> None:
+        if algo == self.algo:
+            self.digest = digest
+        elif self.others is None:
+            self.others = {algo: digest}
+        else:
+            self.others[algo] = digest
+
+
+def gevent_patched() -> bool:
     # Gunicorn can patch threading after preloading this module.
-    if size < _LARGE_FILE or "gevent.monkey" not in sys.modules:
+    if "gevent.monkey" not in sys.modules:
         return False
     from gevent.monkey import is_module_patched
 
@@ -99,7 +133,7 @@ def _use_gevent(size: int) -> bool:
 class DigestCache:
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._files: dict[str, dict[str, tuple[tuple[int, ...], str]]] = {}
+        self._files: dict[str, _Entry] = {}
         self._pending: dict[tuple[str, str], threading.Event] = {}
         self._db_lock = threading.Lock()
         self._db: sqlite3.Connection | None = None
@@ -268,20 +302,18 @@ class DigestCache:
             if retry:
                 candidates = []
                 for row in rows:
-                    path, _, _, hit = row
+                    path, entry, _, _ = row
                     try:
-                        if _version(path) == hit[0]:
+                        if _compact(_version(path)) == entry.version:
                             candidates.append(row)
                     except OSError:
                         continue  # Cannot verify the file after the wait.
             with self._lock:
-                for path, entries, key, hit in candidates:
-                    if (
-                        self._files.get(path) is entries
-                        and entries.get(key[1]) is hit
-                    ):
+                for path, entry, key, digest in candidates:
+                    # A replacement or invalidation detaches the entire version.
+                    if self._files.get(path) is entry:
                         params.extend(key)
-                        params.append(hit[1])
+                        params.append(digest)
             if not params:
                 break
             values = ",".join(["(?,?,?,?)"] * (len(params) // 4))
@@ -305,24 +337,29 @@ class DigestCache:
     def get(
         self, path: str, algo: str, compute: Callable[[str, str], str]
     ) -> str:
-        path = os.path.abspath(path)
-        request = path, algo
+        # Reuse the listing's path string when it is already normalized.
+        absolute = os.path.abspath(path)
+        if path != absolute:
+            path = absolute
         retry = False
         while True:
             version = _version(path)
+            compact = _compact(version)
             with self._lock:
-                entries = self._files.setdefault(path, {})
-                hit = entries.get(algo)
-                if hit is not None and hit[0] == version:
+                entry = self._files.get(path)
+                if entry is None or entry.version != compact:
+                    entry = self._files[path] = _Entry(compact, algo)
+                elif (hit := entry.get(algo)) is not None:
                     _metric("digest_memory_hits")
-                    return hit[1]
+                    return hit
+                request = path, algo
                 pending = self._pending.get(request)
                 if pending is None:
                     key = None
                     if self._directory:
                         key = os.fsencode(path), algo, str(version)
                     owner = None
-                    if _use_gevent(version[2]):
+                    if version[2] >= _LARGE_FILE and gevent_patched():
                         import gevent
 
                         # The owner outlives a cancelled HTTP request.
@@ -330,7 +367,7 @@ class DigestCache:
                             self._read,
                             request,
                             version,
-                            entries,
+                            entry,
                             key,
                             compute,
                             retry,
@@ -346,7 +383,7 @@ class DigestCache:
                 digest = owner.get()
             else:
                 digest = self._read(
-                    request, version, entries, key, compute, retry
+                    request, version, entry, key, compute, retry
                 )
             if digest is not None:
                 return digest
@@ -356,7 +393,7 @@ class DigestCache:
         self,
         request: tuple[str, str],
         version: tuple[int, ...],
-        entries: dict[str, tuple[tuple[int, ...], str]],
+        entry: _Entry,
         key: tuple | None,
         compute: Callable[[str, str], str],
         retry: bool,
@@ -383,8 +420,8 @@ class DigestCache:
                 if digest is not None:
                     if _version(path) == version:
                         with self._lock:
-                            if self._files.get(path) is entries:
-                                entries[algo] = version, digest
+                            if self._files.get(path) is entry:
+                                entry.store(algo, digest)
                         return digest
                     if not retry:
                         return None
@@ -401,11 +438,11 @@ class DigestCache:
                 if _version(path) != version:
                     return digest if retry else None
                 with self._lock:
-                    if self._files.get(path) is not entries:
+                    if self._files.get(path) is not entry:
                         return digest
-                    hit = entries[algo] = version, digest
+                    entry.store(algo, digest)
                 if key is not None and self._directory:
-                    row = path, entries, key, hit
+                    row = path, entry, key, digest
                     if batch is not None and version[2] < _LARGE_FILE:
                         rows = batch.writes.setdefault(self, [])
                         rows.append(row)

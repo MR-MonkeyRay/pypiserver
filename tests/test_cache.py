@@ -165,6 +165,76 @@ def test_digest_changes_after_replacement(cache, tmp_path):
     )
 
 
+def test_wide_file_ids_detect_replacements(cache, tmp_path, monkeypatch):
+    from pypiserver import _digests
+
+    path = tmp_path / "demo.zip"
+    path.write_bytes(b"old")
+    inode = 2**96 + 1
+    monkeypatch.setattr(_digests, "_version", lambda _: (1, inode, 3, -1, 2))
+    old = cache.digest_file(str(path), "sha256", digest_file)
+    path.write_bytes(b"new")
+    inode += 2**64
+    current = cache.digest_file(str(path), "sha256", digest_file)
+    assert old != current == digest_file(path, "sha256")
+
+
+def test_concurrent_algorithms_follow_one_file_version(
+    cache, tmp_path, monkeypatch
+):
+    monkeypatch.delenv("PYPISERVER_CACHE_DIR")
+    path = tmp_path / "demo.zip"
+    path.write_bytes(b"first")
+    barrier = Barrier(2, timeout=5)
+
+    def compute(filename, algo):
+        barrier.wait()
+        return digest_file(filename, algo)
+
+    def unexpected(*args):
+        pytest.fail("recomputed an unchanged digest")
+
+    algorithms = ("sha256", "sha512")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [
+            pool.submit(cache.digest_file, str(path), algo, compute)
+            for algo in algorithms
+        ]
+        for algo, future in zip(algorithms, futures):
+            assert future.result() == digest_file(path, algo)
+    for algo in algorithms:
+        assert cache.digest_file(str(path), algo, unexpected) == digest_file(
+            path, algo
+        )
+
+    replacement = tmp_path / "new"
+    replacement.write_bytes(b"other")
+    os.utime(replacement, ns=(0, path.stat().st_mtime_ns))
+    replacement.replace(path)
+    for algo in algorithms:
+        assert cache.digest_file(str(path), algo, digest_file) == digest_file(
+            path, algo
+        )
+
+
+def test_invalidation_during_digest_discards_pending_result(cache, tmp_path):
+    path = tmp_path / "demo.zip"
+    path.touch()
+    calls = []
+
+    def compute(filename, algo):
+        calls.append(algo)
+        if len(calls) == 1:
+            cache.invalidate_file(path)
+            cache.digest_file(filename, "sha512", digest_file)
+        return digest_file(filename, algo)
+
+    with batch_digests():
+        cache.digest_file(str(path), "sha256", compute)
+    cache.digest_file(str(path), "sha256", compute)
+    assert calls == ["sha256", "sha256"]
+
+
 def test_file_replaced_during_digest(cache, tmp_path):
     path = tmp_path / "package.zip"
     path.write_bytes(b"before")
