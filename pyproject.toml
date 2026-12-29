@@ -81,9 +81,12 @@ build-backend = "hatchling.build"
 path = "pypiserver/__init__.py"
 
 [tool.hatch.build.targets.wheel]
+# Keep both distributions readable by Twine 6.
+core-metadata-version = "2.4"
 packages = ["pypiserver"]
 
 [tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
 include = ["/pypiserver", "/README.md", "/LICENSE.txt"]
 
 # --- Development tools ---
@@ -160,10 +163,10 @@ test = [
 ]
 docker = [
   # We use gunicorn as the default server in the docker container, with gevent workers
-  "gevent==24.11.1",
+  "gevent==26.9.0",
   "gunicorn (>=21.2.0,<26)",
   "passlib==1.7.4",
-  "bcrypt==3.2.0",
+  "bcrypt==4.0.1",
   # If a user overrides args but does not override the server arg, we fall back to
   # whatever bottle chooses as a default. Since the wsgiref server is not
   # production-ready, install waitress as a fallback for these cases.
