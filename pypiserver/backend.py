@@ -9,12 +9,14 @@ import os
 import secrets
 import shutil
 import stat
+import time
 import typing as t
 from contextlib import contextmanager
 from pathlib import Path
 
 from packaging.utils import InvalidName, canonicalize_name
 
+from ._metrics import metrics
 from .cache import ENABLE_CACHING, CacheManager, PackageListing
 from .core import PkgFile
 from .pkg_helpers import (
@@ -47,10 +49,18 @@ def _archived_path(filename: str) -> str | None:
     return f"{project}/{filename}"
 
 
+def _package_order(pkg: PkgFile) -> tuple[str, str, tuple]:
+    return os.path.dirname(pkg.relfn or ""), pkg.pkgname, pkg.parsed_version
+
+
 class IBackend(abc.ABC):
     @abc.abstractmethod
     def get_all_packages(self) -> t.Iterable[PkgFile]:
         pass
+
+    def get_sorted_packages(self) -> t.Iterable[PkgFile]:
+        """Order the archive listing, preserving scan order for ties."""
+        return sorted(self.get_all_packages(), key=_package_order)
 
     @abc.abstractmethod
     def find_project_packages(
@@ -202,6 +212,11 @@ class SimpleFileBackend(Backend):
         super().__init__(config)
         self.roots = [Path(root).resolve() for root in config.roots]
         self._auto_subdir = getattr(config, "auto_subdir", False)
+        self._trust_project_layout = (
+            self._auto_subdir
+            and os.name == "posix"
+            and os.environ.get("PYPISERVER_TRUST_PROJECT_LAYOUT") == "1"
+        )
         self._trust_dir_links = (
             not self._auto_subdir
             and os.name == "posix"
@@ -249,11 +264,47 @@ class SimpleFileBackend(Backend):
                 log.exception("Unexpected error removing package: %s", pkg.fn)
                 raise
 
+    @functools.cached_property
+    def _verified_layout(self) -> bool:
+        # Only the operator can guarantee that future writers follow this layout.
+        if all(_has_project_layout(root) for root in self.roots):
+            return True
+        log.warning("Nonstandard package paths; using recursive checks")
+        return False
+
     def exists(self, filename: str) -> bool:
+        archived = _archived_path(filename) if self._auto_subdir else None
+        if archived:
+            for root in self.roots:
+                if _regular_file(root / filename):
+                    return True
+                path = root / archived
+                if not path.parent.is_symlink() and _regular_file(path):
+                    return True
+            if self._trust_project_layout and self._verified_layout:
+                return False
         return any(
             _contains_file(root, filename, self._trust_dir_links)
             for root in self.roots
         )
+
+
+def _regular_file(path: Path) -> bool:
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+            return False
+        raise
+
+
+def _has_project_layout(root: Path) -> bool:
+    prefix = len(os.path.join(root, ""))
+    for entry in _listed_entries(root):
+        relative = entry.path[prefix:]
+        if "/" in relative and relative != _archived_path(entry.name):
+            return False
+    return True
 
 
 def _contains_file(root: Path, filename: str, trust_links: bool) -> bool:
@@ -287,6 +338,12 @@ class CachingFileBackend(SimpleFileBackend):
 
         self.cache_manager = cache_manager or CacheManager()
         self._preloaded: dict[Path, tuple[PackageListing, bytearray]] = {}
+        self._sorted: tuple[tuple[object, ...], list[PkgFile]] | None = None
+        self._digester = self._current_digest
+
+    def _current_digest(self, pkg: PkgFile) -> str | None:
+        # Bind once before fork, but resolve the backend's live callback.
+        return self.digest(pkg)
 
     def preload_metadata(self) -> None:
         # Do not start watchdog or open digest storage before the fork.
@@ -296,9 +353,10 @@ class CachingFileBackend(SimpleFileBackend):
             # Iterating shared Python keys in each worker dirties their pages
             # through reference counts. Compare one packed sequence instead.
             names = bytearray()
-            if listing.incremental:
-                for name in listing.files:
-                    names.extend(os.fsencode(name))
+            for pkg in listing:
+                pkg.digester = self._digester
+                if listing.incremental and pkg.relfn is not None:
+                    names.extend(os.fsencode(pkg.relfn))
                     names.append(0)
             self._preloaded[root] = listing, names
 
@@ -314,13 +372,17 @@ class CachingFileBackend(SimpleFileBackend):
             self.cache_manager.invalidate_file(pkg.fn)
 
     def _initial_listing(self, root: Path) -> PackageListing:
-        preloaded = self._preloaded.pop(root, None)
+        # An unchanged root can reuse the same indexes on watch renewal.
+        preloaded = self._preloaded.get(root)
         if preloaded is None:
             return _scan_listing(root)
         cached, names = preloaded
         if not cached.incremental:
+            self._preloaded.pop(root, None)
             return _scan_listing(root, cached.files)
 
+        if metrics is not None:
+            start = time.monotonic()
         live = PackageListing()
         entries = _listed_entries(root, listing=live)
         offset = 0
@@ -340,9 +402,15 @@ class CachingFileBackend(SimpleFileBackend):
                 and live.incremental
                 and live.flat == cached.flat
             ):
+                if metrics is not None:
+                    metrics.add("index_preload_hits")
+                    metrics.add(
+                        "index_preload_seconds", time.monotonic() - start
+                    )
                 return cached
 
         # The directory changed since the fork. Reuse only exact path matches.
+        self._preloaded.pop(root, None)
         return _scan_listing(root, cached.files)
 
     def _listings(self, *, ordered: bool = True) -> t.Iterator[PackageListing]:
@@ -351,13 +419,24 @@ class CachingFileBackend(SimpleFileBackend):
                 r,
                 self._initial_listing,
                 _refresh_listing,
-                order=_order_flat_listing if ordered else None,
+                order=_order_listing if ordered else None,
             )
             for r in self.roots
         )
 
     def get_all_packages(self) -> t.Iterable[PkgFile]:
         return itertools.chain.from_iterable(self._listings())
+
+    def get_sorted_packages(self) -> t.Iterable[PkgFile]:
+        # A new release can change the files without changing project_revision.
+        listings = tuple(self._listings())
+        keys = tuple(listing.file_revision for listing in listings)
+        cached = self._sorted
+        if cached is None or cached[0] != keys:
+            packages = itertools.chain.from_iterable(listings)
+            cached = keys, sorted(packages, key=_package_order)
+            self._sorted = cached
+        return iter(cached[1])
 
     def package_count(self) -> int:
         return sum(len(listing) for listing in self._listings(ordered=False))
@@ -394,14 +473,14 @@ class CachingFileBackend(SimpleFileBackend):
         return fallback
 
     def digest(self, pkg: PkgFile) -> t.Optional[str]:
-        if self.hash_algo is None or pkg.fn is None:
+        if self.hash_algo is None or (path := pkg.fn) is None:
             return None
         try:
             return self.cache_manager.digest_file(
-                pkg.fn, self.hash_algo, digest_file
+                path, self.hash_algo, digest_file
             )
         except FileNotFoundError:
-            self.cache_manager.invalidate_file(pkg.fn)
+            self.cache_manager.invalidate_file(path)
             raise
 
 
@@ -524,24 +603,28 @@ def listdir(root: Path) -> t.Iterator[PkgFile]:
 def _scan_listing(
     root: Path, preloaded: t.Mapping[str, PkgFile] | None = None
 ) -> PackageListing:
+    if metrics is not None:
+        start = time.monotonic()
     listing = PackageListing()
     entries = _listed_entries(root, listing=listing)
     packages = valid_packages(root, entries, preloaded)
     if preloaded is not None:
         # Reused packages already share strings from the master's scan.
         listing.packages.extend(packages)
-        return listing
-
-    pool: dict[str, str] = {}
-    for pkg in packages:
-        # Bound temporary storage even when every name is unique.
-        if len(pool) >= 65536:
-            pool.clear()
-        pkg.pkgname = pool.setdefault(pkg.pkgname, pkg.pkgname)
-        norm = pkg.pkgname_norm
-        pkg.pkgname_norm = pool.setdefault(norm, norm)
-        pkg.version = pool.setdefault(pkg.version, pkg.version)
-        listing.packages.append(pkg)
+    else:
+        pool: dict[str, str] = {}
+        for pkg in packages:
+            # Bound temporary storage even when every name is unique.
+            if len(pool) >= 65536:
+                pool.clear()
+            pkg.pkgname = pool.setdefault(pkg.pkgname, pkg.pkgname)
+            norm = pkg.pkgname_norm
+            pkg.pkgname_norm = pool.setdefault(norm, norm)
+            pkg.version = pool.setdefault(pkg.version, pkg.version)
+            listing.packages.append(pkg)
+    if metrics is not None:
+        metrics.add("index_rebuilds")
+        metrics.add("index_build_seconds", time.monotonic() - start)
     return listing
 
 
@@ -581,18 +664,20 @@ def _refresh_listing(
         affected.add(pkg.pkgname_norm)
     files = listing.files.updated(changes, edits=len(changes))
 
-    if listing.flat and any("/" in p.relfn_unix for p in added.values()):
-        return _scan_listing(root)
-    if added and not listing.flat:
-        return _refresh_nested(root, listing, files, added, removed)
-
-    if listing.flat:
-        result = PackageListing()
-        result.needs_order = True
-    else:
-        result = PackageListing(p for p in listing if p.fn not in removed)
+    result = PackageListing()
+    result.needs_order = True
     result.files = files
-    result.flat = listing.flat
+    result.flat = listing.flat and not any(
+        "/" in p.relfn_unix for p in added.values()
+    )
+    if not result.flat:
+        # Share just the last ordered array, never a chain of snapshots.
+        result.dirty_dirs = None
+        if listing.dirty_dirs is not None and files.base is listing.files.base:
+            parents = listing.dirty_dirs.union(map(os.path.dirname, added))
+            if len(parents) <= 1024:
+                result.packages = listing.packages
+                result.dirty_dirs = parents
     if "projects" in vars(listing):
         buckets = {
             name: [
@@ -614,19 +699,16 @@ def _refresh_listing(
     return result
 
 
-def _refresh_nested(
-    root: Path,
-    listing: PackageListing,
-    files: t.Mapping[str, PkgFile],
-    added: dict[str, PkgFile],
-    removed: set[str],
-) -> PackageListing:
-    # Re-enumerate touched directories in place to preserve traversal order.
+def _order_nested(root: Path, listing: PackageListing) -> PackageListing:
+    # Re-enumerate only directories with additions in traversal order.
+    files = listing.files
+    parents = listing.dirty_dirs
+    if parents is None:
+        return _rescan_order(root, listing)
     result = PackageListing()
     result.flat = False
     result.files = files
-    parents = {os.path.dirname(name) for name in added}
-    pending = parents.copy()
+    pending = set(parents)
     prefix = len(os.path.join(root, ""))
 
     def append_directory(parent: str) -> None:
@@ -639,18 +721,25 @@ def _refresh_nested(
     try:
         if str(root) in pending:
             append_directory(str(root))
-        for pkg in listing:
+        for pkg in listing.packages:
             parent = os.path.dirname(pkg.fn)
             if parent in pending:
                 append_directory(parent)
-            if parent not in parents and pkg.fn not in removed:
+            if parent not in parents and pkg.relfn_unix in files:
                 result.packages.append(pkg)
     except OSError:
-        return _scan_listing(root)
+        return _rescan_order(root, listing)
     if pending or len(result) != len(files):
-        return _scan_listing(root)
+        return _rescan_order(root, listing)
+    result.revision = listing.revision
     _restore_project_index(listing, result)
     return result
+
+
+def _rescan_order(root: Path, listing: PackageListing) -> PackageListing:
+    ordered = _scan_listing(root, listing.files)
+    _restore_project_index(listing, ordered)
+    return ordered
 
 
 def _restore_project_index(old: PackageListing, new: PackageListing) -> None:
@@ -660,7 +749,9 @@ def _restore_project_index(old: PackageListing, new: PackageListing) -> None:
         new.revision = old.revision
 
 
-def _order_flat_listing(root: Path, listing: PackageListing) -> PackageListing:
+def _order_listing(root: Path, listing: PackageListing) -> PackageListing:
+    if not listing.flat:
+        return _order_nested(root, listing)
     # Only ordered consumers (RPC, JSON and full listings) need a fresh
     # directory enumeration. Keep the previous snapshot intact for readers.
     try:
@@ -682,6 +773,8 @@ def _listed_entries(
     *,
     listing: PackageListing | None = None,
 ) -> t.Generator[os.DirEntry[str], None, None]:
+    if metrics is not None and filename is None:
+        start_time = time.monotonic()
     # Preserve os.walk's files-first ordering without statting every file.
     start = str(root)
     pending = [start]
@@ -724,6 +817,9 @@ def _listed_entries(
                     ):
                         raise
         pending.extend(reversed(directories))
+    if metrics is not None and filename is None:
+        metrics.add("index_scans")
+        metrics.add("index_scan_seconds", time.monotonic() - start_time)
 
 
 def all_listed_files(root: Path) -> t.Iterator[Path]:
@@ -793,9 +889,10 @@ def with_digester(func: PkgFunc) -> PkgFunc:
         self: "BackendProxy", *args: t.Any, **kwargs: t.Any
     ) -> t.Iterable[PkgFile]:
         packages = func(self, *args, **kwargs)
-        digester = self.backend.digest
+        digester = self._digester
         for package in packages:
-            package.digester = digester
+            if package.digester is not digester:
+                package.digester = digester
             yield package
 
     return t.cast(PkgFunc, add_digester_method)
@@ -804,10 +901,19 @@ def with_digester(func: PkgFunc) -> PkgFunc:
 class BackendProxy(IBackend):
     def __init__(self, wraps: Backend):
         self.backend = wraps
+        self._digester = (
+            wraps._digester
+            if isinstance(wraps, CachingFileBackend)
+            else self.digest
+        )
 
     @with_digester
     def get_all_packages(self) -> t.Iterable[PkgFile]:
         return self.backend.get_all_packages()
+
+    @with_digester
+    def get_sorted_packages(self) -> t.Iterable[PkgFile]:
+        return self.backend.get_sorted_packages()
 
     @with_digester
     def find_project_packages(
