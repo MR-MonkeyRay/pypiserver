@@ -294,9 +294,9 @@ options:
                         name.
   --welcome HTML_FILE   Use the contents of HTML_FILE as a custom welcome
                         message on the home page.
-  --cache-control AGE   Add "Cache-Control: max-age=AGE" header to package
-                        downloads. Pip 6+ requires this for caching. AGE is
-                        specified in seconds.
+  --cache-control AGE   Set max-age in seconds for public downloads.
+                        Authenticated downloads always require private cache
+                        revalidation.
   --log-req-frmt FORMAT
                         A format-string selecting Http-Request properties to
                         log; set to '%s' to see them all.
@@ -753,13 +753,18 @@ A directory scan that fails because of permissions or an I/O error fails the
 request instead of caching an incomplete list. The next lookup retries the scan.
 
 For large internal repositories, point installers at `/simple/` so they request
-only the projects they need. Clients listing all projects can reuse the
-`/simple/` ETag with `If-None-Match` on `cached-dir`. The server checks access
-before returning `304 Not Modified`.
+only the projects they need. Send the previous `ETag` in `If-None-Match` on
+`/simple/<project>/` and `/<project>/json`, or on `/simple/` with `cached-dir`.
+The server checks access before returning `304 Not Modified`. Project pages
+still check enabled file hashes so a replacement can change the download links.
+Each application keeps up to 128 recent project responses per worker, with an
+8 MiB limit on cached response bodies. JSON links include the request origin
+and prefix; only identical representations share a validator.
 
-Avoid polling `/packages/`: even though it streams the sorted list in batches,
-it checks each file for changes when hashing is enabled. If a file becomes
-unreadable while hashing, the listing skips it and logs a warning.
+Avoid polling `/packages/`: `cached-dir` reuses the sorted list between
+changes, but streaming it still checks each file when hashing is enabled.
+If a file becomes unreadable while hashing, the listing skips it and logs a
+warning.
 
 For flat repositories on local filesystems such as XFS or ext4, set
 `PYPISERVER_TRUST_DIR_LINKS=1` to check upload conflicts by filename without
@@ -767,7 +772,22 @@ listing the directory. Enable this only if **every** root is case-sensitive
 and a link count of two means it has no subdirectories. Other counts still
 trigger recursive checks. Leave it off on filesystems with synthetic counts:
 otherwise a conflicting name in a subdirectory could be missed.
-`--auto-subdir` always uses recursive conflict checks, ignoring this setting.
+`--auto-subdir` ignores this setting.
+
+With `--auto-subdir`, use `PYPISERVER_TRUST_PROJECT_LAYOUT=1` only on
+case-sensitive POSIX repositories where **all writers** keep archives and
+signatures either directly in a root or in the normalized project directory.
+On the first upload that needs a full conflict check, each worker checks the
+layout of all roots. If any nested file is out of place, that worker keeps
+using recursive checks. Otherwise, later checks read only the two possible
+paths per root directly from disk. A file subsequently placed in a custom
+subdirectory could be missed. Leave this off for arbitrary directory trees.
+
+On Linux, each worker needs an inotify watch per directory. Check the host's
+`fs.inotify.max_user_watches` limit before increasing the worker count.
+New directories are watched incrementally; moving in a directory tree renews
+its root watch. Workers also renew watches on access every 10–15 minutes at
+staggered intervals to recover from missed notifications.
 
 For a large `cached-dir` repository with multiple pre-fork workers, set
 `PYPISERVER_PRELOAD_METADATA=1` and preload the application in the master:
@@ -807,8 +827,27 @@ wait up to two seconds for an in-progress hash before computing it themselves.
 This requires local file locking in the cache directory; smaller files and
 filesystems without locking may incur duplicate reads on cold requests.
 Without this setting, on Windows, or if SQLite is unavailable, hashes stay in
-worker memory.
+worker memory. If SQLite is busy, the worker retries the write once after
+10 ms, skipping invalidated entries. If the database is still busy, the local
+result remains available but another worker may need to hash the same file.
 `--hash-algo off` skips hashing entirely.
+
+Set `PYPISERVER_METRICS=1` before startup to log `pypiserver_metrics` JSON
+at INFO level on the first request and at most once per minute per worker.
+The snapshot includes the PID and cumulative counters since worker startup.
+It reports HTTP status counts, total time to response headers (`request_seconds`),
+requests over 100 ms and 1 s, project page hits and misses, index and digest
+activity, SQLite contention, successful uploads and their duration, and
+`download_bytes` (advertised GET response bytes, including ranges, not a
+receipt from the client). Package and project counts are sampled when the
+home page and project index compute them. Unobserved counters may be absent.
+No extra endpoint or background collector is required.
+
+`--cache-control AGE` enables public download caching for AGE seconds.
+With `download` authentication, responses instead use `private, no-cache`:
+shared caches must not store them and clients must revalidate. Purge previously
+cached public downloads before enabling authentication or upgrading a private
+repository that used public caching.
 
 Additional speedups can be obtained by using your webserver's builtin
 caching functionality. For example, if you are using `nginx` as a
@@ -1051,6 +1090,19 @@ explained in [bottle's documentation](http://bottlepy.org/docs/dev/deployment.ht
 > WSGI configuration to use SSL.
 
 #### gunicorn
+
+The Docker image runs Gunicorn with one `gthread` worker and eight threads
+by default, including when you pass `run` options such as `--auto-subdir`.
+This shares one directory index and allows native `sendfile` downloads over
+plain HTTP, including under `--server-base-url`. Use `run --server auto` to
+select the previous automatic server (Waitress in the image).
+
+For more parallelism, try `GUNICORN_CMD_ARGS="--workers 2 --threads 8"`.
+Each extra worker maintains its own filesystem watches. For many slow
+connections, `GUNICORN_CMD_ARGS="--worker-class gevent"` selects gevent;
+uncached hashes for files of at least 1 MiB run in its native thread pool.
+Outside Docker, use `pypi-server run --server gunicorn` with the same
+environment variable, specifying `--worker-class gthread` for threaded use.
 
 The following command uses **gunicorn** to start **pypiserver**
 
