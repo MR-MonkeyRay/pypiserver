@@ -72,6 +72,54 @@ def test_batches_publish_only_current_digests(cache, tmp_path):
         db.close()
 
 
+@pytest.mark.skipif(not hasattr(os, "posix_fadvise"), reason="POSIX readahead")
+def test_unavailable_readahead_keeps_valid_files(cache, tmp_path, monkeypatch):
+    paths = [str(tmp_path / f"demo-{i}.zip") for i in range(3)]
+    for path in paths[:2]:
+        with open(path, "wb") as f:
+            f.write(b"content")
+
+    def unsupported(fd, offset, size, advice):
+        raise OSError("unsupported by filesystem")
+
+    monkeypatch.setattr(os, "posix_fadvise", unsupported)
+    with batch_digests(paths):
+        for path in paths[:2]:
+            assert cache.digest_file(path, "sha256", digest_file) == digest_file(
+                path, "sha256"
+            )
+        with pytest.raises(FileNotFoundError):
+            cache.digest_file(paths[2], "sha256", digest_file)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Shared SQLite cache")
+def test_prefetched_digests_follow_replacements_and_algorithms(cache, tmp_path):
+    paths = [str(tmp_path / f"demo-{i}.zip") for i in range(3)]
+    for path in paths:
+        with open(path, "wb") as f:
+            f.write(b"old")
+        for algo in ("sha256", "sha512"):
+            cache.digest_file(path, algo, digest_file)
+    cache.close()
+
+    def unexpected(*args):
+        pytest.fail("a valid shared digest was recomputed")
+
+    with batch_digests(iter(paths)):
+        for algo in ("sha256", "sha512"):
+            assert cache.digest_file(paths[0], algo, unexpected) == digest_file(
+                paths[0], algo
+            )
+        replacement = tmp_path / "replacement"
+        replacement.write_bytes(b"new")
+        replacement.replace(paths[1])
+        updated = cache.digest_file(paths[1], "sha256", digest_file)
+        assert updated == digest_file(paths[1], "sha256")
+        os.unlink(paths[2])
+        with pytest.raises(FileNotFoundError):
+            cache.digest_file(paths[2], "sha256", unexpected)
+
+
 @pytest.mark.skipif(os.name != "posix", reason="Requires shared SQLite cache")
 def test_shared_cache_upgrades_existing_prune_window(cache, tmp_path):
     directory = tmp_path / "cache"

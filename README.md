@@ -819,6 +819,8 @@ PYPISERVER_CACHE_DIR="$HOME/.cache/pypiserver" gunicorn -w 4 'pypiserver:app(roo
 
 The shared database keeps roughly 262,144 recent digest writes across all
 roots and hash algorithms. Existing databases upgrade on first use.
+Allow extra disk space for the SQLite write-ahead log. Automatic checkpoints
+run at 8,192 pages (about 32 MiB with 4 KiB pages), not a hard size limit.
 The optional SQLite cache uses the file path, hash algorithm, device, inode,
 size and modification and change timestamps. Use it with filesystems that
 reliably update those values. Concurrent requests in one worker share a single

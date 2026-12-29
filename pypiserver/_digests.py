@@ -7,8 +7,8 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager, nullcontext
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from pathlib import Path
 from zlib import crc32
@@ -27,9 +27,33 @@ log = logging.getLogger(__name__)
 
 _BATCH_SIZE = 128
 _LARGE_FILE = 2**20
-_batches: ContextVar[dict[DigestCache, list] | None] = ContextVar(
-    "digest_batches", default=None
-)
+
+
+class _Batch:
+    def __init__(self, paths: Iterable[str]) -> None:
+        self.paths = tuple(paths)
+        self.writes: dict[DigestCache, list] = {}
+        self.reads: dict[tuple[DigestCache, str], dict] = {}
+        self.advised = False
+
+    def advise(self, cache: DigestCache, algo: str) -> None:
+        # Overlap disk reads only on a cold page, never across response chunks.
+        self.advised = True
+        if not hasattr(os, "posix_fadvise") or self.reads.get((cache, algo)):
+            return
+        with cache._lock:
+            missing = [p for p in self.paths if p not in cache._files]
+        for path in missing:
+            # A removed file or unsupported hint must not affect normal hashing.
+            with suppress(OSError):
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+                try:
+                    os.posix_fadvise(fd, 0, 65536, os.POSIX_FADV_WILLNEED)
+                finally:
+                    os.close(fd)
+
+
+_batches: ContextVar[_Batch | None] = ContextVar("digest_batches", default=None)
 
 
 def _metric(name: str, value: float = 1) -> None:
@@ -46,15 +70,15 @@ def _busy(exc: BaseException) -> bool:
 
 
 @contextmanager
-def batch_digests() -> Iterator[None]:
-    """Group small writes per response, without holding a transaction open."""
-    batches: dict[DigestCache, list] = {}
-    token = _batches.set(batches)
+def batch_digests(paths: Iterable[str] = ()) -> Iterator[None]:
+    """Batch writes and optionally prefetch one bounded archive page."""
+    batch = _Batch(paths)
+    token = _batches.set(batch)
     try:
         yield
     finally:
         _batches.reset(token)
-        for cache, rows in batches.items():
+        for cache, rows in batch.writes.items():
             cache._flush(rows)
 
 
@@ -107,6 +131,8 @@ class DigestCache:
             try:
                 db.execute("PRAGMA synchronous=NORMAL")
                 db.execute("PRAGMA journal_mode=WAL")
+                # Avoid repeated synchronous checkpoints during a cold listing.
+                db.execute("PRAGMA wal_autocheckpoint=8192")
                 db.execute(
                     "CREATE TABLE IF NOT EXISTS digests ("
                     "path BLOB, algo TEXT, version TEXT, digest TEXT, "
@@ -128,12 +154,12 @@ class DigestCache:
             self._db = db
         return self._db
 
-    def _query(self, sql: str, params: tuple) -> tuple | None:
+    def _query(self, sql: str, params: tuple) -> list[tuple] | None:
         with self._db_lock:
             if not self._directory:
                 return None
             try:
-                return self._connect().execute(sql, params).fetchone()
+                return self._connect().execute(sql, params).fetchall()
             except (OSError, sqlite3.Error) as exc:
                 if _busy(exc):
                     _metric("sqlite_busy")
@@ -203,19 +229,35 @@ class DigestCache:
                 return
         yield False
 
-    def _shared(self, key: tuple) -> str | None:
+    def _shared(self, key: tuple, *, prefetch: bool = False) -> str | None:
+        batch = _batches.get() if prefetch else None
         try:
-            row = self._query(
-                "SELECT digest FROM digests "
-                "WHERE path=? AND algo=? AND version=?",
-                key,
-            )
+            if batch is not None and batch.paths:
+                # Only query SQLite on the first memory miss in this page.
+                path, algo, version = key
+                hits = batch.reads.get((self, algo))
+                if hits is None:
+                    placeholders = ",".join(["?"] * len(batch.paths))
+                    rows = self._query(
+                        "SELECT path, version, digest FROM digests "
+                        f"WHERE algo=? AND path IN ({placeholders})",
+                        (algo, *map(os.fsencode, batch.paths)),
+                    )
+                    hits = {(p, v): d for p, v, d in rows or ()}
+                    batch.reads[self, algo] = hits
+                digest = hits.get((path, version))
+            else:
+                rows = self._query(
+                    "SELECT digest FROM digests "
+                    "WHERE path=? AND algo=? AND version=?",
+                    key,
+                )
+                digest = rows[0][0] if rows else None
         except sqlite3.OperationalError:  # Busy: compute locally instead.
             return None
-        if row is not None:
+        if digest is not None:
             _metric("digest_shared_hits")
-            return row[0]
-        return None
+        return digest
 
     def _flush(self, rows: list) -> None:
         if not self._directory or not rows:
@@ -323,7 +365,11 @@ class DigestCache:
     ) -> str | None:
         path, algo = request
         try:
-            digest = self._shared(key) if key is not None else None
+            digest = (
+                self._shared(key, prefetch=version[2] < _LARGE_FILE)
+                if key is not None
+                else None
+            )
             claim = (
                 self._claim(key)
                 if digest is None
@@ -342,6 +388,9 @@ class DigestCache:
                         return digest
                     if not retry:
                         return None
+                batch = _batches.get()
+                if batch is not None and batch.paths and not batch.advised:
+                    batch.advise(self, algo)
                 _metric("digest_computations")
                 if offload:
                     from gevent import get_hub
@@ -357,9 +406,8 @@ class DigestCache:
                     hit = entries[algo] = version, digest
                 if key is not None and self._directory:
                     row = path, entries, key, hit
-                    batches = _batches.get()
-                    if batches is not None and version[2] < _LARGE_FILE:
-                        rows = batches.setdefault(self, [])
+                    if batch is not None and version[2] < _LARGE_FILE:
+                        rows = batch.writes.setdefault(self, [])
                         rows.append(row)
                         if len(rows) == _BATCH_SIZE:
                             self._flush(rows)
