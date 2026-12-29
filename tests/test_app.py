@@ -899,6 +899,37 @@ def test_interleaved_requests_keep_their_own_headers():
     assert resumed.body == b"/first"
 
 
+@pytest.mark.parametrize("age", [None, 600])
+def test_private_download_revalidates_even_for_ranges(tmp_path, age):
+    from pypiserver import app
+
+    (tmp_path / "demo-1.zip").write_bytes(b"abcdef")
+    client = webtest.TestApp(
+        app(
+            roots=[tmp_path],
+            backend_arg="simple-dir",
+            cache_control=age,
+            authenticate=["download"],
+            auther=lambda user, password: user == "reader" and password == "pw",
+        )
+    )
+    url = "/packages/demo-1.zip"
+    client.authorization = ("Basic", ("reader", "pw"))
+    first = client.get(url)
+    condition = {"If-Modified-Since": first.headers["Last-Modified"]}
+    partial = client.get(url, headers={"Range": "bytes=1-2"}, status=206)
+    assert partial.body == b"bc"
+    for result in (
+        first,
+        partial,
+        client.head(url),
+        client.get(url, headers=condition, status=304),
+    ):
+        assert result.headers["Cache-Control"] == "private, no-cache"
+    client.authorization = None
+    client.get(url, headers=condition, status=401)
+
+
 def test_cache_control_set(root):
     from pypiserver import app
 
