@@ -785,6 +785,63 @@ def test_large_download_bounds(tmp_path, app, gevent, start, stop):
     assert result.content_length == len(result.body)
 
 
+@pytest.mark.parametrize(
+    "range_header, expected, content_range",
+    [
+        (None, b"0123456789abcdef", None),
+        ("bytes=3-", b"3456789abcdef", "bytes 3-15/16"),
+        ("bytes=3-8", b"345678", "bytes 3-8/16"),
+    ],
+)
+def test_mounted_download_preserves_gunicorn_file_wrapper(
+    tmp_path, app, range_header, expected, content_range
+):
+    data = b"0123456789abcdef"
+    (tmp_path / "demo-1.zip").write_bytes(data)
+
+    class GunicornFileWrapper:
+        __module__ = "gunicorn.http.wsgi"
+
+        def __init__(self, fp, buffer_size):
+            self.fp = fp
+            self.buffer_size = buffer_size
+
+        def __iter__(self):
+            while True:
+                chunk = self.fp.read(self.buffer_size)
+                if not chunk:
+                    return
+                yield chunk
+
+        def close(self):
+            self.fp.close()
+
+    mounted = bottle_wrapper.Bottle()
+    mounted.mount("/priv/", app)
+    request = webtest.TestRequest.blank("/priv/packages/demo-1.zip")
+    request.environ["wsgi.file_wrapper"] = GunicornFileWrapper
+    if range_header:
+        request.headers["Range"] = range_header
+
+    status_headers = []
+    response = mounted(
+        request.environ,
+        lambda status, headers: status_headers.append((status, headers)),
+    )
+
+    assert isinstance(response, GunicornFileWrapper)
+    assert b"".join(response) == expected
+    response.close()
+    with pytest.raises(ValueError):
+        response.fp.fileno()
+
+    assert status_headers[0][0].startswith("206" if range_header else "200")
+    headers = dict(status_headers[0][1])
+    assert int(headers["Content-Length"]) == len(expected)
+    if range_header:
+        assert headers["Content-Range"] == content_range
+
+
 @pytest.mark.parametrize("abort", [True, False])
 def test_range_does_not_follow_growth(tmp_path, app, monkeypatch, abort):
     from pypiserver.bottle_wrapper import bottle

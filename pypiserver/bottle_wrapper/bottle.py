@@ -696,7 +696,8 @@ class Bottle(object):
                     for name, value in headerlist: rs.add_header(name, value)
                     return rs.body.append
                 body = app(request.environ, start_response)
-                if body and rs.body: body = itertools.chain(rs.body, body)
+                if body and rs.body:
+                    body = _closeiter(itertools.chain(rs.body, body), getattr(body, 'close', None))
                 rs.body = body or rs.body
                 return rs
             finally:
@@ -926,6 +927,9 @@ class Bottle(object):
             return self._cast(out)
         if isinstance(out, HTTPResponse):
             out.apply(response)
+            # A mounted app already wrapped this file for the WSGI server.
+            if type(out.body) is request.environ.get('wsgi.file_wrapper'):
+                return out.body
             return self._cast(out.body)
 
         # File-like objects.
