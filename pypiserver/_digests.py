@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -11,6 +12,8 @@ from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from pathlib import Path
 from zlib import crc32
+
+from ._metrics import metrics
 
 if os.name == "posix":
     import fcntl
@@ -23,9 +26,23 @@ except ImportError:  # Optional in some Python builds.
 log = logging.getLogger(__name__)
 
 _BATCH_SIZE = 128
+_LARGE_FILE = 2**20
 _batches: ContextVar[dict[DigestCache, list] | None] = ContextVar(
     "digest_batches", default=None
 )
+
+
+def _metric(name: str, value: float = 1) -> None:
+    if metrics is not None:
+        metrics.add(name, value)
+
+
+def _busy(exc: BaseException) -> bool:
+    return isinstance(exc, sqlite3.OperationalError) and (
+        getattr(exc, "sqlite_errorcode", 0) & 0xFF in (5, 6)
+        or "locked" in str(exc).lower()
+        or "busy" in str(exc).lower()
+    )
 
 
 @contextmanager
@@ -38,8 +55,7 @@ def batch_digests() -> Iterator[None]:
     finally:
         _batches.reset(token)
         for cache, rows in batches.items():
-            with cache._lock:
-                cache._flush(rows)
+            cache._flush(rows)
 
 
 def _version(path: str) -> tuple[int, ...]:
@@ -47,11 +63,21 @@ def _version(path: str) -> tuple[int, ...]:
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
+def _use_gevent(size: int) -> bool:
+    # Gunicorn can patch threading after preloading this module.
+    if size < _LARGE_FILE or "gevent.monkey" not in sys.modules:
+        return False
+    from gevent.monkey import is_module_patched
+
+    return is_module_patched("threading")
+
+
 class DigestCache:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._files: dict[str, dict[str, tuple[tuple[int, ...], str]]] = {}
         self._pending: dict[tuple[str, str], threading.Event] = {}
+        self._db_lock = threading.Lock()
         self._db: sqlite3.Connection | None = None
         self._directory = os.environ.get("PYPISERVER_CACHE_DIR")
         if self._directory and (sqlite3 is None or os.name != "posix"):
@@ -60,10 +86,11 @@ class DigestCache:
             self._directory = None
 
     def close(self) -> None:
-        with self._lock:
+        with self._db_lock:
             if self._db is not None:
                 self._db.close()
                 self._db = None
+        with self._lock:
             self._files.clear()
 
     def _connect(self) -> sqlite3.Connection:
@@ -73,7 +100,7 @@ class DigestCache:
             directory.mkdir(mode=0o700, parents=True, exist_ok=True)
             db = sqlite3.connect(
                 directory / "digests.sqlite3",
-                timeout=0.05,
+                timeout=0,
                 isolation_level=None,
                 check_same_thread=False,
             )
@@ -102,19 +129,18 @@ class DigestCache:
         return self._db
 
     def _query(self, sql: str, params: tuple) -> tuple | None:
-        try:
-            return self._connect().execute(sql, params).fetchone()
-        except (OSError, sqlite3.Error) as exc:
-            # Python 3.10 lacks sqlite_errorcode. A competing writer should
-            # only cost this operation, not disable sharing for the worker.
-            if isinstance(exc, sqlite3.OperationalError) and (
-                getattr(exc, "sqlite_errorcode", 0) & 0xFF in (5, 6)
-                or "locked" in str(exc)
-            ):
+        with self._db_lock:
+            if not self._directory:
                 return None
-            log.warning("Shared digest cache unavailable: %s", exc)
-            self._directory = None
-            return None
+            try:
+                return self._connect().execute(sql, params).fetchone()
+            except (OSError, sqlite3.Error) as exc:
+                if _busy(exc):
+                    _metric("sqlite_busy")
+                    raise
+                log.warning("Shared digest cache unavailable: %s", exc)
+                self._directory = None
+                return None
 
     def invalidate(self, path: str) -> None:
         with self._lock:
@@ -156,7 +182,11 @@ class DigestCache:
                 try:
                     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
+                    started = time.monotonic()
                     time.sleep(0.01)
+                    _metric(
+                        "digest_lock_wait_seconds", time.monotonic() - started
+                    )
                     continue
                 except OSError:
                     break
@@ -174,90 +204,168 @@ class DigestCache:
         yield False
 
     def _shared(self, key: tuple) -> str | None:
-        row = self._query(
-            "SELECT digest FROM digests WHERE path=? AND algo=? AND version=?",
-            key,
-        )
-        return row[0] if row is not None else None
+        try:
+            row = self._query(
+                "SELECT digest FROM digests "
+                "WHERE path=? AND algo=? AND version=?",
+                key,
+            )
+        except sqlite3.OperationalError:  # Busy: compute locally instead.
+            return None
+        if row is not None:
+            _metric("digest_shared_hits")
+            return row[0]
+        return None
 
     def _flush(self, rows: list) -> None:
         if not self._directory or not rows:
             return
-        params = []
-        for path, entries, key, hit in rows:
-            if self._files.get(path) is entries and entries.get(key[1]) is hit:
-                params.extend(key)
-                params.append(hit[1])
-        rows.clear()
-        if params:
+        for retry in (False, True):
+            params = []
+            candidates = rows
+            if retry:
+                candidates = []
+                for row in rows:
+                    path, _, _, hit = row
+                    try:
+                        if _version(path) == hit[0]:
+                            candidates.append(row)
+                    except OSError:
+                        continue  # Cannot verify the file after the wait.
+            with self._lock:
+                for path, entries, key, hit in candidates:
+                    if (
+                        self._files.get(path) is entries
+                        and entries.get(key[1]) is hit
+                    ):
+                        params.extend(key)
+                        params.append(hit[1])
+            if not params:
+                break
             values = ",".join(["(?,?,?,?)"] * (len(params) // 4))
-            self._query(
-                f"INSERT OR REPLACE INTO digests VALUES {values}", tuple(params)
-            )
+            try:
+                self._query(
+                    f"INSERT OR REPLACE INTO digests VALUES {values}",
+                    tuple(params),
+                )
+            except sqlite3.OperationalError:
+                if not retry:
+                    # Yield outside both locks, including in gevent workers.
+                    time.sleep(0.01)
+                    continue
+                _metric("sqlite_write_failures")
+            else:
+                if not self._directory:
+                    _metric("sqlite_write_failures")
+            break
+        rows.clear()
 
     def get(
         self, path: str, algo: str, compute: Callable[[str, str], str]
     ) -> str:
         path = os.path.abspath(path)
         request = path, algo
+        retry = False
         while True:
             version = _version(path)
             with self._lock:
                 entries = self._files.setdefault(path, {})
                 hit = entries.get(algo)
                 if hit is not None and hit[0] == version:
+                    _metric("digest_memory_hits")
                     return hit[1]
                 pending = self._pending.get(request)
                 if pending is None:
+                    key = None
                     if self._directory:
                         key = os.fsencode(path), algo, str(version)
-                        digest = self._shared(key)
-                        if digest is not None:
-                            entries[algo] = version, digest
-                            return digest
-                    self._pending[request] = threading.Event()
-                    break
-            pending.wait()
+                    owner = None
+                    if _use_gevent(version[2]):
+                        import gevent
 
+                        # The owner outlives a cancelled HTTP request.
+                        owner = gevent.spawn(
+                            self._read,
+                            request,
+                            version,
+                            entries,
+                            key,
+                            compute,
+                            retry,
+                            offload=True,
+                        )
+                    self._pending[request] = threading.Event()
+            if pending is not None:
+                started = time.monotonic()
+                pending.wait()
+                _metric("digest_lock_wait_seconds", time.monotonic() - started)
+                continue
+            if owner is not None:
+                digest = owner.get()
+            else:
+                digest = self._read(
+                    request, version, entries, key, compute, retry
+                )
+            if digest is not None:
+                return digest
+            retry = True
+
+    def _read(
+        self,
+        request: tuple[str, str],
+        version: tuple[int, ...],
+        entries: dict[str, tuple[tuple[int, ...], str]],
+        key: tuple | None,
+        compute: Callable[[str, str], str],
+        retry: bool,
+        *,
+        offload: bool = False,
+    ) -> str | None:
+        path, algo = request
         try:
-            # Small archives cost less to read than to coordinate on disk.
+            digest = self._shared(key) if key is not None else None
             claim = (
                 self._claim(key)
-                if self._directory and version[2] >= 2**20
+                if digest is None
+                and key is not None
+                and version[2] >= _LARGE_FILE
                 else nullcontext(False)
             )
             with claim as acquired:
-                if acquired:
-                    # The owner may have published or the file may have been
-                    # replaced while this worker waited for the claim.
-                    if _version(path) != version:
-                        return compute(path, algo)
-                    with self._lock:
-                        if self._directory and self._files.get(path) is entries:
-                            digest = self._shared(key)
-                            if digest is not None:
+                if acquired and key is not None:
+                    digest = self._shared(key)
+                if digest is not None:
+                    if _version(path) == version:
+                        with self._lock:
+                            if self._files.get(path) is entries:
                                 entries[algo] = version, digest
-                                return digest
-                digest = compute(path, algo)
+                        return digest
+                    if not retry:
+                        return None
+                _metric("digest_computations")
+                if offload:
+                    from gevent import get_hub
+
+                    digest = get_hub().threadpool.apply(compute, request)
+                else:
+                    digest = compute(path, algo)
                 if _version(path) != version:
-                    return compute(path, algo)
+                    return digest if retry else None
                 with self._lock:
-                    # Don't republish a digest invalidated during the read.
-                    if self._files.get(path) is entries:
-                        entries[algo] = version, digest
-                        if self._directory:
-                            batches = _batches.get()
-                            if batches is not None and version[2] < 2**20:
-                                rows = batches.setdefault(self, [])
-                                rows.append((path, entries, key, entries[algo]))
-                                if len(rows) == _BATCH_SIZE:
-                                    self._flush(rows)
-                            else:
-                                # Publish before releasing a large-file claim.
-                                self._query(
-                                    "INSERT OR REPLACE INTO digests VALUES (?, ?, ?, ?)",
-                                    (*key, digest),
-                                )
+                    if self._files.get(path) is not entries:
+                        return digest
+                    hit = entries[algo] = version, digest
+                if key is not None and self._directory:
+                    row = path, entries, key, hit
+                    batches = _batches.get()
+                    if batches is not None and version[2] < _LARGE_FILE:
+                        rows = batches.setdefault(self, [])
+                        rows.append(row)
+                        if len(rows) == _BATCH_SIZE:
+                            self._flush(rows)
+                    else:
+                        # Publish before releasing a large-file claim.
+                        self._flush([row])
                 return digest
         finally:
             with self._lock:

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from threading import Barrier, Event
 
 import pytest
@@ -157,6 +158,52 @@ def test_shared_cache_recovers_after_write_lock(cache, tmp_path):
         db.close()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Shared SQLite cache")
+@pytest.mark.parametrize("size", [32, 2**20])
+def test_shared_write_retry_reuses_only_current_digests(
+    cache, tmp_path, size, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from pypiserver import _digests
+
+    path = tmp_path / "demo.zip"
+    path.write_bytes(b"x" * size)
+    other = tmp_path / "other.zip"
+    other.touch()
+    cache.digest_file(str(path), "sha256", digest_file)
+    db = sqlite3.connect(tmp_path / "cache" / "digests.sqlite3")
+    db.execute("BEGIN IMMEDIATE")
+
+    def release_writer(_delay):
+        # The retried batch must not replace a newer worker's row.
+        other.write_bytes(b"replacement")
+        db.rollback()
+
+    clock = SimpleNamespace(sleep=release_writer, monotonic=time.monotonic)
+    monkeypatch.setattr(_digests, "time", clock)
+    try:
+        with batch_digests() if size < 2**20 else nullcontext():
+            if size < 2**20:
+                cache.digest_file(str(other), "sha512", digest_file)
+            expected = cache.digest_file(str(path), "sha512", digest_file)
+        assert not db.in_transaction
+        assert db.execute(
+            "SELECT path FROM digests WHERE algo='sha512'"
+        ).fetchall() == [(os.fsencode(path),)]
+    finally:
+        db.close()
+
+    def unexpected(*args):
+        pytest.fail("cold worker recomputed digest")
+
+    cold = CacheManager()
+    try:
+        assert cold.digest_file(str(path), "sha512", unexpected) == expected
+    finally:
+        cold.close()
+
+
 @pytest.mark.parametrize("shared", [False, True])
 def test_simultaneous_requests_share_one_read(
     cache, tmp_path, monkeypatch, shared
@@ -239,6 +286,93 @@ manager.close()
             child.kill()
             child.wait()
             child.stdout.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires local file locks")
+def test_gevent_cold_digest_survives_request_cancellation(cache, tmp_path):
+    path = tmp_path / "package.zip"
+    path.write_bytes(b"x" * 2**20)
+    script = """
+import fcntl, os, sys
+from pathlib import Path
+from threading import get_native_id
+from pypiserver._digests import DigestCache
+from pypiserver.backend import digest_file
+import gevent
+from gevent import monkey
+from gevent.event import Event
+
+monkey.patch_all()
+cache = DigestCache()
+path = Path(sys.argv[1])
+main_thread = get_native_id()
+loop = gevent.get_hub().loop
+started = Event()
+release = monkey.get_original('_thread', 'allocate_lock')()
+release.acquire()
+
+def compute(filename, algo):
+    assert get_native_id() != main_thread
+    loop.run_callback_threadsafe(started.set)
+    assert release.acquire(timeout=5)
+    return digest_file(filename, algo)
+
+first = gevent.spawn(cache.get, str(path), 'sha256', compute)
+assert started.wait(timeout=5)
+pending = cache._pending[str(path), 'sha256']
+second = gevent.spawn(cache.get, str(path), 'sha256', lambda *_: 'duplicate')
+gevent.sleep(0)
+# An unrelated request can complete while the native read is blocked.
+small = path.with_suffix('.txt')
+small.write_bytes(b'small')
+expected = digest_file(small, 'sha256')
+assert cache.get(str(small), 'sha256', digest_file) == expected
+first.kill(timeout=2)
+assert first.dead and not pending.is_set()
+claim, = (path.parent / 'cache').glob('pending-*')
+with claim.open() as handle:
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pass
+    else:
+        raise AssertionError('Released claim before native read finished')
+release.release()
+assert second.get(timeout=5) == digest_file(path, 'sha256')
+assert not claim.exists()
+
+# A small file can be replaced by a large one during the first read.
+def replace_once(filename, algo):
+    if small.stat().st_size < 2**20:
+        assert get_native_id() == main_thread
+        path.replace(small)
+        return 'obsolete'
+    assert get_native_id() != main_thread
+    return digest_file(filename, algo)
+
+expected = digest_file(path, 'sha512')
+assert cache.get(str(small), 'sha512', replace_once) == expected
+cache.close()
+
+# Without SQLite, a native read failure must reach the caller and allow retry.
+del os.environ['PYPISERVER_CACHE_DIR']
+cache = DigestCache()
+def fail(*args):
+    assert get_native_id() != main_thread
+    raise OSError('read failed')
+
+try:
+    cache.get(str(small), 'sha512', fail)
+except OSError as exc:
+    assert str(exc) == 'read failed'
+else:
+    raise AssertionError('Lost native read error')
+assert cache.get(str(small), 'sha512', digest_file) == expected
+cache.close()
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, str(path)], check=True, timeout=15
+    )
 
 
 def test_failed_digest_can_be_retried(cache, tmp_path):
