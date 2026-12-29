@@ -1,0 +1,32 @@
+"**":
+  push:
+    - name: CI
+      sandbox: true
+      docker: &python
+        image: python:3.13
+      stages:
+        - &setup
+          name: Install uv
+          script: python -m pip install uv==0.12.22
+        - &check
+          name: Check formatting, lint and types
+          script: sh bin/ci.sh check
+        - &test
+          name: Run tests
+          script: sh bin/ci.sh test
+
+"v*.*.*":
+  tag_push:
+    - name: Release
+      docker: *python
+      services: [docker]
+      lock:
+        key: pypiserver-release
+        wait: true
+        expires: 86400
+      stages:
+        - *setup
+        - *check
+        - *test
+        - name: Publish missing distributions and image
+          script: uv run --locked --group test python bin/release.py

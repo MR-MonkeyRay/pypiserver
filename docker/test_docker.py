@@ -435,7 +435,7 @@ class TestBasics:
             f"http://localhost:{container.port}/simple",
             TEST_DEMO_PIP_PACKAGE,
         )
-        run("python", "-c", "'import pypiserver_mypkg; mypkg.pkg_name()'")
+        run(sys.executable, "-c", "import mypkg; mypkg.pkg_name()")
 
     def test_expected_server(self, container: ContainerInfo) -> None:
         """Ensure we run the server we think we're running."""
@@ -602,7 +602,7 @@ class TestAuthed:
             f"http://a:a@localhost:{self.HOST_PORT}/simple",
             TEST_DEMO_PIP_PACKAGE,
         )
-        run("python", "-c", "'import pypiserver_mypkg; mypkg.pkg_name()'")
+        run(sys.executable, "-c", "import mypkg; mypkg.pkg_name()")
 
     @pytest.mark.usefixtures("upload_mypkg", "cleanup")
     def test_install_failed_auth(self) -> None:
