@@ -746,8 +746,11 @@ on each lookup. Install the `cache` extra to enable `cached-dir` automatically:
 pip install 'pypiserver[cache]'
 ```
 
-Each worker keeps its own directory index. File changes invalidate it through
-filesystem notifications, so other workers may briefly see the previous listing.
+Each worker keeps its own directory index. On Linux, set `PYPISERVER_CACHE_DIR`
+to the same private local directory for all workers (see below). Uploads and
+removals then notify the other workers before the request returns, even if the
+uploading worker has never read the index. Changes made outside pypiserver
+still rely on filesystem notifications and may appear after a short delay.
 Use `--backend simple-dir` on mounts that do not deliver these notifications.
 A directory scan that fails because of permissions or an I/O error fails the
 request instead of caching an incomplete list. The next lookup retries the scan.
@@ -783,8 +786,15 @@ using recursive checks. Otherwise, later checks read only the two possible
 paths per root directly from disk. A file subsequently placed in a custom
 subdirectory could be missed. Leave this off for arbitrary directory trees.
 
-On Linux, each worker needs an inotify watch per directory. Check the host's
-`fs.inotify.max_user_watches` limit before increasing the worker count.
+On Linux with a shared cache directory and local file locking, one worker
+watches each package root. Other workers read a change log (about 1 MiB per
+root) on lookup. If the watcher exits, another worker takes over on access and
+rescans the root. Workers that fall behind the log also rescan. Do not remove
+cache files while the server is running. Without sharing, each worker needs its
+own inotify watch per directory. Check the host's `fs.inotify.max_user_watches`
+limit. If registration hits the limit, the worker scans on each lookup and
+retries registration after 30 seconds.
+
 New directories are watched incrementally; moving in a directory tree renews
 its root watch. Workers also renew watches on access every 10–15 minutes at
 staggered intervals to recover from missed notifications.
@@ -797,7 +807,7 @@ PYPISERVER_PRELOAD_METADATA=1 gunicorn --preload -w 4 'pypiserver:app(roots=["/s
 ```
 
 The master builds the file and project indexes before forking. Each worker
-starts its own watcher and checks the visible files and their order. If they
+checks the visible files and their order after joining the watch. If they
 match, the worker shares the startup indexes through copy-on-write. Otherwise
 it builds its own indexes, reusing metadata for unchanged paths. Uploads and
 deletions do not require a master restart.
@@ -1100,11 +1110,23 @@ plain HTTP, including under `--server-base-url`. Use `run --server auto` to
 select the previous automatic server (Waitress in the image).
 
 For more parallelism, try `GUNICORN_CMD_ARGS="--workers 2 --threads 8"`.
-Each extra worker maintains its own filesystem watches. For many slow
-connections, `GUNICORN_CMD_ARGS="--worker-class gevent"` selects gevent;
-uncached hashes for files of at least 1 MiB run in its native thread pool.
+For many slow connections, `GUNICORN_CMD_ARGS="--worker-class gevent"` selects
+gevent; initial cached directory scans and uncached hashes for files of at
+least 1 MiB run in its native thread pool.
 Outside Docker, use `pypi-server run --server gunicorn` with the same
 environment variable, specifying `--worker-class gthread` for threaded use.
+
+Use `/health` for liveness, not a project URL or `/packages/`. Requests waiting
+more than 500 ms for another request to register a watch or rebuild the index
+receive `503` with `Retry-After: 1` instead of tying up all request threads or
+redirecting to a public index. The original scan continues. A single synchronous
+worker cannot serve a probe while handling another request.
+
+For missing projects the installer follows the fallback redirect; pypiserver
+does not fetch the upstream index. The server marks redirects and missing
+responses `no-store` and rejects a fallback that points back to the same project
+with `404`. Behind a proxy, forward the public host, scheme and mount prefix,
+and check that configured mirrors do not redirect to each other through aliases.
 
 The following command uses **gunicorn** to start **pypiserver**
 
