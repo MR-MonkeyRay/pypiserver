@@ -222,6 +222,24 @@ def test_packages_stream_in_order_without_hashing_ahead(
         body.close()
 
 
+def test_archive_skips_unreadable_page_without_losing_later_files(
+    app, root, monkeypatch
+):
+    for version in range(257):
+        root.join(f"demo-{version}.zip").write("")
+
+    def digest(pkg):
+        if pkg.version != "256":
+            raise FileNotFoundError(pkg.fn)
+        return "sha256=available"
+
+    monkeypatch.setattr(app._pypiserver_config.backend.backend, "digest", digest)
+    body = webtest.TestApp(app).get("/packages/").body
+    assert body.count(b"<a href=") == 1
+    assert b"demo-256.zip#sha256=available" in body
+    assert body.rstrip().endswith(b"</html>")
+
+
 def test_cached_archive_order_updates_versions_and_digests(tmp_path):
     from io import BytesIO
 

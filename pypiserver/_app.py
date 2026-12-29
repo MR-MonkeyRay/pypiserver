@@ -587,8 +587,7 @@ def _render_project(project, base, files):
 @auth("list")
 def list_packages():
     fp = request_fullpath(request)
-    packages = config.backend.get_sorted_packages()
-    links = _package_links(_hashed_files(packages), fp)
+    packages = iter(config.backend.get_sorted_packages())
     header = """<!DOCTYPE html>
 <html lang="en">
     <head>
@@ -607,14 +606,14 @@ def list_packages():
     # Close the digest batch before yielding to the WSGI server. A slow or
     # disconnected client must not hold request-local state across writes.
     chunk = header
-    while True:
-        with batch_digests():
-            page = template(rows, links=islice(links, 256))
-        if not page:
-            yield chunk + footer
-            return
-        yield chunk + page
-        chunk = ""
+    while group := tuple(islice(packages, 256)):
+        with batch_digests(pkg.fn for pkg in group):
+            links = _package_links(_hashed_files(group), fp)
+            page = template(rows, links=links)
+        if page:
+            yield chunk + page
+            chunk = ""
+    yield chunk + footer
 
 
 @app.route("/packages/:filename#.*#")
