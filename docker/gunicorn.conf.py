@@ -10,5 +10,7 @@ Docker container.
 # accesslog = "-"
 errorlog = "-"
 preload_app = True
+# Share one directory index and use native file transfers on plain HTTP.
 workers = 1
-worker_class = "gevent"
+worker_class = "gthread"
+threads = 8
