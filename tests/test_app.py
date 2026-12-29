@@ -351,15 +351,155 @@ def test_favicon(testapp):
     testapp.get("/favicon.ico", status=404)
 
 
-def test_fallback(testapp):
-    assert not testapp.app._pypiserver_config.disable_fallback
-    resp = testapp.get("/simple/pypiserver/", status=302)
-    assert resp.headers["Location"] == "https://pypi.org/simple/pypiserver/"
+@pytest.mark.parametrize(
+    "protocol,status", [("HTTP/1.0", 302), ("HTTP/1.1", 303)]
+)
+def test_fallback(testapp, monkeypatch, protocol, status):
+    import socket
+
+    def unexpected_network(*args, **kwargs):
+        pytest.fail("Only the client should contact the fallback index")
+
+    monkeypatch.setattr(socket, "getaddrinfo", unexpected_network)
+    monkeypatch.setattr(socket.socket, "connect", unexpected_network)
+    url = "/simple/pypiserver/"
+    for method in (testapp.get, testapp.head):
+        resp = method(
+            url, extra_environ={"SERVER_PROTOCOL": protocol}, status=status
+        )
+        assert resp.headers["Location"] == "https://pypi.org/simple/pypiserver/"
+        assert resp.headers["Cache-Control"] == "no-store"
+        assert resp.body == b""
+
+    testapp.post(
+        "/",
+        params={":action": "file_upload"},
+        upload_files=[("content", "pypiserver-1.zip", b"local")],
+    )
+    testapp.get(url, status=200).mustcontain("pypiserver-1.zip")
+
+
+@pytest.mark.parametrize(
+    "headers,fallback",
+    [
+        ({"Host": "repo.test:80"}, "http://REPO.test/simple/"),
+        ({"Host": "repo.test"}, "/simple/"),
+        ({"Host": "repo.test"}, "http://repo.test/"),
+        ({"X-Forwarded-Host": "repo.test/"}, "http://repo.test/simple"),
+        (
+            {
+                "X-Forwarded-Host": "repo.test/priv/",
+                "X-Forwarded-Proto": "https",
+            },
+            "https://repo.test:443/priv/simple/",
+        ),
+        (
+            {"Host": "repo.test", "X-Forwarded-Prefix": "/priv/"},
+            "http://repo.test/priv/simple",
+        ),
+    ],
+)
+def test_fallback_does_not_redirect_back_to_self(testapp, headers, fallback):
+    testapp.app._pypiserver_config.fallback_url = fallback
+    resp = testapp.get("/simple/demo/?ignored=1", headers=headers, status=404)
+    assert "Location" not in resp.headers
+    assert resp.headers["Cache-Control"] == "no-store"
+
+
+def test_fallback_rejects_malformed_proxy_port(testapp):
+    headers = {"X-Forwarded-Host": "repo.test:bad"}
+    testapp.get("/simple/demo/", headers=headers, status=400)
+
+
+@pytest.mark.parametrize(
+    "fallback",
+    ["http://repo.test/simple", "http://repo.test:8080/priv/simple"],
+)
+def test_fallback_allows_another_index_on_same_host(app, testpriv, fallback):
+    app._pypiserver_config.fallback_url = fallback
+    headers = {"Host": "repo.test"}
+    resp = testpriv.get("/priv/simple/demo/", headers=headers, status=302)
+    assert resp.location == f"{fallback}/demo/"
+    app._pypiserver_config.fallback_url = "/priv/simple"
+    testpriv.get("/priv/simple/demo/", headers=headers, status=404)
+
+
+def test_health_during_fallback_lookup(app, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    started = Event()
+    release = Event()
+    backend = app._pypiserver_config.backend
+    lookup = backend.find_project_packages
+
+    def slow_lookup(*args, **kwargs):
+        started.set()
+        assert release.wait(5)
+        return lookup(*args, **kwargs)
+
+    monkeypatch.setattr(backend, "find_project_packages", slow_lookup)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = pool.submit(webtest.TestApp(app).get, "/simple/demo/")
+        try:
+            assert started.wait(5)
+            probe = pool.submit(webtest.TestApp(app).get, "/health")
+            assert probe.result(timeout=2).body == b"Ok"
+        finally:
+            release.set()
+        assert pending.result().location == "https://pypi.org/simple/demo/"
+
+
+def test_slow_index_does_not_pin_fallback_waiters(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from pypiserver import app
+
+    application = app(roots=[tmp_path], backend_arg="cached-dir")
+    storage = application._pypiserver_config.backend.backend
+    scan = storage._initial_listing
+    started = Event()
+    release = Event()
+
+    def slow_scan(root):
+        started.set()
+        assert release.wait(8)
+        return scan(root)
+
+    monkeypatch.setattr(storage, "_initial_listing", slow_scan)
+    client = webtest.TestApp(application)
+    try:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            first = pool.submit(client.get, "/simple/new/")
+            try:
+                assert started.wait(3)
+                waiting = [
+                    pool.submit(
+                        webtest.TestApp(application).get, path, status=503
+                    )
+                    for path in ("/simple/missing/", "/packages/")
+                ]
+                probe = pool.submit(webtest.TestApp(application).get, "/health")
+                assert probe.result(timeout=3).body == b"Ok"
+                for pending in waiting:
+                    response = pending.result(timeout=3)
+                    assert response.headers["Retry-After"] == "1"
+                    assert "Location" not in response.headers
+                (tmp_path / "new-1.zip").touch()
+            finally:
+                release.set()
+            first.result().mustcontain("new-1.zip")
+        client.get("/simple/missing/", status=302)
+    finally:
+        storage.cache_manager.close()
 
 
 def test_no_fallback(testapp):
     testapp.app._pypiserver_config.disable_fallback = True
-    testapp.get("/simple/pypiserver/", status=404)
+    for url in ("/simple/pypiserver/", "/packages/pypiserver-1.zip"):
+        resp = testapp.get(url, status=404)
+        assert resp.headers["Cache-Control"] == "no-store"
 
 
 def test_serve_no_dotfiles(root, testapp):
@@ -770,6 +910,7 @@ def test_json_info(root, testapp):
 
 def test_json_info_package_not_existing(root, testapp):
     resp = testapp.get("/foobar/json", status=404)
+    assert resp.headers["Cache-Control"] == "no-store"
 
 
 def test_json_info_url_points_to_packages(root, testapp, add_file_to_root):

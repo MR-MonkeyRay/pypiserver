@@ -364,12 +364,12 @@ class CachingFileBackend(SimpleFileBackend):
         self, path: Path, stream: t.BinaryIO, overwrite: bool
     ) -> None:
         super()._write_package(path, stream, overwrite)
-        self.cache_manager.invalidate_file(path)
+        self.cache_manager.invalidate_file(path, roots=self.roots)
 
     def remove_package(self, pkg: PkgFile) -> None:
         super().remove_package(pkg)
         if pkg.fn is not None:
-            self.cache_manager.invalidate_file(pkg.fn)
+            self.cache_manager.invalidate_file(pkg.fn, roots=self.roots)
 
     def _initial_listing(self, root: Path) -> PackageListing:
         # An unchanged root can reuse the same indexes on watch renewal.
