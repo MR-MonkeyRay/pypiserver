@@ -341,8 +341,8 @@ class TestBasics:
             ("--server", "gunicorn", "--backend", "simple-dir"),
             # explicit gunicorn server
             ("--server", "gunicorn"),
-            # explicit waitress server
-            ("--server", "wsgiref"),
+            # explicit auto selection uses the installed Waitress fallback
+            ("--server", "auto"),
             # explicit wsgiref server
             ("--server", "wsgiref"),
         ],
@@ -442,26 +442,12 @@ class TestBasics:
         resp = httpx.get(f"http://localhost:{container.port}")
         server = resp.headers["server"].lower()
         arg_pairs = tuple(zip(container.args, container.args[1:]))
-        if (
-            container.args[-1] == "pypiserver:test"
-            or ("--server", "gunicorn") in arg_pairs
-        ):
-            # We specified no overriding args, so we should run gunicorn, or
-            # we specified gunicorn in overriding args.
-            assert "gunicorn" in server
-        elif ("--server", "wsgiref") in arg_pairs:
-            # We explicitly specified the wsgiref server
+        if ("--server", "wsgiref") in arg_pairs:
             assert "wsgiserver" in server
-        elif ("--server", "waitress") in arg_pairs:
-            # We explicitly specified the wsgiref server
+        elif ("--server", "auto") in arg_pairs:
             assert "waitress" in server
         else:
-            # We overrode args, so instead of using the gunicorn default,
-            # we use the `auto` option. Bottle won't choose gunicorn as an
-            # auto server, so we have waitress installed in the docker container
-            # as a fallback for these scenarios, since wsgiref is not production
-            # ready
-            assert "waitress" in server
+            assert "gunicorn" in server
 
     def test_welcome(self, container: ContainerInfo) -> None:
         """View the welcome page."""

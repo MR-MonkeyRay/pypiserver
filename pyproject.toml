@@ -165,14 +165,12 @@ test = [
   "wheel>=0.25.0",
 ]
 docker = [
-  # We use gunicorn as the default server in the docker container, with gevent workers
+  # Gunicorn defaults to gthread; gevent remains available via GUNICORN_CMD_ARGS.
   "gevent==26.9.0",
   "gunicorn (>=21.2.0,<26)",
   "passlib==1.7.4",
   "bcrypt==4.0.1",
-  # If a user overrides args but does not override the server arg, we fall back to
-  # whatever bottle chooses as a default. Since the wsgiref server is not
-  # production-ready, install waitress as a fallback for these cases.
+  # Keep a production server available for explicit --server auto.
   "waitress==3.0.2",
   "watchdog==6.0.0",
 ]

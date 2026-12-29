@@ -120,6 +120,9 @@ if [[ "$*" == "" ]]; then
     # Use the gunicorn server by default, since it's more performant than
     # bottle's default server
     CMD=("run" "-p" "${PYPISERVER_PORT:-$PORT}" "--server" "gunicorn")
+elif [[ "$1" == "run" ]]; then
+    # argparse keeps the last value, so an explicit --server still wins.
+    CMD=(run --server gunicorn "${@:2}")
 else
     # this reassigns the array to the CMD variable
     CMD=( "${@}" )
