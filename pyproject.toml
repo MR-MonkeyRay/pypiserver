@@ -91,6 +91,9 @@ include = ["/pypiserver", "/README.md", "/LICENSE.txt"]
 
 # --- Development tools ---
 
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "pypiserver/__init__.py" }]
+
 [tool.pytest]
 norecursedirs = ["bin", "parts", "develop-eggs", "eggs", "venv", ".*", "_*"]
 

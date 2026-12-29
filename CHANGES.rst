@@ -4,6 +4,14 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+2.5.1 (2026-12-29)
+--------------------------
+
+- Publish wheels, source archives and versioned Linux amd64 and arm64
+  images on GitHub and CNB without replacing existing artifacts.
+- Use Alpine's packaged gosu and Python 3.14-compatible gevent wheels
+  in the service image. Keep distribution metadata compatible with Twine 6.
+
 2.5.0 (2026-12-27)
 --------------------------
 
