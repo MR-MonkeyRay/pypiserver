@@ -484,9 +484,8 @@ def get_parser() -> argparse.ArgumentParser:
         metavar="AGE",
         type=int,
         help=(
-            'Add "Cache-Control: max-age=AGE" header to package downloads. '
-            "Pip 6+ requires this for caching. "
-            "AGE is specified in seconds."
+            "Set max-age in seconds for public downloads. Authenticated "
+            "downloads always require private cache revalidation."
         ),
     )
     run_parser.add_argument(
