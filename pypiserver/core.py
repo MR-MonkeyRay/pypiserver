@@ -22,12 +22,10 @@ class PkgFile:
         "pkgname_norm",  # The PEP503 normalized project name
         "digest",  # The file digest in the form of <algo>=<hash>
         "relfn_unix",  # The relative file path in unix notation
-        "parsed_version",  # Lazily initialized by __getattr__.
         "digester",  # a function that calculates the digest for the package
     ]
     digest: t.Optional[str]
     digester: t.Optional[t.Callable[["PkgFile"], t.Optional[str]]]
-    parsed_version: tuple
     relfn_unix: t.Optional[str]
 
     def __init__(
@@ -56,16 +54,15 @@ class PkgFile:
             ", ".join(
                 [
                     f"{k}={getattr(self, k, 'AttributeError')!r}"
-                    for k in sorted(self.__slots__)
+                    for k in sorted([*self.__slots__, "parsed_version"])
                 ]
             ),
         )
 
-    def __getattr__(self, name: str) -> tuple:
-        if name != "parsed_version":
-            raise AttributeError(name)
-        self.parsed_version = parse_version(self.version)
-        return self.parsed_version
+    @property
+    def parsed_version(self) -> tuple:
+        # parse_version already has a bounded cache shared across packages.
+        return parse_version(self.version)
 
     @property
     def fname_and_hash(self) -> str:

@@ -58,6 +58,13 @@ def test_fname_and_hash(tmp_path, hash_algo):
     assert pkgfile.fname_and_hash == f"{f.name}#{digester(pkgfile)}"
 
 
+def test_parsed_version_tracks_package_version():
+    pkg = core.PkgFile("demo", "2")
+    previous = pkg.parsed_version
+    pkg.version = "10"
+    assert pkg.parsed_version > previous
+
+
 def test_normalize_pkgname_for_url_encodes_newlines():
     """Ensure newlines are url encoded in package names for urls."""
     assert "\n" not in normalize_pkgname_for_url("/\nSet-Cookie:malicious=1;")

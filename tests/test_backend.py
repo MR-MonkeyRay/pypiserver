@@ -1,5 +1,7 @@
 import errno
 import os
+import sys
+import time
 from io import BytesIO
 from pathlib import Path
 
@@ -159,6 +161,44 @@ def test_live_conflicts_across_flat_and_nested_roots(
     assert not backend.exists(name)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX project layout")
+@pytest.mark.parametrize("backend", ["simple-dir", "cached-dir"])
+def test_organized_conflicts_are_live_across_roots(
+    tmp_path, monkeypatch, backend
+):
+    monkeypatch.setenv("PYPISERVER_TRUST_PROJECT_LAYOUT", "1")
+    roots = [tmp_path / "first", tmp_path / "second"]
+    for root in roots:
+        (root / "aaa-bbb").mkdir(parents=True)
+    proxy = app(
+        roots=roots, auto_subdir=True, backend_arg=backend
+    )._pypiserver_config.backend
+    name = "aaa_bbb_0.0.1.tar.gz"
+    assert not proxy.exists(name)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", lambda _: pytest.fail("rescanned tree"))
+        for folder in (roots[1], roots[0] / "aaa-bbb", roots[1] / "aaa-bbb"):
+            for filename in (name, name + ".asc"):
+                path = folder / filename
+                path.touch()
+                assert proxy.exists(filename)
+                path.unlink()
+                assert not proxy.exists(filename)
+
+
+@pytest.mark.parametrize("trusted", ["0", "1"])
+def test_mixed_layout_keeps_recursive_conflicts(tmp_path, monkeypatch, trusted):
+    monkeypatch.setenv("PYPISERVER_TRUST_PROJECT_LAYOUT", trusted)
+    create_path(tmp_path, Path("legacy/sub/demo-1.zip"))
+    backend = SimpleFileBackend(
+        Namespace(roots=[tmp_path], hash_algo=None, auto_subdir=True)
+    )
+    assert not backend.exists("demo-2.zip")
+    assert backend.exists("demo-1.zip")
+    create_path(tmp_path, Path("legacy/other/demo-2.zip"))
+    assert backend.exists("demo-2.zip")
+
+
 def test_upload_check_does_not_ignore_unreadable_directory(
     tmp_path, monkeypatch
 ):
@@ -266,6 +306,35 @@ def test_preload_reuses_only_visible_paths(tmp_path, monkeypatch):
         proxy.backend.cache_manager.close()
 
 
+def test_preloaded_links_follow_live_digest_and_watch_renewal(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PYPISERVER_PRELOAD_METADATA", "1")
+    path = tmp_path / "demo-1.zip"
+    path.write_bytes(b"before")
+    application = app(roots=[tmp_path], backend_arg="cached-dir")
+    proxy = application._pypiserver_config.backend
+    cache = proxy.backend.cache_manager
+    try:
+        (pkg,) = proxy.get_all_packages()
+        before = pkg.fname_and_hash
+        with monkeypatch.context() as patch:
+            patch.setattr(proxy.backend, "digest", lambda p: "sha256=custom")
+            assert pkg.fname_and_hash == path.name + "#sha256=custom"
+        path.write_bytes(b"after")
+        cache.invalidate_root_cache(tmp_path)
+        (current,) = proxy.get_sorted_packages()
+        assert current.fname_and_hash != before
+        assert current.fname_and_hash == path.name + "#" + digest_file(
+            path, "sha256"
+        )
+        path.unlink()
+        cache.invalidate_root_cache(tmp_path)
+        assert not list(proxy.get_sorted_packages())
+    finally:
+        cache.close()
+
+
 @pytest.mark.parametrize("change", ["replace", "reorder", "remove", "nested"])
 def test_preload_checks_live_order_and_contents(tmp_path, monkeypatch, change):
     from pypiserver import backend
@@ -318,6 +387,48 @@ def test_preload_exact_path_boundaries(tmp_path, monkeypatch):
         assert proxy.find_file(replacement).relfn == replacement
     finally:
         proxy.backend.cache_manager.close()
+
+
+def test_simple_sorted_packages_observe_external_edits(tmp_path):
+    application = app(roots=[tmp_path], backend_arg="simple-dir")
+    proxy = application._pypiserver_config.backend
+    old = tmp_path / "demo-10.zip"
+    old.touch()
+    (pkg,) = proxy.get_sorted_packages()
+    assert pkg.fname_and_hash == old.name + "#" + digest_file(old, "sha256")
+    (tmp_path / "demo-2.zip").touch()
+    assert [p.version for p in proxy.get_sorted_packages()] == ["2", "10"]
+    old.unlink()
+    assert [p.version for p in proxy.get_sorted_packages()] == ["2"]
+
+
+def test_sorted_packages_preserve_ties_and_follow_version_edits(indexed):
+    first, second = indexed.backend.roots
+    nested = "nested/Demo_pkg-1.0.zip"
+    original = list(indexed.get_sorted_packages())
+    assert [Path(p.fn) for p in original] == [
+        second / "demo.pkg-2.0.zip",
+        first / nested,
+        second / nested,
+    ]
+    indexed.add_package("demo.pkg-10.zip", BytesIO(b"ten"))
+    assert [p.version for p in indexed.get_sorted_packages()] == [
+        "2.0",
+        "10",
+        "1.0",
+        "1.0",
+    ]
+    indexed.remove_package(original[1])
+    remaining = list(indexed.get_sorted_packages())
+    assert [p.version for p in remaining] == ["2.0", "10", "1.0"]
+    assert Path(remaining[-1].root) == second
+    before = remaining[1].fname_and_hash
+    indexed.add_package("demo.pkg-10.zip", BytesIO(b"replacement"))
+    current = list(indexed.get_sorted_packages())
+    assert current[1].fname_and_hash != before
+    assert current[1].fname_and_hash == "demo.pkg-10.zip#" + digest_file(
+        first / "demo.pkg-10.zip", "sha256"
+    )
 
 
 def test_index_keeps_order_and_visibility(indexed):
@@ -460,6 +571,86 @@ def test_snapshot_after_batched_removals_and_republication(tmp_path):
     assert "pkg0" not in third.projects and "pkg0" in second.projects
     assert set(first.projects) == {"original", *(f"pkg{i}" for i in range(600))}
     assert list(old.files) == [original.name]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Incremental POSIX scans")
+def test_nested_index_defers_order_and_keeps_snapshots(indexed, monkeypatch):
+    backend = indexed.backend
+    root = backend.roots[0]
+    old = next(backend._listings())
+    original = old.projects["demo-pkg"][0]
+    assert old.files[original.relfn_unix] is original
+    path = root / "nested" / "Demo_pkg-2.zip"
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "listdir", lambda _: pytest.fail("ordered too soon"))
+        path.touch()
+        backend.cache_manager.invalidate_file(path)
+        new = indexed.find_file("nested/Demo_pkg-2.zip")
+        assert new.version == "2"
+        assert indexed.package_count() == 4
+        indexed.remove_package(original)
+        matches = indexed.find_version("demo-pkg", "2", ordered=False)
+        assert list(matches) == [new]
+        assert indexed.package_count() == 3
+    assert list(old) == [original]
+    assert old.projects["demo-pkg"] == [original]
+    assert [p.fn for p in indexed.get_all_packages()] == [
+        p.fn for folder in backend.roots for p in listdir(folder)
+    ]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="inotify")
+def test_external_mkdir_and_subsequent_writes_keep_watch(tmp_path):
+    application = app(roots=[tmp_path], backend_arg="cached-dir")
+    backend = application._pypiserver_config.backend
+    cache = backend.backend.cache_manager
+    try:
+        assert backend.package_count() == 0
+        worker = cache._worker()
+        directory = worker.watch(str(tmp_path))
+        folder = tmp_path / "new"
+        folder.mkdir()
+        for name in ("new-1.zip", "new-2.zip"):
+            (folder / name).touch()
+            deadline = time.monotonic() + 5
+            while backend.find_file("new/" + name) is None:
+                if time.monotonic() >= deadline:
+                    pytest.fail(f"Missing new file {name}")
+                time.sleep(0.01)
+            assert worker.watch(str(tmp_path)) is directory
+        assert [p.fn for p in backend.get_all_packages()] == [
+            p.fn for p in listdir(tmp_path)
+        ]
+    finally:
+        cache.close()
+
+
+@pytest.mark.parametrize("failure", ["observer", "emitter", "missed"])
+def test_watch_recovery_finds_unreported_files(tmp_path, failure, monkeypatch):
+    from pypiserver import cache as cache_module
+
+    events = []
+    monkeypatch.setattr(cache_module, "metrics", Namespace(add=events.append))
+    cache = cache_module.CacheManager()
+    try:
+        worker = cache._worker()
+        assert not cache.listdir(tmp_path, listdir)
+        directory = worker.watch(str(tmp_path))
+        if failure == "missed":
+            directory.renew_at = 0
+        else:
+            thread = (
+                worker.observer if failure == "observer" else directory.emitter
+            )
+            thread.stop()
+            thread.join(timeout=3)
+            assert not thread.is_alive()
+        (tmp_path / "fresh-1.zip").touch()
+        assert list(cache.listdir(tmp_path, listdir).files) == ["fresh-1.zip"]
+        assert worker.watch(str(tmp_path)) is not directory
+        assert events.count("watcher_errors") == (failure != "missed")
+    finally:
+        cache.close()
 
 
 def test_refresh_keeps_previous_project_and_file_snapshots(indexed):

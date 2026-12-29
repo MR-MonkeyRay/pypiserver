@@ -1,13 +1,17 @@
 """Process-local package indexes for the optional watchdog backend."""
 
+import logging
 import os
+import random
 import threading
+import time
 import typing as t
 from collections.abc import Mapping
 from functools import cached_property
 from pathlib import Path
 
 from ._digests import DigestCache
+from ._metrics import metrics
 
 try:
     from watchdog.version import VERSION_MAJOR
@@ -20,6 +24,7 @@ if t.TYPE_CHECKING:
     from pypiserver.core import PkgFile
 
 
+log = logging.getLogger(__name__)
 _Value = t.TypeVar("_Value")
 
 
@@ -88,9 +93,12 @@ class PackageListing:
     incremental = os.name == "posix"
     flat = True
     needs_order = False
+    dirty_dirs: frozenset[str] | None = frozenset()
 
     def __init__(self, packages: t.Iterable["PkgFile"] = ()) -> None:
         self.packages = list(packages)
+        # Unlike revision, the archive order token never survives an edit.
+        self.file_revision = object()
 
     def __len__(self) -> int:
         return len(self.files) if self.needs_order else len(self.packages)
@@ -129,6 +137,11 @@ class _Directory:
         self.changed_dirs: set[str] = set()
         self.changed_files: set[str] = set()
         self.watch = None
+        self.emitter = None
+        self.full_events = False
+        # Watchdog drops inotify overflow records. Stagger reconciliation
+        # across workers so missed events cannot leave a permanent snapshot.
+        self.renew_at = time.monotonic() + random.uniform(600, 900)
 
     def invalidate(self):
         with self.lock:
@@ -144,9 +157,13 @@ class _Directory:
                     self.changed_files.clear()
 
     def dispatch(self, event):
-        # Linux inotify doesn't attach watches inside a moved-in subtree.
         if event.is_directory:
-            self.changed_dirs.add(event.src_path)
+            # Inotify attaches a watch and synthesizes child events on mkdir,
+            # but not on moves into the tree. Only full events distinguish them.
+            if self.full_events and event.event_type == "created":
+                return
+            if event.src_path:
+                self.changed_dirs.add(event.src_path)
             if event.dest_path:
                 self.changed_dirs.add(event.dest_path)
             self.invalidate()
@@ -164,9 +181,22 @@ class _Worker:
         self.watch_lock = threading.Lock()
         self.digests = DigestCache()
 
-    def watch(self, root: str) -> _Directory:
+    def _current(self, root: str) -> _Directory | None:
         directory = self.directories.get(root)
-        if directory is not None and not directory.changed_dirs:
+        observer = self.observer
+        if (
+            directory is not None
+            and observer is not None
+            and not directory.changed_dirs
+            and time.monotonic() < directory.renew_at
+            and observer.is_alive()
+            and directory.emitter.is_alive()
+        ):
+            return directory
+        return None
+
+    def watch(self, root: str) -> _Directory:
+        if directory := self._current(root):
             return directory
 
         # watchdog defines thread classes at import time. Import it only
@@ -175,20 +205,39 @@ class _Worker:
         from watchdog.observers import Observer
 
         with self.watch_lock:
-            directory = self.directories.get(root)
-            if directory is None or directory.changed_dirs:
-                if directory is not None:
-                    self.observer.unschedule(directory.watch)
-                    del self.directories[root]
-                    # Coalesce subtree events into one pass over cached paths.
+            if directory := self._current(root):
+                return directory
+            if self.observer is not None and not self.observer.is_alive():
+                if metrics is not None:
+                    metrics.add("watcher_errors")
+                log.warning("Restarting stopped package observer")
+                self.observer.stop()
+                self.directories.clear()
+                self.observer = None
+            directory = self.directories.pop(root, None)
+            if directory is not None:
+                if not directory.emitter.is_alive():
+                    if metrics is not None:
+                        metrics.add("watcher_errors")
+                    log.warning("Restarting stopped package watch: %s", root)
+                self.observer.unschedule(directory.watch)
+                if directory.changed_dirs:
                     self.digests.invalidate_directories(directory.changed_dirs)
-                directory = _Directory(self.digests)
-                if not os.path.isdir(root):
-                    return directory
+            directory = _Directory(self.digests)
+            if not os.path.isdir(root):
+                return directory
+            directory.full_events = (
+                Observer.__module__ == "watchdog.observers.inotify"
+            )
+            try:
                 if self.observer is None:
-                    self.observer = Observer()
-                    self.observer.start()
-                # Exclude read-only opens/closes even at the inotify source.
+                    observer = (
+                        Observer(generate_full_events=True)
+                        if directory.full_events
+                        else Observer()
+                    )
+                    observer.start()
+                    self.observer = observer
                 directory.watch = self.observer.schedule(
                     directory,
                     root,
@@ -203,8 +252,16 @@ class _Worker:
                         events.FileMovedEvent,
                     ],
                 )
-                self.directories[root] = directory
-            return self.directories[root]
+            except (OSError, RuntimeError):
+                if metrics is not None:
+                    metrics.add("watcher_errors")
+                log.exception("Cannot watch package directory %s", root)
+                raise
+            directory.emitter = next(
+                e for e in self.observer.emitters if e.watch == directory.watch
+            )
+            self.directories[root] = directory
+            return directory
 
 
 class CacheManager:
@@ -248,9 +305,16 @@ class CacheManager:
                     else PackageListing(packages)
                 )
             elif changed and refresh is not None:
+                if metrics is not None:
+                    start = time.monotonic()
                 directory.listing = refresh(
                     Path(root), directory.listing, changed
                 )
+                if metrics is not None:
+                    metrics.add("index_refreshes")
+                    metrics.add(
+                        "index_refresh_seconds", time.monotonic() - start
+                    )
             changed.clear()
             if order is not None and directory.listing.needs_order:
                 directory.listing = order(Path(root), directory.listing)
