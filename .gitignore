@@ -56,3 +56,5 @@ rc/
 
 # Various local temporary artifacts
 .tmp/
+# Personal deployment overrides
+/docker-compose.pypiserver-*.yml
