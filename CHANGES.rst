@@ -4,6 +4,17 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+2.5.2 (2026-12-29)
+--------------------------
+
+- Reduce in-memory digest entries and share one Linux directory watch across
+  Gunicorn workers when ``PYPISERVER_CACHE_DIR`` is enabled.
+- Publish upload, overwrite and removal changes to other workers before the
+  request returns, and recover from a stopped watcher or missed notifications.
+- Bound index refresh waits and offload gevent scans so health probes remain
+  responsive during a slow repository refresh.
+- Prevent fallback redirect loops and cache reuse of missing-package responses.
+
 2.5.1 (2026-12-29)
 --------------------------
 
