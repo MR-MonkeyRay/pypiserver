@@ -10,6 +10,9 @@ Docker container.
 # accesslog = "-"
 errorlog = "-"
 preload_app = True
+# Gunicorn 25+ creates a control socket under $HOME by default. The container
+# does not need gunicornc, so disable it for non-root and arbitrary-UID runs.
+control_socket_disable = True
 # Share one directory index and use native file transfers on plain HTTP.
 workers = 1
 worker_class = "gthread"
