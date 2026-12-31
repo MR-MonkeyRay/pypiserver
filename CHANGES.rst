@@ -4,8 +4,8 @@ Changelog
 3.0.0 (tbd)
 -----------
 
-Unreleased
-----------
+2.6.0 (2026-12-30)
+--------------------------
 
 - Use ``pypi-server run --simple-template HTML_FILE`` to customize the pages
   under ``/simple/``. The server still writes the package links and refuses to
@@ -13,6 +13,8 @@ Unreleased
 - Add ready-made pages in ``themes/modern`` with search, light and dark themes, a
   sortable project table, package details, a package size chart and downloads of
   one file or of many files at once.
+- Do not create a Gunicorn control socket in the container, whose home directory
+  may not be writable.
 
 2.5.2 (2026-12-29)
 --------------------------
