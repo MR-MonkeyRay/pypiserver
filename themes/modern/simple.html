@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{PROJECT}} Python 包索引</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='8' fill='%23062a33'/%3E%3Cpath d='M4 20h6v-6h6V8h6' fill='none' stroke='%238ff0d9' stroke-width='3'/%3E%3C/svg%3E">
+<script>
+  document.documentElement.classList.add("js");
+  try { const theme = localStorage.getItem("theme"); if (/^(light|dark)$/.test(theme)) document.documentElement.dataset.theme = theme; } catch {}
+</script>
+<style>
+/* Barlow, Copyright 2017 The Barlow Project Authors
+   (https://github.com/jpt/barlow), SIL Open Font License 1.1. ASCII subset. */
+@font-face { font-family: Barlow; font-weight: 400 700; src: url(data:font/woff2;base64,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) format("woff2"); }
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#e9f1f0, #081013);
+  --sheet: light-dark(#ffffff, #101a1e);
+  --soft: light-dark(#f0f6f5, #18252a);
+  --line: light-dark(#e0eaea, #22323a);
+  --ink: light-dark(#08191e, #e6edee);
+  --dim: light-dark(#4d6067, #97a8ad);
+  --accent: light-dark(#0a6a60, #74dcc6);
+  --press: light-dark(#085048, #a3ecdd);
+  --wash: light-dark(#dff1ee, #16332f);
+  --more: light-dark(#b5341a, #ff9078);
+  /* The dark field at the top is the same in both themes. */
+  --field: light-dark(#062a33, #0a2831);
+  --glow: light-dark(#0c4a50, #0d3f48);
+  --mint: #8ff0d9;
+  --deep: #062a33;
+  --on: #ffffff;
+  --on-dim: #b4cdd2;
+  --on-line: rgb(190 235 240 / .2);
+  /* Shadows carry the colour of the field. The higher a thing floats, the
+     further its shadow falls. */
+  --shade: light-dark(rgb(6 42 51 / .1), rgb(0 0 0 / .4));
+  --shade-far: light-dark(rgb(6 42 51 / .22), rgb(0 0 0 / .65));
+  --edge: light-dark(rgb(6 42 51 / .05), rgb(190 235 240 / .09));
+  --rest: 0 0 0 1px var(--edge), 0 1px 2px var(--shade), 0 10px 28px -14px var(--shade-far);
+  --lift: 0 0 0 1px var(--edge), 0 3px 6px var(--shade), 0 22px 40px -16px var(--shade-far);
+  --float: 0 0 0 1px var(--edge), 0 4px 10px var(--shade), 0 30px 60px -18px var(--shade-far);
+  --text: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  --figure: Barlow, var(--text);
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --quick: 140ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --spring: cubic-bezier(.3, 1.5, .5, 1);
+  --move: 260ms var(--ease);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { overflow-y: scroll; -webkit-text-size-adjust: 100%; }
+/* A column as tall as the window, so the footer ends every page. */
+body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; margin: 0; background: var(--page); color: var(--ink); font: 15px/1.6 var(--text); }
+h1, h2, p, dl, dd, ul, ol, pre { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h2 { font-size: 17px; line-height: 1.4; font-weight: 600; }
+a { color: var(--accent); text-underline-offset: 3px; }
+button, input, select { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.field :focus-visible { outline-color: var(--on); }
+[hidden] { display: none !important; }
+.wrap { width: min(1180px, 100% - 72px); margin-inline: auto; }
+.n { font-family: var(--figure); font-variant-numeric: tabular-nums; }
+.away { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { display: block; flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+code, pre { font-family: var(--mono); font-variant-ligatures: none; }
+.js body:not(.ready) main, .js body:not(.ready) .lead { visibility: hidden; }
+
+/* The coloured field that carries every page. Light follows the pointer and
+   shows the steps of the logo in the dark. */
+@property --x { syntax: "<percentage>"; inherits: true; initial-value: 78%; }
+@property --y { syntax: "<percentage>"; inherits: true; initial-value: 20%; }
+.field { position: relative; flex: none; margin: 12px 12px 0; color: var(--on); transition: --x 500ms var(--ease), --y 500ms var(--ease); }
+.field::before, .field::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 28px; }
+.field::before { background: radial-gradient(60rem 26rem at var(--x) var(--y), var(--glow), transparent 72%) var(--field); box-shadow: var(--float); view-transition-name: field; }
+.field::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cpath d='M0 42H14V14H42V0M42 56V42H56' fill='none' stroke='%238ff0d9' stroke-width='1.5'/%3E%3C/svg%3E"); mask: radial-gradient(24rem 17rem at var(--x) var(--y), rgb(0 0 0 / .42), rgb(0 0 0 / .05) 78%); }
+.bar { display: flex; align-items: center; gap: 12px; min-height: 72px; }
+.bar a { color: var(--on); text-decoration: none; }
+.bar > a:not(.brand) { padding: 7px 16px; border-radius: 99px; color: var(--on-dim); transition: background var(--quick), color var(--quick); }
+.bar > a:not(.brand):hover, .bar > a[aria-current] { background: rgb(190 235 240 / .14); color: var(--on); }
+.brand { display: flex; align-items: center; gap: 11px; margin-right: 12px; font-weight: 600; font-size: 16px; white-space: nowrap; }
+.brand svg { width: 30px; height: 30px; transition: rotate var(--move); }
+.brand:hover svg { rotate: -8deg; }
+.theme { margin-left: auto; flex: none; width: 40px; height: 40px; padding: 10px; border: 0; border-radius: 50%; background: none; color: var(--on); transition: background var(--quick); }
+.theme:hover { background: rgb(190 235 240 / .14); }
+.theme svg { display: block; width: 100%; height: 100%; transition: rotate var(--move); }
+.dark-now .theme svg { rotate: 180deg; }
+.lead h1 { font: 500 46px/1.1 var(--figure); letter-spacing: -.01em; overflow-wrap: anywhere; }
+
+main { flex: 1 0 auto; }
+footer { flex: none; padding-block: 22px 26px; color: var(--dim); font: 500 14px/1.6 var(--figure); transition: padding var(--move); }
+
+/* The tool of each page: it rests on the lower edge of the field. */
+.dock { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px 18px; min-height: 68px; margin-top: -34px; padding: 10px; border-radius: 22px; background: var(--sheet); box-shadow: var(--float); view-transition-name: dock; }
+.dock pre { flex: 1; min-width: 0; padding: 6px 4px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What follows the dock lies above its shadow. */
+.dock ~ * { position: relative; z-index: 1; }
+.sheet { padding: 22px 24px; border-radius: 22px; background: var(--sheet); box-shadow: var(--rest); }
+
+/* Search with suggestions. */
+.finder { position: relative; }
+.finder > .icon { position: absolute; z-index: 1; left: 14px; top: 50%; translate: 0 -50%; color: var(--dim); pointer-events: none; }
+.finder input { width: 100%; border: 0; border-radius: 99px; outline-offset: 2px; background: var(--sheet); color: var(--ink); transition: box-shadow var(--quick); }
+.finder input:focus-visible { border-radius: 99px; }
+.finder input::placeholder { color: var(--dim); opacity: 1; }
+.finder input::-webkit-search-cancel-button { display: none; }
+.finder kbd { position: absolute; right: 14px; top: 50%; translate: 0 -50%; padding: 1px 9px; border-radius: 7px; background: var(--soft); color: var(--dim); font: 13px/1.6 var(--mono); pointer-events: none; }
+.finder input:focus ~ kbd { display: none; }
+.hits { position: absolute; z-index: 20; inset: calc(100% + 10px) 0 auto; overflow: hidden; padding: 8px; border-radius: 20px; background: var(--sheet); color: var(--ink); box-shadow: var(--float); transform-origin: top; animation: open 180ms var(--ease); }
+.hits p { padding: 8px 14px; color: var(--dim); font-size: 14px; }
+.hits p.top { padding-bottom: 4px; font-size: 13px; }
+.hits a { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; min-height: 42px; padding: 8px 14px; border-radius: 12px; color: var(--ink); text-decoration: none; font: 500 17px/1.5 var(--figure); }
+.hits a span { color: var(--dim); font-size: 15px; font-variant-numeric: tabular-nums; }
+.hits [aria-selected="true"] a { background: var(--wash); }
+.hits mark { background: none; color: var(--accent); }
+@keyframes open { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+
+/* Round buttons that hold one icon. */
+.do { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent); transition: background var(--quick), color var(--quick), scale var(--quick); }
+.do:hover { background: var(--wash); }
+.do:active { scale: .9; }
+.do:focus-visible { border-radius: 50%; }
+.do.done { color: var(--accent); }
+.do.done .icon, .do.failed .icon { animation: pop 260ms var(--spring); }
+.do.failed { color: var(--more); }
+.dock .copy { width: 48px; height: 48px; border-radius: 14px; background: var(--deep); color: var(--mint); }
+.dock .copy:hover { background: light-dark(#0b4550, #1a4c59); }
+.dock .copy.done { background: var(--mint); color: var(--deep); }
+@keyframes pop { from { scale: .4; } }
+
+/* Switches between a few choices: the chosen one is raised. */
+.tabs { display: flex; flex: none; gap: 2px; padding: 4px; border-radius: 14px; background: var(--soft); }
+.tabs button { min-height: 40px; padding: 2px 16px; border: 0; border-radius: 10px; background: none; color: var(--dim); font-size: 14px; transition: background var(--quick), box-shadow var(--quick); }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-pressed="true"] { background: light-dark(#ffffff, #27383f); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px var(--shade-far); }
+
+/* Tables: right-aligned figures, one quiet rule per row. */
+table { width: 100%; border-collapse: separate; border-spacing: 0; }
+th { padding: 8px 12px; color: var(--dim); font-size: 13px; font-weight: 500; text-align: right; white-space: nowrap; }
+td { height: 46px; padding: 6px 12px; border-top: 1px solid var(--line); font: 500 16px/1.4 var(--figure); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead td { height: auto; border: 0; }
+tbody tr > * { transition: background var(--quick); }
+tbody tr:hover > *, tbody tr.on > * { background: var(--soft); }
+/* A highlighted row is one rounded shape, without the rules around it. */
+tbody tr:is(:hover, .on, :has(.tick:checked)) > :first-child { border-radius: 12px 0 0 12px; }
+tbody tr:is(:hover, .on, :has(.tick:checked)) > :last-child { border-radius: 0 12px 12px 0; }
+tbody tr:first-child > *, tbody tr:is(:hover, .on, :has(.tick:checked)) > *, tbody tr:is(:hover, .on, :has(.tick:checked)) + tr > * { border-top-color: transparent; }
+td a { color: var(--ink); text-decoration: none; }
+tr:hover td a, tr.on td a { color: var(--accent); }
+.dim, td.dim { color: var(--dim); }
+
+@media (max-width: 720px) {
+  .wrap { width: calc(100% - 40px); }
+  .field { margin: 8px 8px 0; }
+  .field::before, .field::after { border-radius: 24px; }
+  main.wrap, footer.wrap { width: calc(100% - 24px); }
+  footer.wrap { padding-inline: 8px; }
+  .bar { min-height: 60px; }
+  .bar .brand { margin-right: 0; }
+  .lead h1 { font-size: 34px; }
+  .sheet { padding: 16px; border-radius: 20px; }
+  th, td { padding-inline: 8px; }
+  .dock:has(pre) { flex-wrap: wrap; }
+  .dock pre { order: 1; flex-basis: 100%; padding: 2px 8px 8px; font-size: 13.5px; }
+  .dock .tabs { margin-right: auto; }
+}
+@media (pointer: coarse) {
+  .tabs button, .do, .theme { min-height: 44px; min-width: 44px; }
+  td { height: 50px; }
+  .finder kbd { display: none; }
+}
+
+@view-transition { navigation: auto; }
+/* Short on purpose: the browser drops clicks while a page transition runs. */
+::view-transition-group(*) { animation-duration: 200ms; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; }
+/* A new theme spreads from its button. */
+.switching :is(.field, h1, .dock), .switching .field::before { view-transition-name: none !important; }
+.switching::view-transition-old(root) { animation: none; }
+.switching::view-transition-new(root) { animation: spread 420ms cubic-bezier(.5, 0, .3, 1); mix-blend-mode: normal; }
+@keyframes spread { from { clip-path: circle(0 at var(--from)); } to { clip-path: circle(150vmax at var(--from)); } }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  *, ::before, ::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
+
+.lead { padding-block: 22px 68px; }
+.field:has(.chart)::after { opacity: .5; }
+/* Text in rows lines up with the heading, highlights reach past it. */
+.sheet > table { width: calc(100% + 24px); margin-inline: -12px; }
+main > .dock ~ * { margin-top: 26px; }
+main > .sheet:first-child { margin-top: 26px; }
+.bar .finder { flex: 1; max-width: 320px; margin-left: auto; }
+.bar .finder ~ .theme { margin-left: 0; }
+.bar .finder input { height: 42px; padding: 0 48px 0 42px; background: rgb(190 235 240 / .12); color: var(--on); }
+.bar .finder input:focus { background: rgb(190 235 240 / .2); }
+.bar .finder input::placeholder, .bar .finder > .icon { color: var(--on-dim); }
+.bar .finder kbd { background: rgb(190 235 240 / .06); color: var(--on-dim); }
+#links a { display: block; padding: 6px 0; overflow-wrap: anywhere; }
+#links br { display: none; }
+
+/* Directory. */
+.dock .finder { flex: 1; }
+.dock .finder input { height: 48px; padding: 0 56px 0 50px; background: none; font: 500 19px/1 var(--figure); }
+.dock .finder input:focus { outline: 0; }
+.dock:has(input:focus) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), var(--float); }
+/* Clip, not hide: the heads of the table must still stick to the window. */
+.dir-sheet { padding-block: 8px; overflow: clip; }
+.dir { table-layout: fixed; }
+.dir thead th { position: sticky; top: 0; z-index: 2; padding-block: 0; background: var(--sheet); }
+.dir th:nth-child(1) { width: 38%; }
+.dir th button { min-height: 46px; padding: 0; border: 0; background: none; font-weight: 500; }
+.dir th button:hover, .dir th[aria-sort] button { color: var(--ink); }
+.dir th button::after { content: "↓"; display: inline-block; width: 12px; margin-inline: 6px; opacity: 0; transition: rotate var(--quick), opacity var(--quick); }
+.dir th button:hover::after { opacity: .4; }
+.dir th[aria-sort] button::after { opacity: 1; }
+.dir th[aria-sort="ascending"] button::after { rotate: 180deg; }
+.dir th:not(:first-child) button { display: inline-flex; flex-direction: row-reverse; align-items: center; }
+.dir td { overflow: hidden; text-overflow: ellipsis; }
+.dir td:first-child { font-size: 18px; }
+.dir td:first-child a { display: block; overflow: hidden; text-overflow: ellipsis; }
+.dir mark { background: none; color: var(--accent); }
+.none { padding: 48px 0; text-align: center; color: var(--dim); }
+.none button { display: block; margin: 14px auto 0; }
+.pill { min-height: 40px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--wash); color: var(--accent); font-weight: 600; font-size: 14px; transition: background var(--quick), color var(--quick); }
+.pill:hover { background: var(--accent); color: var(--sheet); }
+.pill:focus-visible { border-radius: 99px; }
+
+/* Package: what it is on the left, how it changed on the right. */
+.quote { display: grid; gap: 28px 56px; align-items: center; }
+.quote.charted { grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); }
+.name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.name h1 { view-transition-name: project; }
+.pick { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 16px; border-radius: 99px; background: rgb(190 235 240 / .14); font: 500 21px/1 var(--figure); transition: background var(--quick); }
+.pick small { color: var(--mint); font: 13px/1 var(--text); }
+.pick select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+.pick.open { padding-right: 38px; }
+.pick.open:hover { background: rgb(190 235 240 / .24); }
+.pick:has(:focus-visible) { outline: 2px solid var(--on); outline-offset: 2px; }
+.pick option { background: var(--sheet); color: var(--ink); font-size: 16px; }
+.pick.open::after { content: ""; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; border: solid; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -70%; pointer-events: none; }
+.summary { margin-top: 12px; min-height: 1.6em; max-width: 60ch; color: var(--on-dim); font-size: 17px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; min-height: 30px; margin-top: 14px; }
+.tags li { max-width: 34ch; overflow: hidden; padding: 3px 13px; border-radius: 99px; box-shadow: inset 0 0 0 1px var(--on-line); color: var(--on); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.get { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; margin-top: 22px; padding: 0 22px 0 18px; border: 0; border-radius: 99px; background: var(--mint); color: var(--deep); font-weight: 600; text-decoration: none; box-shadow: 0 10px 26px -10px rgb(143 240 217 / .6); transition: translate var(--quick), background var(--quick), box-shadow var(--quick); }
+.get:hover { background: #b6f7e8; translate: 0 -2px; box-shadow: 0 16px 32px -10px rgb(143 240 217 / .7); }
+.get:active { translate: 0; }
+.get:focus-visible { border-radius: 99px; }
+.get .n { font-weight: 600; font-size: 16px; }
+
+.field .tabs { background: rgb(190 235 240 / .1); }
+.field .tabs button { min-height: 28px; padding: 0 11px; color: var(--on-dim); font-size: 13px; }
+.field .tabs button:hover { color: var(--on); }
+.field .tabs button[aria-pressed="true"] { background: rgb(190 235 240 / .2); color: var(--on); box-shadow: none; }
+.field .tabs button:disabled { opacity: .4; cursor: default; }
+.chart { min-width: 0; }
+.chart header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin-bottom: 6px; }
+.chart .now { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 17px; }
+.chart .now .dim { color: var(--on-dim); }
+.chart .now span span { display: inline-block; white-space: pre; }
+.plot { height: 214px; cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.plot text { fill: var(--on-dim); font: 500 13px var(--figure); font-variant-numeric: tabular-nums; }
+.plot .rule { stroke: var(--on-line); stroke-dasharray: 1 6; stroke-linecap: round; }
+.plot .run { fill: none; stroke: var(--mint); stroke-width: 2.5; stroke-linejoin: round; filter: drop-shadow(0 6px 10px rgb(143 240 217 / .4)); }
+.plot .run.draw { stroke-dasharray: 1; animation: draw 700ms cubic-bezier(.4, 0, .2, 1); }
+.plot .under { fill: url(#fade); }
+.plot .dot { fill: var(--field); stroke: var(--mint); stroke-width: 2; }
+.plot .cross { transition: transform 90ms ease-out; }
+.plot .cross line { stroke: var(--on); stroke-dasharray: 2 3; opacity: 0; transition: opacity var(--quick); }
+.plot:hover .cross line, .plot:focus-visible .cross line { opacity: 1; }
+.plot .cross circle { fill: var(--on); stroke: rgb(143 240 217 / .35); stroke-width: 8; paint-order: stroke; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+.body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 22px; }
+.body:not(:has(aside > *)) { grid-template-columns: minmax(0, 1fr); }
+.body > * { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.sheet > header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.sheet > header .n { color: var(--dim); font-size: 16px; }
+
+/* Checkboxes. One can stand for a file, a version, a platform or everything. */
+.tick { appearance: none; display: grid; place-items: center; flex: none; width: 22px; height: 22px; margin: 0; border: 2px solid color-mix(in srgb, var(--dim) 55%, transparent); border-radius: 7px; background: var(--sheet); cursor: pointer; transition: background var(--quick), border-color var(--quick), scale var(--move); }
+.tick:hover { border-color: var(--accent); }
+.tick:active { scale: .85; }
+.tick::after { content: ""; width: 10px; height: 5px; margin-top: -3px; border: solid var(--sheet); border-width: 0 0 2.5px 2.5px; rotate: -45deg; scale: 0; transition: scale 220ms var(--spring); }
+.tick:is(:checked, :indeterminate) { border-color: var(--accent); background: var(--accent); }
+.tick:checked::after { scale: 1; }
+.tick:indeterminate::after { height: 0; margin-top: 0; border-width: 0 0 2.5px; rotate: 0deg; scale: 1; }
+label:has(.tick) { cursor: pointer; }
+.sheet > header label { display: flex; align-items: center; gap: 14px; }
+
+.file { display: flex; align-items: center; gap: 4px; margin-inline: -12px; padding: 10px 12px; border-radius: 16px; transition: background var(--quick); }
+.file:hover { background: var(--soft); }
+.file:has(.tick:checked) { background: var(--wash); }
+.file + .file { margin-top: 4px; }
+.file label { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+.file .title { display: block; font: 14px/1.5 var(--mono); overflow-wrap: anywhere; }
+.file .about { display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--dim); font-size: 13.5px; }
+.file .size { min-width: 82px; margin-inline: 14px 10px; font-size: 16px; text-align: right; }
+.file.fresh { animation: fresh 700ms ease-out; }
+.file .do:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+@keyframes fresh { from { background: var(--wash); } }
+
+/* Many builds: platforms down, Python versions across. */
+.grid { overflow-x: auto; margin: 14px 0 14px -12px; scrollbar-width: thin; }
+.grid th, .grid td { height: auto; padding: 3px; border: 0; text-align: center; }
+.grid tbody tr > *, .grid tbody tr:hover > * { background: none; }
+.grid :is(th, td):first-child { position: sticky; left: 0; z-index: 1; padding-right: 14px; background: var(--sheet) !important; text-align: left; }
+.grid label { position: relative; display: grid; place-items: center; min-width: 62px; height: 36px; padding: 0 6px; border-radius: 10px; transition: background var(--quick), color var(--quick), box-shadow var(--quick), scale var(--quick); }
+.grid label:active { scale: .95; }
+.grid label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.grid label .tick { position: absolute; opacity: 0; pointer-events: none; }
+.grid th label { color: var(--dim); font: 500 15px/1.4 var(--figure); }
+.grid tbody th label { justify-content: start; padding-inline: 9px; color: var(--ink); font: 14px/1.4 var(--text); }
+.grid th label:hover, .grid th label:has(:checked) { background: var(--wash); color: var(--accent); }
+.grid td label { background: var(--soft); color: var(--ink); font-size: 14.5px; }
+.grid td label:hover { background: var(--wash); color: var(--accent); }
+.grid td label.best { box-shadow: inset 0 0 0 2px var(--accent); }
+.grid td label:has(:checked) { background: var(--accent); color: var(--sheet); box-shadow: 0 6px 14px -6px var(--accent); }
+.spread { display: flex; justify-content: center; margin-top: 12px; }
+
+.past :is(th, td):first-child { width: 46px; padding-right: 0; }
+.past :is(th, td):nth-child(2) { text-align: left; }
+.past td:nth-child(2) { font-size: 17px; }
+.past td:nth-child(2) a { display: inline-block; padding-block: 6px; }
+.past .tick { vertical-align: middle; }
+.past tbody tr:has(.tick:checked) > * { background: var(--wash); }
+.past .more { color: var(--more); }
+
+.facts li { display: flex; justify-content: space-between; gap: 20px; padding: 7px 0; }
+.facts li + li { border-top: 1px solid var(--line); }
+.facts .dim { min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; }
+.facts a { text-decoration: none; }
+.facts a:hover { text-decoration: underline; }
+.facts .n { font-size: 16px; overflow-wrap: anywhere; }
+.facts small { display: block; color: var(--dim); font: 13px/1.5 var(--text); }
+
+.readme { position: relative; max-width: 74ch; overflow: hidden; overflow-wrap: anywhere; }
+.readme.short { max-height: 420px; mask: linear-gradient(#000 300px, transparent); }
+.readme > * + * { margin-top: 14px; }
+.readme > :first-child { margin-top: 0; }
+.readme h3 { font-size: 18px; margin: 26px 0 0; }
+.readme h4 { font-size: 15px; margin: 22px 0 0; }
+.readme li { margin: 4px 0 0 20px; list-style: disc; }
+.readme pre { padding: 14px 18px; border-radius: 14px; background: var(--soft); overflow-x: auto; font-size: 13.5px; }
+.readme code { font-size: .92em; }
+
+/* What is chosen floats above the page until it is downloaded or dropped. */
+.tray { position: fixed; z-index: 30; left: 50%; bottom: 22px; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 24px); padding: 10px 10px 10px 12px; border-radius: 99px; background: radial-gradient(18rem 8rem at 85% 0, var(--glow), transparent) var(--field); color: var(--on); box-shadow: var(--float), inset 0 0 0 1px rgb(190 235 240 / .14); translate: -50% calc(100% + 60px); visibility: hidden; white-space: nowrap; transition: translate 380ms cubic-bezier(.3, 1.25, .5, 1), visibility 0s 380ms; }
+.tray.up { translate: -50% 0; visibility: visible; transition-delay: 0s; }
+.tray b { display: inline-block; margin-right: 5px; font-size: 19px; font-weight: 600; }
+.tray .total { min-width: 68px; color: var(--on-dim); font-size: 16px; }
+.tray .do { color: var(--on-dim); }
+.tray .do:hover { background: rgb(190 235 240 / .14); color: var(--on); }
+.tray :focus-visible { outline-color: var(--on); }
+.tray .get { position: relative; min-width: 128px; margin: 0; overflow: hidden; box-shadow: none; }
+.tray .get:hover { translate: none; }
+.tray .get::before { content: ""; position: absolute; inset: 0; background: #fff; transform: scaleX(var(--done, 0)); transform-origin: left; transition: transform var(--move); }
+.tray .get > * { position: relative; }
+.tray .get:disabled { cursor: progress; }
+body:has(.tray.up) footer { padding-bottom: 110px; }
+
+@media (max-width: 1020px) {
+  .quote.charted, .body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .lead { padding-block: 12px 56px; }
+  main > .dock ~ *, main > .sheet:first-child { margin-top: 18px; }
+  .bar .brand span { display: none; }
+  .bar > a:not(.brand) { padding-inline: 12px; }
+  .bar .finder { min-width: 0; }
+  .bar .finder input { padding-right: 14px; }
+  .bar .finder kbd { display: none; }
+  .pick { font-size: 18px; }
+  .dir-sheet { padding-block: 4px; }
+  .dir th:nth-child(1) { width: 42%; }
+  .dir td { font-size: 15px; }
+  .dir :is(th, td):nth-child(n+4) { display: none; }
+  .body, .body > * { gap: 14px; }
+  .file { flex-wrap: wrap; justify-content: end; padding-block: 12px; }
+  .file label { flex-basis: 100%; }
+  .file .size { margin: 0 auto 0 36px; min-width: 0; text-align: left; }
+  .past :is(th, td):nth-child(5) { display: none; }
+  .past :is(th, td):first-child { width: 38px; }
+  .tray { bottom: 14px; gap: 8px; }
+  .tray .total { min-width: 0; }
+  .tray .get { min-width: 104px; }
+}
+@media (pointer: coarse) { .field .tabs button { min-height: 40px; } .past td:nth-child(2) a { padding-block: 12px; } .grid label { height: 42px; } }
+</style>
+</head>
+<body data-project="{{PROJECT}}">
+<header class="field">
+  <nav class="bar wrap">
+    <a class="brand" href="../"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="8" fill="#8ff0d9"/><path d="M4 20h6v-6h6V8h6" fill="none" stroke="#062a33" stroke-width="3"/></svg><span>Python 包索引</span></a>
+    <a class="everything" href="./">全部项目</a>
+    <button class="theme" type="button" hidden><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 2a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+  </nav>
+  <div class="lead wrap"><h1>{{PROJECT}}</h1></div>
+</header>
+<main class="wrap"><div class="sheet" id="links">{{LINKS}}</div></main>
+<footer class="wrap">pypiserver</footer>
+<p id="say" class="away" role="status"></p>
+
+<script>
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const $ = (selector, from = document) => from.querySelector(selector);
+
+  // Build elements, never markup strings: names and metadata come from uploads.
+  const fill = (node, props, kids) => {
+    for (const [key, value] of Object.entries(props)) {
+      if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+      else if (value === true) node.setAttribute(key, "");
+      else if (value !== false && value != null) node.setAttribute(key, value);
+    }
+    node.append(...kids.flat(2).filter((kid) => kid != null && kid !== false));
+    return node;
+  };
+  const h = (tag, props = {}, ...kids) => fill(document.createElement(tag), props, kids);
+  const svg = (tag, props = {}, ...kids) => fill(document.createElementNS("http://www.w3.org/2000/svg", tag), props, kids);
+  const saved = (box) => ({
+    get(key) { try { return JSON.parse(box().getItem(key)); } catch { return null; } },
+    set(key, value) { try { box().setItem(key, JSON.stringify(value)); } catch {} },
+  });
+  const store = saved(() => localStorage), session = saved(() => sessionStorage);
+  const icons = {
+    copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+    check: "M5 12.5l4.5 4.5L19 7.5",
+    cross: "M6 6l12 12M18 6L6 18",
+    down: "M12 4v11M7 10.5l5 5 5-5M5 20h14",
+    hash: "M9.5 4l-2 16M16.5 4l-2 16M5 9h15M4 15h15",
+    find: "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l4.5 4.5",
+  };
+  const icon = (name) => svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: icons[name] }));
+  const say = (text) => { $("#say").textContent = text; };
+  const normal = (name) => name.trim().toLowerCase().replace(/[-_.]+/g, "-");
+
+  /* ---------- Theme ---------- */
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () => (root.dataset.theme || (system.matches ? "dark" : "light")) === "dark";
+  const toggle = $(".theme");
+  const showTheme = () => {
+    root.classList.toggle("dark-now", isDark());
+    toggle.title = isDark() ? "切换到浅色主题" : "切换到深色主题";
+    toggle.setAttribute("aria-label", toggle.title);
+  };
+  toggle.hidden = false;
+  showTheme();
+  system.addEventListener("change", showTheme);
+  toggle.addEventListener("click", () => {
+    const change = () => {
+      root.dataset.theme = isDark() ? "light" : "dark";
+      try { localStorage.setItem("theme", root.dataset.theme); } catch {}
+      showTheme();
+    };
+    if (!document.startViewTransition || calm.matches) return change();
+    const { left, top, width, height } = toggle.getBoundingClientRect();
+    root.style.setProperty("--from", `${left + width / 2}px ${top + height / 2}px`);
+    root.classList.add("switching");
+    document.startViewTransition(change).finished.finally(() => root.classList.remove("switching"));
+  });
+
+  /* ---------- Light on the field ---------- */
+  const field = $(".field");
+  field.addEventListener("pointermove", ({ pointerType, clientX, clientY }) => {
+    if (pointerType !== "mouse" || calm.matches) return;
+    const { left, top, width, height } = field.getBoundingClientRect();
+    field.style.setProperty("--x", `${(clientX - left) / width * 100}%`);
+    field.style.setProperty("--y", `${(clientY - top) / height * 100}%`);
+  });
+  field.addEventListener("pointerleave", () => { field.style.removeProperty("--x"); field.style.removeProperty("--y"); });
+
+  /* ---------- Copying ---------- */
+  const copyText = async (text) => {
+    // The clipboard API needs HTTPS, which internal servers often lack.
+    if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(text);
+    const area = h("textarea", { style: "position:fixed;opacity:0", readonly: true });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    const done = document.execCommand("copy");
+    area.remove();
+    if (!done) throw new Error("copy refused");
+  };
+  const copyButton = (label, text, sign = "copy") => {
+    let timer;
+    const button = h("button", { type: "button", class: "do copy", title: label, "aria-label": label, onclick: async () => {
+      let done = true;
+      try { await copyText(text()); } catch { done = false; }
+      button.replaceChildren(icon(done ? "check" : "cross"));
+      button.classList.toggle("done", done);
+      button.classList.toggle("failed", !done);
+      say(done ? "已复制" : "复制失败");
+      clearTimeout(timer);
+      timer = setTimeout(() => { button.replaceChildren(icon(sign)); button.classList.remove("done", "failed"); }, 1600);
+    } }, icon(sign));
+    return button;
+  };
+  // Tabs that switch one command line between tools and remember the choice.
+  const commands = (key, choices) => {
+    const code = h("pre", { tabindex: "0" });
+    const tabs = Object.keys(choices).map((name) => h("button", { type: "button", onclick: () => { store.set(key, name); show(name); } }, name));
+    let tool = store.get(key) in choices ? store.get(key) : Object.keys(choices)[0];
+    const show = (name = tool) => {
+      tool = name;
+      // Long commands wrap, but never inside an option such as --index-url.
+      code.replaceChildren(...choices[name]().split(/(\s+)/).map((word) => word.startsWith("--") ? h("span", { style: "white-space:nowrap" }, word) : word));
+      tabs.forEach((tab) => tab.setAttribute("aria-pressed", String(tab.textContent === name)));
+    };
+    show();
+    return { show, dock: h("div", { class: "dock" }, h("div", { class: "tabs", role: "group", "aria-label": "选择工具" }, tabs), code, copyButton("复制命令", () => code.textContent)) };
+  };
+
+  /* ---------- Requests ---------- */
+  // Start without credentials so that opening a page never pops up a login box.
+  // If this page itself needed a login, the visitor has one: send it along.
+  let credentials = "omit";
+  const ask = async (url, options = {}) => {
+    const reply = await fetch(url, { ...options, credentials });
+    if (reply.status !== 401 || credentials !== "omit") return reply;
+    const here = await fetch(location.pathname, { method: "HEAD", credentials: "omit" });
+    if (here.status !== 401) return reply;
+    credentials = "same-origin";
+    return fetch(url, { ...options, credentials });
+  };
+  // A few requests at a time, so one visitor never floods the server.
+  let busy = 0;
+  const waiting = [];
+  const next = () => {
+    if (busy >= 6 || !waiting.length) return;
+    busy += 1;
+    waiting.shift()().finally(() => { busy -= 1; next(); });
+  };
+  const queue = (job) => new Promise((done, fail) => {
+    waiting.push(() => job().then(done, fail));
+    next();
+  });
+  const measure = (url) => queue(async () => {
+    const reply = await ask(url, { method: "HEAD" });
+    const date = new Date(reply.headers.get("Last-Modified"));
+    return reply.ok ? { size: Number(reply.headers.get("Content-Length")), date: isNaN(date) ? null : date } : {};
+  });
+  const bytes = (size) => !size ? "" : size < 1024 ? `${size} B` : size < 1048576 ? `${(size / 1024).toFixed(1)} KB` : size < 1073741824 ? `${(size / 1048576).toFixed(1)} MB` : `${(size / 1073741824).toFixed(1)} GB`;
+  const day = (date) => date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}` : "";
+  const stable = (version) => !/\d(a|b|c|rc|alpha|beta|pre|\.?dev)\.?\d*/i.test(version);
+  // Of the files of one version, compare like with like: the wheel for any
+  // platform if there is one, else the source archive.
+  const typical = (names) => names.find((name) => /-any\.whl$/.test(name)) || names.find((name) => !/\.(whl|egg|exe|msi)$/.test(name)) || names[0];
+
+  /* ---------- What the index knows about a project ---------- */
+  const simple = new URL(document.body.dataset.project ? "../" : "./", location).href;
+  const home = new URL("../", simple).href;
+  const page = (name) => `${simple}${name}/`;
+  const { protocol, hostname, host } = new URL(home);
+  const plain = protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(hostname);
+  const kept = `facts ${home}`;
+  let facts = session.get(kept);
+  if (!facts || Date.now() - facts.at > 300000) facts = { at: Date.now(), of: {} };
+  const known = (name) => facts.of[name];
+  const learn = async (name) => {
+    if (facts.of[name]) return facts.of[name];
+    const { info, releases } = await queue(async () => (await ask(`${home}${name}/json`)).json());
+    // Objects reorder whole-number keys, so trust their order only without those.
+    const order = Object.keys(releases).filter((version) => !/^\d+$/.test(version));
+    const version = stable(info.version) ? info.version : order.find(stable) || info.version;
+    const files = releases[version].map((file) => file.url.split("/packages/").pop());
+    const { size, date } = await measure(`${home}packages/${typical(files)}`).catch(() => ({}));
+    facts.of[name] = { version, size, day: day(date), versions: Object.keys(releases).length, files: Object.values(releases).flat().length };
+    return facts.of[name];
+  };
+  addEventListener("pagehide", () => session.set(kept, facts));
+
+  // Changed characters slide in, up for a later version and down for an earlier.
+  const roll = (node, value, way) => {
+    const old = node.textContent;
+    if (old === value) return;
+    if (!way || calm.matches) { node.textContent = value; return; }
+    node.replaceChildren(...[...value].map((letter, at) => {
+      const box = h("span", { style: "display:inline-block;white-space:pre" }, letter);
+      if (letter !== old[at]) box.animate([{ transform: `translateY(${way * 60}%)`, opacity: 0 }, {}], { duration: 200, delay: at * 12, easing: "cubic-bezier(.2,.7,.2,1)", fill: "backwards" });
+      return box;
+    }));
+  };
+
+  /* ---------- Search ---------- */
+  const match = (names, words) => {
+    const rank = (name) => name === words ? 0 : name.startsWith(words) ? 1 : 2;
+    return names.filter((name) => name.includes(words)).sort((one, two) => rank(one) - rank(two));
+  };
+  const marked = (name, words) => {
+    const at = words ? name.indexOf(words) : -1;
+    return at < 0 ? [name] : [name.slice(0, at), h("mark", {}, words), name.slice(at + words.length)];
+  };
+  const finder = (form, load) => {
+    const input = $("input", form), hits = h("div", { class: "hits", id: "hits", hidden: true });
+    form.append(hits);
+    fill(input, { role: "combobox", "aria-controls": "hits", "aria-expanded": "false", "aria-autocomplete": "list" }, []);
+    let shown = [], active = 0;
+    const mark = () => {
+      hits.querySelectorAll("[role=option]").forEach((item, at) => item.setAttribute("aria-selected", String(at === active)));
+      if (shown.length) input.setAttribute("aria-activedescendant", `hit-${active}`); else input.removeAttribute("aria-activedescendant");
+    };
+    const close = () => { hits.hidden = true; input.setAttribute("aria-expanded", "false"); };
+    const look = async () => {
+      const typed = input.value, words = normal(typed);
+      const names = await load();
+      if (typed !== input.value || document.activeElement !== input) return;
+      const recent = (store.get("recent") || []).filter((name) => names?.includes(name));
+      if (!words && !recent.length) return close();
+      shown = words ? match(names || [], words).slice(0, 7) : recent;
+      active = 0;
+      hits.replaceChildren(
+        ...!words ? [h("p", { class: "top" }, "最近看过")] : [],
+        shown.length
+          ? h("ul", { role: "listbox", "aria-label": words ? "匹配的项目" : "最近看过的项目" }, shown.map((name, at) => {
+            const version = h("span");
+            learn(name).then((fact) => { version.textContent = fact.version; }).catch(() => {});
+            return h("li", { role: "option", id: `hit-${at}`, onpointermove: () => { if (active !== at) { active = at; mark(); } } },
+              h("a", { href: page(name), tabindex: "-1" }, h("b", { style: "font-weight:inherit" }, marked(name, words)), version));
+          }))
+          : h("p", {}, names ? "没有匹配的项目" : "需要登录，按回车继续"));
+      hits.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+      mark();
+    };
+    input.addEventListener("input", look);
+    input.addEventListener("focus", look);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") { if (hits.hidden) input.blur(); return close(); }
+      if (hits.hidden || !shown.length || !/^Arrow(Up|Down)$/.test(event.key)) return;
+      event.preventDefault();
+      active = (active + (event.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length;
+      mark();
+    });
+    form.addEventListener("submit", (event) => {
+      if (!hits.hidden && shown.length) { event.preventDefault(); location.href = page(shown[active]); }
+      else if (!input.value.trim()) event.preventDefault();
+    });
+    document.addEventListener("pointerdown", (event) => { if (!form.contains(event.target)) close(); });
+    form.addEventListener("focusout", (event) => { if (event.relatedTarget && !form.contains(event.relatedTarget)) close(); });
+  };
+  const slash = (input) => addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+    event.preventDefault();
+    input.focus();
+    input.select();
+  });
+
+  // A project name moves between a table and the title of its own page.
+  const travel = (links) => {
+    const name = (link, value) => { if (link) ($("b", link) || link).style.viewTransitionName = value; };
+    document.addEventListener("click", (event) => { const link = event.target.closest("a"); if (links().includes(link)) name(link, "project"); });
+    addEventListener("pageshow", () => links().forEach((link) => name(link, "")));
+    addEventListener("pagereveal", (event) => {
+      const from = event.viewTransition && globalThis.navigation?.activation?.from?.url?.split("#")[0];
+      const link = from && links().find((item) => item.href === from);
+      name(link, "project");
+      event.viewTransition?.finished.finally(() => name(link, ""));
+    });
+  };
+
+
+  const percent = (value) => value == null ? "" : Math.abs(value) < .05 ? "0.0%" : `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(Math.abs(value) < 100 ? 1 : 0)}%`;
+  // Only growth that matters is coloured: it is what a reader should notice.
+  const tone = (value, least = 1) => value >= least ? "more" : "dim";
+
+  const project = document.body.dataset.project;
+  const links = [...document.querySelectorAll("#links a")];
+  const lead = $(".lead"), main = $("main");
+  const search = (hint) => h("form", { class: "finder", role: "search", action: simple },
+    icon("find"), h("input", { type: "search", name: "q", placeholder: hint, "aria-label": hint, autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
+    h("kbd", { "aria-hidden": "true" }, "/"));
+
+  /* ---------- Project directory ---------- */
+  const buildDirectory = () => {
+    document.title = "全部项目 - Python 包索引";
+    $(".everything").setAttribute("aria-current", "page");
+    if (!links.length) {
+      const command = `twine upload --repository-url ${home} dist/*`;
+      $("h1").textContent = "还没有包";
+      main.replaceChildren(h("div", { class: "dock" }, h("pre", { style: "margin-left:10px" }, command), copyButton("复制命令", () => command)));
+      return;
+    }
+    const names = links.map((link) => link.textContent.trim());
+    const form = search("筛选"), input = $("input", form), status = $("h1");
+    status.setAttribute("aria-live", "polite");
+
+    const columns = [
+      ["项目", (name) => name, 1],
+      ["版本", (name) => known(name)?.version],
+      ["日期", (name) => known(name)?.day, -1],
+      ["大小", (name) => known(name)?.size, -1],
+      ["历史版本", (name) => known(name)?.versions, -1],
+    ];
+    let by = 0, way = 1, rows = [], drawn = 0, active = -1, words = "";
+    const heads = columns.map(([label, , first], at) => h("th", { scope: "col" }, first
+      ? h("button", { type: "button", onclick: () => sort(at) }, label) : label));
+    const body = h("tbody"), end = h("div");
+    const table = h("table", { class: "dir" }, h("thead", {}, h("tr", {}, heads)), body);
+    const none = h("div", { class: "none", hidden: true });
+    main.replaceChildren(h("div", { class: "dock" }, form), h("div", { class: "sheet dir-sheet" }, table, none), end);
+
+    const seen = new IntersectionObserver((entries) => {
+      for (const { isIntersecting, target } of entries) if (isIntersecting) { seen.unobserve(target); load(target.row); }
+    }, { rootMargin: "300px 0px" });
+    const paint = (row) => {
+      const fact = known(row.name);
+      if (!fact) return false;
+      row.cells.forEach((cell, at) => { cell.textContent = [fact.version, fact.day, bytes(fact.size), fact.versions][at]; });
+      return true;
+    };
+    const load = (row) => { if (!paint(row)) learn(row.name).then(() => paint(row)).catch(() => {}); };
+    const pages = new Map(links.map((link) => [link.textContent.trim(), link]));
+    const make = (name) => {
+      const row = { name, link: pages.get(name), cells: ["", "dim", "dim", "dim"].map((kind) => h("td", kind ? { class: kind } : {})) };
+      row.link.replaceChildren(...marked(name, words));
+      row.node = h("tr", {}, h("td", {}, row.link), row.cells);
+      row.node.row = row;
+      if (!paint(row)) seen.observe(row.node);
+      return row;
+    };
+    // Thousands of rows arrive in portions as the reader scrolls.
+    const grow = () => {
+      const part = rows.slice(drawn, drawn += 120);
+      body.append(...part.map((name) => make(name).node));
+    };
+    new IntersectionObserver(([entry]) => { if (entry.isIntersecting && drawn < rows.length) grow(); }, { rootMargin: "900px 0px" }).observe(end);
+    const choose = (at) => {
+      body.children[active]?.classList.remove("on");
+      active = Math.max(-1, Math.min(at, body.children.length - 1));
+      const row = body.children[active];
+      row?.classList.add("on");
+      row?.scrollIntoView({ block: "nearest" });
+    };
+    const show = () => {
+      words = normal(input.value);
+      rows = match(names, words);
+      if (by) {
+        const value = columns[by][1];
+        rows.sort((one, two) => { const a = value(one) ?? "", b = value(two) ?? ""; return a === b ? 0 : a === "" ? 1 : b === "" ? -1 : a < b ? -way : way; });
+      } else if (way < 0) rows.reverse();
+      seen.disconnect();
+      body.replaceChildren();
+      drawn = 0;
+      active = -1;
+      grow();
+      if (words && rows.length) choose(0);
+      table.hidden = !rows.length;
+      none.hidden = Boolean(rows.length);
+      none.replaceChildren("没有匹配的项目", h("button", { type: "button", class: "pill", onclick: () => { input.value = ""; change(); input.focus(); } }, "清除筛选"));
+      status.textContent = `${rows.length} 个${words ? "匹配" : "项目"}`;
+      heads.forEach((head, at) => { if (at === by) head.setAttribute("aria-sort", way > 0 ? "ascending" : "descending"); else head.removeAttribute("aria-sort"); });
+    };
+    const sort = async (at) => {
+      [by, way] = at === by ? [by, -way] : [at, columns[at][2]];
+      const missing = at ? names.filter((name) => !known(name)) : [];
+      if (missing.length) {
+        // Sorting needs every row, not only those on screen.
+        let left = missing.length;
+        await Promise.allSettled(missing.map((name) => learn(name).finally(() => { left -= 1; status.textContent = `还在读取 ${left} 个`; })));
+      }
+      if (by === at) show();
+    };
+    const change = () => {
+      show();
+      const url = new URL(location);
+      if (words) url.searchParams.set("q", input.value.trim()); else url.searchParams.delete("q");
+      history.replaceState(history.state, "", url);
+    };
+    input.value = new URLSearchParams(location.search).get("q") || "";
+    input.addEventListener("input", change);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") input.blur();
+      if (!/^Arrow(Up|Down)$/.test(event.key)) return;
+      event.preventDefault();
+      choose(active + (event.key === "ArrowDown" ? 1 : -1));
+    });
+    form.addEventListener("submit", (event) => { event.preventDefault(); body.children[Math.max(active, 0)]?.row.link.click(); });
+    slash(input);
+    travel(() => links);
+    show();
+  };
+
+  /* ---------- Reading file names ---------- */
+  const machine = (tag) => /arm64|aarch64/.test(tag) ? "ARM64" : /x86_64|amd64/.test(tag) ? "x86-64" : /universal2/.test(tag) ? "通用" : /i[36]86|win32/.test(tag) ? "32 位" : tag.replace(/^.*?linux(_\d+_\d+|\d+)?_/, "");
+  const platform = (tags) => {
+    const [tag] = tags.split(".");  // Several tags name the same system.
+    if (tag === "any") return "任意平台";
+    if (/^win/.test(tag)) return `Windows ${machine(tag)}`;
+    if (/^macosx/.test(tag)) {
+      const least = tag.match(/macosx_(\d+)_(\d+)/);
+      return `macOS ${least[1] === "10" ? `10.${least[2]}` : least[1]}+ ${/arm64$/.test(tag) ? "Apple 芯片" : /x86_64$/.test(tag) ? "Intel" : "通用"}`;
+    }
+    if (/^ios/.test(tag)) return `iOS ${/simulator$/.test(tag) ? "模拟器" : "设备"} ${machine(tag)}`;
+    if (/^android/.test(tag)) return `Android ${machine(tag)}`;
+    if (/musllinux/.test(tag)) return `Linux ${machine(tag)}（musl）`;
+    if (/linux/.test(tag)) return `Linux ${machine(tag)}`;
+    return tag;
+  };
+  const python = (tag, abi) => {
+    if (tag === "py2.py3") return "Python 2 和 3";
+    const [, kind, major, minor] = tag.split(".").pop().match(/^([a-z]+)(\d)(\d*)$/) || [];
+    if (!kind) return tag;
+    const number = minor ? `${major}.${minor}` : major;
+    const label = `${{ py: "Python", cp: "CPython", pp: "PyPy" }[kind] || kind} ${number}`;
+    return /abi3/.test(abi) ? `${label}+` : /^cp\d+t$/.test(abi) ? `${label}（无 GIL）` : label;
+  };
+  // Without the minimum system version, so that builds line up in one table.
+  const family = (tag) => platform(tag).replace(/ [\d.]+\+/, "");
+  const readFile = (link) => {
+    const name = link.textContent.trim();
+    const [extension] = name.match(/\.(whl|egg|zip|tgz|tbz2|exe|msi|rpm|deb|tar(\.\w+)?)$/i) || [""];
+    const stem = extension ? name.slice(0, -extension.length) : name;
+    const file = { link, name, url: link.href.split("#")[0], hash: (link.hash.match(/=([0-9a-f]+)$/i) || [])[1] || "" };
+    const parts = stem.split("-");
+    if (/whl/i.test(extension) && parts.length >= 5) {
+      const [py, abi, plat] = parts.slice(-3);
+      return { ...file, version: parts[1], py, abi, plat, kind: "wheel", about: `${platform(plat)}，${python(py, abi)}` };
+    }
+    let version = "";
+    for (let at = 1; at < stem.length && !version; at += 1) {
+      if (/[-_.]/.test(stem[at]) && normal(stem.slice(0, at)) === project) version = stem.slice(at + 1);
+    }
+    if (/egg/i.test(extension)) version = version.replace(/-py\d.*$/, "");
+    const source = /^\.(zip|tgz|tbz2|tar)/i.test(extension);
+    return { ...file, version: version || "其他文件", kind: source ? "source" : "other", about: source ? "源码包" : "安装程序或旧格式" };
+  };
+
+  /* ---------- Reading package metadata in the browser ---------- */
+  const text = (bytes) => new TextDecoder().decode(bytes);
+  const inflate = async (bytes) => new Uint8Array(await new Response(
+    new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+  const slice = async (url, range) => {
+    const reply = await ask(url, { headers: { Range: `bytes=${range}` } });
+    const whole = Number((reply.headers.get("Content-Range") || "").split("/")[1]);
+    // A proxy that ignores Range would send the whole file: only accept small ones.
+    if (!reply.ok || (!whole && Number(reply.headers.get("Content-Length")) > 1e6)) {
+      reply.body?.cancel();
+      throw new Error(reply.status === 401 ? "login" : "unreadable");
+    }
+    const bytes = new Uint8Array(await reply.arrayBuffer());
+    return { bytes, whole: whole || bytes.length, partial: Boolean(whole) };
+  };
+  // Zip archives keep their table of contents at the end: read only that part.
+  const fromZip = async (url) => {
+    const { bytes: tail, whole, partial } = await slice(url, "-65536");
+    const read = async (from, to) => {
+      const start = whole - tail.length;
+      if (from >= start) return tail.subarray(from - start, to - start);
+      if (!partial) throw new Error("unreadable");
+      return (await slice(url, `${from}-${Math.min(to, whole) - 1}`)).bytes;
+    };
+    const view = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let end = tail.length - 22;
+    while (end >= 0 && view(tail).getUint32(end, true) !== 0x06054b50) end -= 1;
+    if (end < 0) throw new Error("unreadable");
+    const from = view(tail).getUint32(end + 16, true);
+    const list = await read(from, from + view(tail).getUint32(end + 12, true));
+    const table = view(list);
+    for (let at = 0; at + 46 <= list.length;) {
+      const [nameSize, extraSize, noteSize] = [28, 30, 32].map((offset) => table.getUint16(at + offset, true));
+      const name = text(list.subarray(at + 46, at + 46 + nameSize));
+      if (/^[^/]+\.dist-info\/METADATA$|^([^/]+\/)?PKG-INFO$/.test(name)) {
+        const size = table.getUint32(at + 20, true), offset = table.getUint32(at + 42, true);
+        const entry = await read(offset, offset + 30 + nameSize + 2048 + size);
+        const body = 30 + view(entry).getUint16(26, true) + view(entry).getUint16(28, true);
+        const packed = entry.slice(body, body + size);
+        return text(table.getUint16(at + 10, true) ? await inflate(packed) : packed);
+      }
+      at += 46 + nameSize + extraSize + noteSize;
+    }
+    throw new Error("unreadable");
+  };
+  // Tarballs have no table of contents: stream until PKG-INFO, then hang up.
+  const fromTar = async (url) => {
+    const stop = new AbortController();
+    try {
+      const reply = await ask(url, { signal: stop.signal });
+      if (!reply.ok) throw new Error(reply.status === 401 ? "login" : "unreadable");
+      const reader = reply.body.pipeThrough(new DecompressionStream("gzip")).getReader();
+      let held = new Uint8Array(0), total = 0;
+      const take = async (size) => {
+        const parts = [held];
+        let have = held.length;
+        while (have < size) {
+          const { value, done } = await reader.read();
+          if (done || (total += value.length) > 8e6) throw new Error("unreadable");
+          parts.push(value);
+          have += value.length;
+        }
+        const all = new Uint8Array(await new Blob(parts).arrayBuffer());
+        held = all.subarray(size);
+        return all.subarray(0, size);
+      };
+      for (;;) {
+        const header = await take(512);
+        const name = text(header.subarray(0, 100)).replace(/\0.*$/s, "");
+        const size = parseInt(text(header.subarray(124, 136)), 8) || 0;
+        if (!name) throw new Error("unreadable");
+        const body = await take(Math.ceil(size / 512) * 512);
+        if (/^[^/]+\/PKG-INFO$/.test(name)) return text(body.subarray(0, size));
+      }
+    } finally { stop.abort(); }
+  };
+  const parseMetadata = (raw) => {
+    const [, head, body] = raw.replace(/\r\n/g, "\n").match(/^([\s\S]*?)(?:\n\n([\s\S]*))?$/);
+    const fields = {};
+    for (const line of head.replace(/\n[ \t]+/g, "\n ").split(/\n(?! )/)) {
+      const at = line.indexOf(":");
+      if (at > 0) (fields[line.slice(0, at).toLowerCase()] ||= []).push(line.slice(at + 1).trim());
+    }
+    const one = (key) => { const value = (fields[key] || [""])[0]; return value === "UNKNOWN" ? "" : value; };
+    return { one, all: (key) => fields[key] || [], body: (body || (head.match(/^Description: ?((?:.*\n?(?:[ \t].*\n?|\n)*))/m) || [])[1]?.replace(/^(?: {7}\|| {8}|\t)/gm, "") || "").trim() };
+  };
+
+
+  /* ---------- Project description ---------- */
+  const web = (value) => { try { const url = new URL(value); return /^https?:$/.test(url.protocol) ? url.href : null; } catch { return null; } };
+  const inline = (source) => {
+    const out = [];
+    const pattern = /`+([^`]+)`+|\*\*([^*]+)\*\*|(?<![\w*])\*([^\s*][^*]*)\*(?!\w)|\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]*)[^)]*\)/g;
+    let from = 0;
+    for (const found of source.matchAll(pattern)) {
+      out.push(source.slice(from, found.index));
+      from = found.index + found[0].length;
+      if (found[1]) out.push(h("code", {}, found[1]));
+      else if (found[2]) out.push(h("b", {}, inline(found[2])));
+      else if (found[3]) out.push(h("em", {}, inline(found[3])));
+      else if (found[4]?.trim()) out.push(web(found[5]) ? h("a", { href: web(found[5]), rel: "noreferrer" }, inline(found[4])) : found[4]);
+    }
+    return [...out, source.slice(from)];
+  };
+  // reStructuredText, the older format: turn its common parts into Markdown.
+  const fromRst = (source) => source
+    .replace(/^\.\. code(?:-block)?::.*\n(?:[ \t]+:.*\n)*/gm, "::\n")
+    .replace(/^\.\. .*(?:\n[ \t]+.*)*\n?/gm, "")
+    .replace(/^(?:([=\-~^"'*+#`])\1{2,}\n)?[ \t]*(\S.*)\n([=\-~^"'*+#`])\3{2,}[ \t]*$/gm, "## $2")
+    .replace(/::[ \t]*\n\s*\n((?:[ \t]+.*\n|[ \t]*\n)+)/g, (_, code) => `:\n\n\`\`\`\n${code.replace(/^( {2,4}|\t)/gm, "").trimEnd()}\n\`\`\`\n`)
+    .replace(/^:$/gm, "")
+    .replace(/`([^`<]+?)\s*<([^>`]+)>`__?/g, "[$1]($2)")
+    .replace(/\|[\w -]+\|/g, "");
+  // A small part of Markdown. Pictures would load from other servers: skip them.
+  const markdown = (source) => {
+    const out = [], held = [];
+    const clean = source.replace(/<[!]--[\s\S]*?-->/g, "").replace(/!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])/g, "");
+    const flush = () => {
+      const words = held.splice(0).join(" ").replace(/<\/?[a-z][^>]*>/gi, "").trim();
+      if (words && !/^(\[\s*\]\([^)]*\)\s*)+$/.test(words)) out.push(h("p", {}, inline(words)));
+    };
+    const lines = clean.split("\n");
+    for (let at = 0; at < lines.length; at += 1) {
+      const line = lines[at], fence = line.match(/^\s*(```+|~~~+)/);
+      const heading = line.match(/^(#{1,6})\s+(.*?)#*$/), item = line.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)/);
+      if (fence) {
+        flush();
+        const code = [];
+        while (++at < lines.length && !lines[at].trim().startsWith(fence[1])) code.push(lines[at]);
+        out.push(h("pre", {}, code.join("\n")));
+      } else if (heading) {
+        flush();
+        out.push(h(heading[1].length < 3 ? "h3" : "h4", {}, inline(heading[2].replace(/<[^>]*>/g, ""))));
+      } else if (item) {
+        flush();
+        if (out.at(-1)?.tagName !== "UL") out.push(h("ul"));
+        while (/^\s{2,}\S/.test(lines[at + 1] || "") && !/^\s*([-*+]|\d+[.)])\s/.test(lines[at + 1])) item[1] += ` ${lines[++at].trim()}`;
+        out.at(-1).append(h("li", {}, inline(item[1].replace(/<[^>]*>/g, ""))));
+      } else if (!line.trim() || /^\s*([-*_=]\s*){3,}$/.test(line)) flush();
+      else held.push(line.trim());
+    }
+    flush();
+    return out;
+  };
+
+  /* ---------- Size of every version over time ---------- */
+  const change = (one, before) => one?.size && before?.size && one.type === before.type ? (one.size / before.size - 1) * 100 : null;
+  const buildChart = (points, pick, measuredBy) => {
+    const version = h("span"), date = h("span", { class: "dim" }), size = h("span", { title: measuredBy }), diff = h("span", { class: "dim", title: "较上一版" });
+    const plot = h("div", { class: "plot", tabindex: "0", role: "slider", "aria-label": `各版本的${measuredBy}，用左右方向键切换版本` });
+    const newest = points.at(-1).date;
+    const ranges = [["全部", 0], ["3 年", 3], ["1 年", 1]].map(([label, years]) => {
+      const from = years ? new Date(newest).setFullYear(newest.getFullYear() - years) : 0;
+      return { label, from, count: points.filter((point) => point.date >= from).length };
+    });
+    // Recent years say more than one odd release long ago.
+    let range = ranges[1].count > 5 ? ranges[1] : ranges[0], chosen = points.length - 1, shown = -1, first = true, spots = [], cross;
+    const tabs = ranges.map((item) => h("button", { type: "button", disabled: item.count < 3, onclick: () => { range = item; draw(); } }, item.label));
+    const node = h("section", { class: "chart", "aria-label": "版本走势" },
+      h("header", {}, h("div", { class: "now n", "aria-hidden": "true" }, version, date, size, diff),
+        ranges[1].count < points.length || ranges[2].count < points.length ? h("div", { class: "tabs", role: "group", "aria-label": "时间范围" }, tabs) : null), plot);
+
+    const read = (at) => {
+      if (at === shown) return;
+      const way = shown < 0 ? 0 : Math.sign(at - shown), point = points[at], before = points[at - 1];
+      shown = at;
+      roll(version, point.version, way);
+      roll(date, day(point.date), way);
+      roll(size, bytes(point.size), way);
+      const moved = change(point, before);
+      diff.hidden = moved == null;
+      roll(diff, percent(moved), way);
+      const spot = spots[at];
+      cross.style.display = spot ? "" : "none";
+      if (spot) cross.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
+    };
+    const draw = () => {
+      const wide = plot.clientWidth, high = plot.clientHeight, right = 62, top = 14, low = high - 26;
+      if (!wide) return;
+      tabs.forEach((tab, at) => tab.setAttribute("aria-pressed", String(ranges[at] === range)));
+      const inside = points.filter((point) => point.date >= range.from);
+      const sizes = inside.map((point) => point.size), small = Math.min(...sizes), large = Math.max(...sizes);
+      const start = +inside[0].date, span = Math.max(+newest - start, 864e5);
+      const unit = large < 1048576 ? 1024 : 1048576, name = unit === 1024 ? "KB" : "MB";
+      const reach = Math.max(large - small, large * .04) / unit, ten = 10 ** Math.floor(Math.log10(reach / 3));
+      const step = [1, 2, 5, 10].map((n) => n * ten).find((n) => reach / n <= 3.5);
+      const floor = Math.max(0, Math.floor(small / unit / step) * step), roof = Math.max(floor + step, Math.ceil(large / unit / step) * step);
+      const x = (when) => 7 + (when - start) / span * (wide - right - 14);
+      const y = (value) => low - (value / unit - floor) / (roof - floor) * (low - top);
+      const art = svg("svg", { "aria-hidden": "true" }, svg("linearGradient", { id: "fade", x2: 0, y2: 1 },
+        svg("stop", { "stop-color": "#8ff0d9", "stop-opacity": .34 }), svg("stop", { offset: 1, "stop-color": "#8ff0d9", "stop-opacity": 0 })));
+      for (let n = 0; floor + n * step <= roof + step / 2; n += 1) {
+        const value = floor + n * step, at = y(value * unit);
+        art.append(svg("line", { class: "rule", x1: 0, x2: wide - right, y1: at, y2: at }),
+          svg("text", { x: wide, y: at + 4, "text-anchor": "end" }, `${+value.toFixed(2)} ${name}`));
+      }
+      // Whole years when the span is long, whole months when it is short.
+      const months = Math.max(1, Math.ceil(span / 2.63e9 / (wide / 130)));
+      const every = months > 6 ? 12 * Math.ceil(months / 12) : [1, 2, 3, 6].find((n) => n >= months);
+      let edge = -99;
+      for (let at = new Date(new Date(start).getFullYear(), 0, 1); at <= newest; at.setMonth(at.getMonth() + every)) {
+        const place = x(+at);
+        if (place < 0 || place > wide - right - 20 || place - edge < 62) continue;
+        edge = place;
+        art.append(svg("text", { x: place, y: high - 4 }, every >= 12 ? at.getFullYear() : `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}`));
+      }
+      spots = points.map((point) => point.date >= range.from ? { x: x(+point.date), y: y(point.size) } : null);
+      const here = spots.filter(Boolean);
+      const steps = here.map((spot, at) => at ? `H${spot.x}V${spot.y}` : `M${spot.x} ${spot.y}`).join("") + `H${wide - right}`;
+      art.append(svg("path", { class: "under", d: `${steps}V${low}H${here[0].x}Z` }), svg("path", { class: `run${first ? " draw" : ""}`, pathLength: 1, d: steps }), ...here.length <= 60 ? here.map((spot) => svg("circle", { class: "dot", cx: spot.x, cy: spot.y, r: 3 })) : []);
+      cross = svg("g", { class: "cross" }, svg("line", { y1: -high, y2: high }), svg("circle", { r: 6 }));
+      const clip = svg("clipPath", { id: "area" }, svg("rect", { x: 0, y: 0, width: wide, height: low }));
+      art.append(clip, svg("g", { "clip-path": "url(#area)" }, cross));
+      plot.replaceChildren(art);
+      first = false;
+      const at = shown < 0 ? chosen : shown;
+      shown = -1;
+      read(at);
+    };
+    const nearest = (event) => {
+      const place = event.clientX - plot.getBoundingClientRect().left;
+      let best = chosen, gap = Infinity;
+      spots.forEach((spot, at) => { if (spot && Math.abs(spot.x - place) <= gap) { gap = Math.abs(spot.x - place); best = at; } });
+      return best;
+    };
+    plot.addEventListener("pointermove", (event) => read(nearest(event)));
+    plot.addEventListener("pointerdown", (event) => read(nearest(event)));
+    plot.addEventListener("click", (event) => pick(points[nearest(event)].version));
+    plot.addEventListener("pointerleave", () => read(chosen));
+    plot.addEventListener("keydown", (event) => {
+      const at = { ArrowLeft: chosen - 1, ArrowDown: chosen - 1, ArrowRight: chosen + 1, ArrowUp: chosen + 1, Home: 0, End: points.length - 1 }[event.key];
+      if (at === undefined) return;
+      event.preventDefault();
+      if (points[at]) pick(points[at].version);
+    });
+    new ResizeObserver(draw).observe(plot);
+    fill(plot, { "aria-valuemin": 1, "aria-valuemax": points.length }, []);
+    return { node, choose(version) {
+      const at = points.findIndex((point) => point.version === version);
+      if (at < 0) return;
+      chosen = at;
+      if (points[at].date < range.from) { range = ranges[0]; draw(); }
+      if (cross) read(at);
+      plot.setAttribute("aria-valuenow", at + 1);
+      plot.setAttribute("aria-valuetext", `${version}，${day(points[at].date)}，${bytes(points[at].size)}`);
+    } };
+  };
+
+  /* ---------- Choosing several files ---------- */
+  const factsOf = (file) => file.facts ||= measure(file.url).catch(() => ({}));
+  const chosen = new Set();
+  let sync;
+  const tick = (files, label) => {
+    const box = h("input", { type: "checkbox", class: "tick", "aria-label": label, onchange: () => {
+      box.holds.forEach((file) => { if (box.checked) chosen.add(file); else chosen.delete(file); });
+      sync();
+    } });
+    box.holds = files;
+    return box;
+  };
+  const buildTray = () => {
+    let weighing = 0, run = 0;
+    const amount = h("b", { class: "n" }), total = h("span", { class: "n total" });
+    const label = h("span"), go = h("button", { type: "button", class: "get", onclick: () => download() }, icon("down"), label);
+    const tray = h("div", { class: "tray", role: "region", "aria-label": "已选文件", inert: true },
+      h("button", { type: "button", class: "do", title: "取消选择", "aria-label": "取消选择", onclick: () => { chosen.clear(); sync(); } }, icon("cross")),
+      h("span", {}, amount, "个文件"), total, go);
+    const rest = () => { go.disabled = false; label.textContent = "下载"; go.style.removeProperty("--done"); };
+    const weigh = async () => {
+      const turn = ++weighing;
+      total.textContent = "";
+      // Every size is one request: leave the sum out for a very long list.
+      if (chosen.size > 200) return;
+      const sizes = (await Promise.all([...chosen].map(factsOf))).map((fact) => fact.size);
+      if (turn === weighing && sizes.every(Boolean)) total.textContent = bytes(sizes.reduce((sum, size) => sum + size, 0));
+    };
+    sync = () => {
+      for (const box of document.querySelectorAll(".tick")) {
+        const held = box.holds.filter((file) => chosen.has(file)).length;
+        box.checked = held > 0 && held === box.holds.length;
+        box.indeterminate = held > 0 && !box.checked;
+      }
+      tray.classList.toggle("up", chosen.size > 0);
+      tray.inert = !chosen.size;
+      if (!chosen.size) { run += 1; weighing += 1; rest(); return; }
+      roll(amount, String(chosen.size), Math.sign(chosen.size - amount.textContent));
+      weigh();
+    };
+    // The browser asks for an account once, not once for every file.
+    const unlock = async (url) => {
+      if ((await ask(url, { method: "HEAD" })).status !== 401) return true;
+      const { status } = await fetch(url, { method: "HEAD", credentials: "same-origin" });
+      if (status !== 401 && status !== 403) credentials = "same-origin";
+      return credentials === "same-origin";
+    };
+    const download = async () => {
+      const turn = ++run, files = [...chosen];
+      go.disabled = true;
+      label.textContent = `0 / ${files.length}`;
+      const open = await unlock(files[0].url).catch(() => false);
+      if (turn !== run) return;
+      if (!open) { rest(); label.textContent = "无法下载"; say("无法下载"); return; }
+      for (const [at, file] of files.entries()) {
+        h("a", { href: file.link.href, download: file.name }).click();
+        label.textContent = `${at + 1} / ${files.length}`;
+        go.style.setProperty("--done", (at + 1) / files.length);
+        // Browsers drop downloads that start all at once.
+        await new Promise((done) => setTimeout(done, 400));
+        if (turn !== run) return;
+      }
+      say(`开始下载 ${files.length} 个文件`);
+      rest();
+    };
+    rest();
+    main.after(tray);
+  };
+
+  /* ---------- Package page ---------- */
+  const buildPackage = () => {
+    document.title = `${project} - Python 包索引`;
+    $(".brand").href = "../../";
+    $(".everything").href = "../";
+    const bar = search("查找包");
+    $(".theme").before(bar);
+    let index;
+    finder(bar, () => index ||= ask(simple).then(async (reply) => reply.ok
+      ? [...new DOMParser().parseFromString(await reply.text(), "text/html").querySelectorAll("#links a")].map((link) => link.textContent) : null).catch(() => null));
+    slash($("input", bar));
+    store.set("recent", [project, ...(store.get("recent") || []).filter((name) => name !== project)].slice(0, 6));
+
+    const versions = new Map();
+    for (const link of links) {
+      const file = readFile(link);
+      if (!versions.has(file.version)) versions.set(file.version, []);
+      versions.get(file.version).push(file);
+    }
+    const order = [...versions.keys()].reverse();  // The server lists oldest first.
+    const latest = order.find(stable) || order[0];
+    buildTray();
+    let current;
+
+    // The head: name, version, what it does, how to get it.
+    const picker = h("select", { "aria-label": "选择版本", onchange: () => { location.hash = encodeURIComponent(picker.value); } },
+      order.map((version) => h("option", { value: version }, version)));
+    const label = h("span"), fresh = h("small", {}, "最新");
+    const summary = h("p", { class: "summary" }), tags = h("ul", { class: "tags" }), get = h("a", { class: "get" });
+    const quote = h("div", { class: `quote${order.length > 3 ? " charted" : ""}` }, h("div", {},
+      h("div", { class: "name" }, $("h1").cloneNode(true), h("div", { class: `pick${order.length > 1 ? " open" : ""}` }, label, fresh, order.length > 1 ? picker : null)),
+      summary, tags, get));
+    lead.replaceChildren(quote);
+    const install = commands("tool", {
+      pip: () => `pip install ${project}==${current} --index-url ${simple}${plain ? ` --trusted-host ${host}` : ""}`,
+      uv: () => `uv pip install ${project}==${current} --default-index ${simple}`,
+    });
+
+    const files = h("section", { class: "sheet", id: "files" }), past = h("section", { class: "sheet past" }), about = h("section", { class: "sheet", hidden: true }), side = h("aside");
+    main.replaceChildren(install.dock, h("div", { class: "body" }, h("div", {}, files, past, about), side));
+    const heading = (title, list, all, count = list.length) => h("header", {}, list.length > 1
+      ? h("label", {}, tick(list, all), h("h2", {}, title), h("span", { class: "n" }, count)) : h("h2", {}, title));
+
+    // Files of the chosen version.
+    const card = (file) => {
+      const size = h("span", { class: "n size" }), date = h("span", { title: "服务器上文件的修改时间" });
+      factsOf(file).then((fact) => { size.textContent = bytes(fact.size); date.textContent = day(fact.date); });
+      return h("div", { class: "file" },
+        h("label", {}, tick([file], `选择 ${file.name}`), h("span", {}, h("span", { class: "title" }, file.name), h("span", { class: "about" }, h("span", {}, file.about), date))),
+        size, file.hash ? copyButton("复制 SHA-256", () => file.hash, "hash") : null,
+        h("a", { class: "do", href: file.link.href, download: file.name, title: "下载", "aria-label": `下载 ${file.name}`, onclick: () => say(`开始下载 ${file.name}`) }, icon("down")));
+    };
+    const guess = (builds) => {
+      const mine = navigator.userAgentData?.platform || navigator.platform || "";
+      const wanted = /^win/i.test(mine) ? "Windows x86-64" : /^mac/i.test(mine) ? "macOS Apple 芯片" : /^linux (x86|aarch|arm)|^linux$/i.test(mine) ? (/aarch|arm/i.test(mine) ? "Linux ARM64" : "Linux x86-64") : "";
+      const fits = builds.filter((file) => file.row === wanted && /^cp3\d+$/.test(file.py) && !/t$/.test(file.abi));
+      return [fits.at(-1), fits.length ? wanted : ""];
+    };
+    const showFiles = (list) => {
+      const builds = list.filter((file) => file.kind === "wheel" && file.plat !== "any");
+      const title = heading("文件", list, `选择 ${current} 的全部文件`);
+      if (builds.length < 4) return files.replaceChildren(title, ...list.map(card));
+
+      const rows = new Map(), names = new Map();
+      const rank = (file) => (/^pp/.test(file.py) ? 1e4 : 0) + Number((file.py.match(/\d+/) || ["0"])[0].slice(1) || 0) * 10 + (/t$/.test(file.abi) ? 1 : 0);
+      for (const file of builds.sort((one, two) => rank(one) - rank(two))) {
+        const number = python(file.py, file.abi).replace(/^(CPython|Python) /, "").replace("（无 GIL）", "t");
+        names.set(file.number = number, python(file.py, file.abi));
+        let row = file.row = family(file.plat);
+        // Two builds for one place differ in the system version they need.
+        while (rows.get(row)?.has(number)) row = row === file.row ? `${file.row}（${file.plat.match(/linux_?\d+_\d+|\d+_\d+/)?.[0].replace(/^\D+/, "").replace("_", ".") || "另一构建"}）` : `${row} `;
+        if (!rows.has(row)) rows.set(row, new Map());
+        rows.get(row).set(number, file);
+      }
+      const [best, system] = guess(builds);
+      // The card shows the file that was touched last.
+      const place = h("div");
+      const show = (file, fresh = true) => {
+        const next = card(file);
+        if (fresh) { next.classList.add("fresh"); say(file.name); }
+        place.replaceChildren(next);
+        sync();
+      };
+      const cell = (file) => {
+        if (!file) return null;
+        const size = h("span", {}, "…"), box = tick([file], file.about);
+        factsOf(file).then((fact) => { size.textContent = bytes(fact.size) || "选择"; });
+        box.addEventListener("change", () => show(file));
+        return h("label", { class: file === best ? "best" : null, title: file === best ? `适合这台电脑：${file.name}` : file.name }, box, size);
+      };
+      // The visitor's own system first, then the common ones.
+      const common = [system || "Windows", "Windows", "macOS", "Linux", ""];
+      const turn = (kind) => common.findIndex((name) => kind.startsWith(name));
+      const kinds = [...rows.keys()].sort((one, two) => turn(one) - turn(two) || one.localeCompare(two, "zh-CN"));
+      const lines = kinds.map((kind) => {
+        const own = rows.get(kind);
+        return h("tr", {}, h("th", { scope: "row" }, h("label", { title: "选择整行" }, tick([...own.values()], `选择 ${kind} 的全部文件`), kind)),
+          [...names.keys()].map((number) => h("td", {}, cell(own.get(number)))));
+      });
+      // Most people need one of a few systems: fold the rare ones away.
+      const rare = kinds.length > 8 ? lines.filter((_, at) => !kinds[at].startsWith(system || " ") && !/^(Windows (x86-64|ARM64)|macOS .*|Linux (x86-64|ARM64))$/.test(kinds[at])) : [];
+      rare.forEach((line) => { line.hidden = true; });
+      // A column stands for the builds in sight, never for folded ones.
+      const column = (number) => kinds.filter((_, at) => !lines[at].hidden).map((kind) => rows.get(kind).get(number)).filter(Boolean);
+      const heads = [...names].map(([number, full]) => {
+        const box = tick(column(number), `选择 ${full} 的全部文件`);
+        return h("th", { scope: "col" }, h("label", { title: `${full}，选择整列` }, box, number));
+      });
+      const unfold = h("div", { class: "spread", hidden: !rare.length }, h("button", { type: "button", class: "pill", onclick: () => {
+        rare.forEach((line) => { line.hidden = false; });
+        heads.forEach((head, at) => { $(".tick", head).holds = column([...names.keys()][at]); });
+        unfold.remove();
+        sync();
+      } }, `其他 ${rare.length} 个平台`));
+      files.replaceChildren(title, place,
+        h("div", { class: "grid" }, h("table", {},
+          h("thead", {}, h("tr", {}, h("td"), heads)), h("tbody", {}, lines))), unfold,
+        ...list.filter((file) => !builds.includes(file)).map(card));
+      show(best || builds.at(-1), false);
+    };
+
+    // Every version, newest first, with what changed since the one before.
+    const story = order.map((version) => {
+      const all = versions.get(version), name = typical(all.map((file) => file.name));
+      const file = all.find((item) => item.name === name);
+      return { version, file, all, type: file.kind + (file.plat || "") };
+    });
+    // Say what was weighed: a source archive is not what most people install.
+    const sizeOf = story.every((item) => item.file.kind === story[0].file.kind) ? { wheel: "wheel 大小", source: "源码包大小", other: "文件大小" }[story[0].file.kind] : "大小";
+    const rowOf = new Map();
+    let measured = 0;
+    const paintRow = (item, before) => {
+      const cells = rowOf.get(item)?.children;
+      if (!cells) return;
+      const moved = change(item, before);
+      cells[2].textContent = day(item.date);
+      cells[3].textContent = bytes(item.size);
+      cells[4].textContent = percent(moved);
+      cells[4].className = tone(moved);
+    };
+    const mark = () => rowOf.forEach((row, item) => {
+      const on = item.version === current;
+      row.classList.toggle("on", on);
+      if (on) $("a", row).setAttribute("aria-current", "true"); else $("a", row).removeAttribute("aria-current");
+    });
+    const history = h("tbody");
+    const rest = h("button", { type: "button", class: "pill", onclick: () => addRows(100) });
+    const addRows = async (count) => {
+      const from = rowOf.size, part = story.slice(from, from + count);
+      for (const item of part) {
+        const row = h("tr", {}, h("td", {}, tick(item.all, `选择 ${item.version} 的全部文件`)), h("td", {}, h("a", { href: `#${encodeURIComponent(item.version)}` }, item.version)), h("td", { class: "dim" }), h("td"), h("td"), h("td", { class: "dim" }, item.all.length));
+        rowOf.set(item, row);
+        history.append(row);
+      }
+      rest.parentNode.hidden = rowOf.size >= story.length;
+      rest.textContent = `更早的 ${Math.min(100, story.length - rowOf.size)} 个版本`;
+      mark();
+      sync();
+      await know(from + part.length + 1);
+      part.forEach((item, at) => paintRow(item, story[from + at + 1]));
+    };
+    const know = async (count) => {
+      const part = story.slice(measured, count);
+      measured = Math.max(measured, count);
+      await Promise.all(part.map(async (item) => Object.assign(item, await factsOf(item.file))));
+    };
+    history.addEventListener("click", (event) => {
+      if (event.target.closest("a")) requestAnimationFrame(() => lead.getBoundingClientRect().top < 0 && document.body.scrollIntoView({ behavior: "smooth" }));
+    });
+    let chart;
+    if (order.length > 1) {
+      past.append(heading("版本", story.flatMap((item) => item.all), "选择所有版本的全部文件", order.length),
+        h("table", {}, h("thead", {}, h("tr", {}, h("td"),
+          ["版本", "日期", "大小", "变化", "文件"].map((name) => h("th", { scope: "col", title: { 大小: sizeOf, 变化: "较上一版" }[name] }, name)))), history), h("div", { class: "spread" }, rest));
+      addRows(12);
+    } else past.hidden = true;
+    if (order.length > 3) {
+      const space = h("section", { class: "chart" }, h("header"), h("div", { class: "plot" }));
+      quote.append(space);
+      know(80).then(() => {
+        const points = story.slice(0, 80).filter((item) => item.size && item.date && item.type === story[0].type).reverse();
+        // Files copied in one go share a date: there is no history to draw.
+        if (points.length < 4 || points.at(-1).date - points[0].date < 864e5 * 2) { space.remove(); return quote.classList.remove("charted"); }
+        points.sort((one, two) => one.date - two.date);
+        chart = buildChart(points, (version) => { window.history.replaceState(null, "", `#${encodeURIComponent(version)}`); select(); }, sizeOf);
+        space.replaceWith(chart.node);
+        chart.choose(current);
+      });
+    }
+
+    // Facts from inside the package.
+    const metadata = new Map();
+    const describe = (list) => {
+      if (!metadata.has(current)) metadata.set(current, (async () => {
+        const zip = list.find((file) => /\.(whl|zip|egg)$/i.test(file.name)), tar = list.find((file) => /\.(tar\.gz|tgz)$/i.test(file.name));
+        if (!zip && !tar) throw new Error("unreadable");
+        return parseMetadata(await (zip ? fromZip(zip.url) : fromTar(tar.url)));
+      })());
+      return metadata.get(current);
+    };
+    const showInfo = (info) => {
+      const people = (key) => info.one(key) || info.one(`${key}-email`).replace(/\s*<[^>]*>/g, "").replace(/"/g, "");
+      const license = info.one("license-expression") || info.one("license").split("\n")[0].slice(0, 60)
+        || info.all("classifier").filter((item) => item.startsWith("License ::")).map((item) => item.split(" :: ").pop()).join("，");
+      const needed = info.one("requires-python");
+      const notes = [["需要的 Python 版本", needed && `Python ${needed}`], ["许可证", license], ["作者", people("author") || people("maintainer")]].filter(([, value]) => value);
+      const sites = info.all("project-url").map((item) => { const at = item.indexOf(","); return [item.slice(0, at).trim(), web(item.slice(at + 1).trim())]; });
+      if (web(info.one("home-page"))) sites.unshift(["主页", web(info.one("home-page"))]);
+      const pages = sites.filter(([, url], at) => url && sites.findIndex(([, other]) => other === url) === at);
+      const needs = info.all("requires-dist").filter((item) => !/;.*\bextra\s*==/.test(item));
+      tags.replaceChildren(...notes.map(([name, value]) => h("li", { title: `${name}：${value}` }, value)));
+      side.replaceChildren(
+        ...needs.length ? [h("section", { class: "sheet" }, h("header", {}, h("h2", {}, "依赖"), h("span", { class: "n" }, needs.length)), h("ul", { class: "facts" }, needs.map((need) => {
+          const [, name, limits] = need.match(/^([\w.-]+)(.*)$/) || [, need, ""];
+          const [range, marker] = limits.replace(/[()]/g, "").split(";").map((part) => part.trim());
+          const label = h("span", { class: "n" }, name), target = page(normal(name));
+          queue(() => ask(target, { method: "HEAD", redirect: "manual" })).then((reply) => { if (reply.ok) label.replaceChildren(h("a", { href: target }, name)); }).catch(() => {});
+          return h("li", {}, label, h("span", { class: "n dim" }, range, marker ? h("small", {}, marker) : null));
+        })))] : [],
+        ...pages.length ? [h("section", { class: "sheet" }, h("header", {}, h("h2", {}, "链接")), h("ul", { class: "facts" }, pages.map(([name, url]) => h("li", {}, h("a", { href: url, rel: "noreferrer" }, name), h("span", { class: "dim" }, new URL(url).hostname.replace(/^www\./, ""))))))] : []);
+      about.hidden = !info.body;
+      if (!info.body) return;
+      const text = h("div", { class: "readme short", tabindex: "-1" }, markdown(/markdown/i.test(info.one("description-content-type")) ? info.body : fromRst(info.body)));
+      const open = h("div", { class: "spread" }, h("button", { type: "button", class: "pill", onclick: () => { text.classList.remove("short"); open.remove(); text.focus({ preventScroll: true }); } }, "展开"));
+      about.replaceChildren(h("header", {}, h("h2", {}, "说明")), text, open);
+      if (text.scrollHeight <= 440) { text.classList.remove("short"); open.remove(); }
+    };
+
+    const select = () => {
+      let wanted = "";
+      try { wanted = decodeURIComponent(location.hash.slice(1)); } catch {}
+      const version = versions.has(wanted) ? wanted : latest;
+      if (version === current) return;
+      const before = current;
+      current = version;
+      roll(label, version, before === undefined ? 0 : order.indexOf(version) < order.indexOf(before) ? 1 : -1);
+      fresh.hidden = version !== latest;
+      picker.value = version;
+      const list = versions.get(version).sort((one, two) => (one.kind === "source") - (two.kind === "source") || (one.plat !== "any") - (two.plat !== "any"));
+      install.show();
+      const only = list.length === 1 || list[0].plat === "any" ? list[0] : null;
+      const size = h("span", { class: "n" }, only ? "" : list.length);
+      get.replaceChildren(icon("down"), only ? "下载" : "选择文件", size);
+      get.href = only ? only.link.href : "#files";
+      if (only) { get.setAttribute("download", only.name); get.title = only.name; factsOf(only).then((fact) => { size.textContent = bytes(fact.size); }); } else { get.removeAttribute("download"); get.removeAttribute("title"); }
+      get.onclick = only ? null : (event) => { event.preventDefault(); files.scrollIntoView({ behavior: "smooth" }); };
+      showFiles(list);
+      sync();
+      const row = story.findIndex((item) => item.version === version);
+      if (row >= rowOf.size && order.length > 1) addRows(row + 1 - rowOf.size); else mark();
+      chart?.choose(version);
+      describe(list).then((info) => {
+        if (version !== current) return;
+        summary.textContent = info.one("summary");
+        showInfo(info);
+      }).catch((error) => {
+        if (version !== current) return;
+        summary.textContent = error.message === "login" ? "登录后才能读取包信息，点“下载”即可登录" : "没有可读取的包信息";
+        about.hidden = true;
+        side.replaceChildren();
+        tags.replaceChildren();
+      });
+    };
+    addEventListener("hashchange", select);
+    select();
+  };
+
+  try {
+    if (project) buildPackage(); else buildDirectory();
+  } finally {
+    document.body.classList.add("ready");
+  }
+})();
+</script>
+</body>
+</html>

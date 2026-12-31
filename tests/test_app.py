@@ -740,6 +740,75 @@ def test_project_etag_across_apps_without_hashes(tmp_path, url):
     second.get(url, headers=headers, status=200).mustcontain("demo-2.zip")
 
 
+@pytest.mark.parametrize("backend", ["simple-dir", "cached-dir"])
+def test_simple_template_keeps_links_and_validators(tmp_path, backend):
+    from pypiserver import app
+
+    page = pathlib.Path(__file__).with_name("sample_simple.html").read_text()
+    for name in ("demo-1.zip", "demo-10.zip", "demo-2.zip", "Other_pkg-1.zip"):
+        (tmp_path / name).write_text(name)
+    options = dict(roots=[tmp_path], backend_arg=backend)
+    apps = [app(**options), app(**options, simple_template=page)]
+    default, custom = map(webtest.TestApp, apps)
+
+    def links(resp, selector):
+        return [(a.text, a["href"]) for a in resp.html.select(selector)]
+
+    try:
+        for url, title in (
+            ("/simple/", "Mirror "),
+            ("/simple/demo/", "Mirror demo"),
+        ):
+            for headers in ({}, {"X-Forwarded-Host": "repo.test/prefix"}):
+                expected = default.get(url, headers=headers)
+                resp = custom.get(url, headers=headers)
+                assert links(resp, "#links a") == links(expected, "a")
+                assert resp.html.title.text == title
+                resp.mustcontain(
+                    "% this is not a template {{ language }}",
+                    no=["{{LINKS}}", "{{PROJECT}}"],
+                )
+                etag = resp.headers.get("ETag")
+                assert bool(etag) == bool(expected.headers.get("ETag"))
+                if etag:
+                    assert etag != expected.headers["ETag"]
+                    headers = {**headers, "If-None-Match": etag}
+                    custom.get(url, headers=headers, status=304)
+        for url in ("/", "/packages/", "/demo/json"):
+            assert custom.get(url).body == default.get(url).body
+        custom.get("/simple/missing/", status=302)
+    finally:
+        if backend == "cached-dir":
+            for application in apps:
+                proxy = application._pypiserver_config.backend
+                proxy.backend.cache_manager.close()
+
+
+def test_modern_theme_renders_with_every_link(tmp_path):
+    from pypiserver import app
+
+    theme = pathlib.Path(__file__).parents[1] / "themes" / "modern"
+    (tmp_path / "demo-1.zip").write_text("demo")
+    options = dict(roots=[tmp_path], backend_arg="simple-dir")
+    default = webtest.TestApp(app(**options))
+    themed = webtest.TestApp(
+        app(
+            **options,
+            welcome_msg=(theme / "welcome.html").read_text("utf-8"),
+            simple_template=(theme / "simple.html").read_text("utf-8"),
+        )
+    )
+    home = themed.get("/", headers={"X-Forwarded-Host": "repo.test/prefix"})
+    assert home.html.body["data-simple"] == "/prefix/simple/"
+    assert "{{" not in home.html.body.main.text
+    for url in ("/simple/", "/simple/demo/"):
+        links = themed.get(url).html.select("#links a")
+        expected = default.get(url).html("a")
+        assert [(a.text, a["href"]) for a in links] == [
+            (a.text, a["href"]) for a in expected
+        ]
+
+
 def test_project_cache_isolates_origins_across_evictions(root, testapp):
     root.join("demo-1.zip").write("")
     first = testapp.get("/demo/json")

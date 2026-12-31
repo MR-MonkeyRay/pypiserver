@@ -213,7 +213,7 @@ usage: pypi-server run [-h] [-v] [--log-file FILE] [--log-stream STREAM]
                        [--fallback-url FALLBACK_URL]
                        [--health-endpoint HEALTH_ENDPOINT] [--server METHOD]
                        [-o] [--auto-subdir] [--welcome HTML_FILE]
-                       [--cache-control AGE]
+                       [--simple-template HTML_FILE] [--cache-control AGE]
                        [--log-req-frmt FORMAT] [--log-res-frmt FORMAT]
                        [--log-err-frmt FORMAT]
                        [--server-base-url SERVER_BASE_URL]
@@ -294,6 +294,10 @@ options:
                         name.
   --welcome HTML_FILE   Use the contents of HTML_FILE as a custom welcome
                         message on the home page.
+  --simple-template HTML_FILE
+                        Use HTML_FILE as the page around the links on /simple/
+                        and /simple/PROJECT/. It must contain {{LINKS}} once.
+                        {{PROJECT}} is the project name, or empty on /simple/.
   --cache-control AGE   Set max-age in seconds for public downloads.
                         Authenticated downloads always require private cache
                         revalidation.
@@ -1398,6 +1402,85 @@ bottle.run(app=app, host="0.0.0.0", port=8080, server="auto")
 ```
 
 Try **curl <http://localhost:8080/action/health>**
+
+### Customizing the Web Pages
+
+| Page                                | Option              | Placeholders                                                             |
+| ----------------------------------- | ------------------- | ------------------------------------------------------------------------ |
+| `/`                                 | `--welcome`         | `{{URL}}`, `{{SIMPLE}}`, `{{PACKAGES}}`, `{{NUMPKGS}}` and `{{VERSION}}` |
+| `/simple/` and `/simple/<project>/` | `--simple-template` | `{{LINKS}}` (required, once) and `{{PROJECT}}` (empty on `/simple/`)     |
+
+```shell
+pypi-server run --welcome home.html --simple-template simple.html ./packages
+```
+
+The [`themes/modern`](themes/modern) directory has a ready-made pair of pages in
+Chinese, with search, a light and a dark theme, a sortable project table, package
+details, a chart of how the size of a package changed, and downloads:
+
+```shell
+pypi-server run --welcome themes/modern/welcome.html \
+  --simple-template themes/modern/simple.html ./packages
+```
+
+These pages load nothing from other servers. The browser asks this server for
+what it shows: `/<project>/json` and `HEAD` requests for versions, sizes and
+dates, and one partial download per opened package for its summary, license and
+dependencies. Expect these in your access log; only the last one counts in the
+download metrics. Dates are the modification times of the files on the server.
+
+On a package page, tick files, whole versions, or a platform or Python version in
+the table of builds, then download them together. Each file arrives on its own, so
+the browser may ask once whether this site may download several files.
+
+To write your own, start from something like this `simple.html`:
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Packages {{PROJECT}}</title>
+    <style>
+      #links a { display: block; }
+      #links br { display: none; }
+      [data-project=""] .project-only { display: none; }
+    </style>
+  </head>
+  <body data-project="{{PROJECT}}">
+    <h1>Packages {{PROJECT}}</h1>
+    <p class="project-only"><a href="../">All projects</a></p>
+    <div id="links">{{LINKS}}</div>
+  </body>
+</html>
+```
+
+The server fills in `{{LINKS}}` with one `<a>` per project or file, so download
+URLs and hashes stay correct. Style the links with CSS, or rearrange them in the
+browser with an inline script. Everything else in the file is sent unchanged.
+
+- Restart the server after editing a file.
+- Put CSS and scripts inside the page: pypiserver does not serve other files.
+- Use relative links such as `../`, which also work behind a URL prefix.
+- Do not link to other archives (`.whl`, `.tar.gz`, `.zip`): installers may treat
+  them as releases of the project. Tools that mirror the whole index may read any
+  extra link on `/simple/` as a project.
+- The server refuses to start if the simple template would break installs, for
+  example because `{{LINKS}}` is missing or commented out, or the page has a
+  `<base>` tag.
+- A `--welcome` file is a [Bottle template](https://bottlepy.org/docs/dev/stpl.html)
+  and can run Python code, so only use one that you trust. The simple template
+  cannot run code on the server.
+
+With Docker, mount the files outside `/data/packages`:
+
+```shell
+docker run -p 80:8080 -v ~/packages:/data/packages -v ~/pages:/data/pages:ro \
+  pypiserver/pypiserver:latest run --simple-template /data/pages/simple.html packages
+```
+
+In Python, pass the text of the files as `welcome_msg` and `simple_template` to
+`pypiserver.app()`.
 
 ### Exposing `pypi-server` on a URL with a custom prefix
 

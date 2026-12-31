@@ -4,6 +4,16 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+Unreleased
+----------
+
+- Use ``pypi-server run --simple-template HTML_FILE`` to customize the pages
+  under ``/simple/``. The server still writes the package links and refuses to
+  start with a template that would hide them from installers.
+- Add ready-made pages in ``themes/modern`` with search, light and dark themes, a
+  sortable project table, package details, a package size chart and downloads of
+  one file or of many files at once.
+
 2.5.2 (2026-12-29)
 --------------------------
 

@@ -19,6 +19,7 @@ HTPASS_TEST_USER = "a"
 HTPASS_TEST_PASS = "a"
 
 TEST_WELCOME_FILE = str(pathlib.Path(__file__).parent / "sample_msg.html")
+TEST_SIMPLE_TEMPLATE = str(pathlib.Path(__file__).parent / "sample_simple.html")
 TEST_IGNORELIST_FILE = str(pathlib.Path(__file__).parent / "test-ignorelist")
 
 
@@ -493,6 +494,23 @@ _CONFIG_TEST_PARAMS: t.Tuple[ConfigTestCase, ...] = (
             "_test": lambda conf: "Hello pypiserver tester!" in conf.welcome_msg
         },
     ),
+    # simple template
+    ConfigTestCase(
+        case="Run: simple template unspecified",
+        args=["run"],
+        legacy_args=[],
+        exp_config_type=RunConfig,
+        exp_config_values={"simple_template": None},
+    ),
+    ConfigTestCase(
+        case="Run: simple template specified",
+        args=["run", "--simple-template", TEST_SIMPLE_TEMPLATE],
+        legacy_args=["--simple-template", TEST_SIMPLE_TEMPLATE],
+        exp_config_type=RunConfig,
+        exp_config_values={
+            "simple_template": pathlib.Path(TEST_SIMPLE_TEMPLATE).read_text()
+        },
+    ),
     # cache-control
     ConfigTestCase(
         case="Run: cache-control unspecified",
@@ -806,6 +824,46 @@ def test_argv_conf():
         assert conf.disable_fallback is True
     finally:
         sys.argv = orig_args
+
+
+@pytest.mark.parametrize(
+    "page, error",
+    [
+        ("", "exactly once"),
+        ("{{LINKS}}{{LINKS}}", "exactly once"),
+        ("{{LINKS}}{{VERSION}}", "{{VERSION}}"),
+        ("{{ LINKS }}", "{{ LINKS }}"),
+        ("{{LINKS}}<BASE href='/'>", "<base>"),
+        # uv reads tags inside scripts.
+        ("<script>'<base href=\"/\">'</script>{{LINKS}}", "<base>"),
+        ("<script>'<!--'</script>{{LINKS}}", "hides"),
+        ("<!-- {{LINKS}} -->", "hides"),
+        ("<!-- closed badly --!>{{LINKS}}", "hides"),
+        ("<!--->{{LINKS}}", "hides"),
+        ("<style>a {} {{LINKS}}", "hides"),
+        ("<script>{{LINKS}}</script>", "hides"),
+        ('<p title="{{LINKS}}">', "hides"),
+    ],
+)
+def test_simple_template_refuses_pages_that_break_installs(page, error):
+    with pytest.raises(SystemExit) as exc:
+        Config.default_with_overrides(simple_template=page)
+    assert "--simple-template" in str(exc.value)
+    assert error in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "{{LINKS}}",
+        "<!-- a --><!-- b -->{{LINKS}}<!-- c -->",
+        "<style>\n% {{ x }}\n</style>{{LINKS}}<script>`${1}`</script>",
+        '<a href="../">up</a> {{PROJECT}} {{PROJECT}} {{LINKS}}',
+    ],
+)
+def test_simple_template_accepts_safe_pages(page):
+    conf = Config.default_with_overrides(simple_template=page)
+    assert conf.simple_template == page
 
 
 def test_auther_bad_htpasswd_hash(tmp_path: pathlib.Path, caplog) -> None:

@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Python 包索引</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='8' fill='%23062a33'/%3E%3Cpath d='M4 20h6v-6h6V8h6' fill='none' stroke='%238ff0d9' stroke-width='3'/%3E%3C/svg%3E">
+<script>
+  document.documentElement.classList.add("js");
+  try { const theme = localStorage.getItem("theme"); if (/^(light|dark)$/.test(theme)) document.documentElement.dataset.theme = theme; } catch {}
+</script>
+<style>
+/* Barlow, Copyright 2017 The Barlow Project Authors
+   (https://github.com/jpt/barlow), SIL Open Font License 1.1. ASCII subset. */
+@font-face { font-family: Barlow; font-weight: 400 700; src: url(data:font/woff2;base64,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) format("woff2"); }
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#e9f1f0, #081013);
+  --sheet: light-dark(#ffffff, #101a1e);
+  --soft: light-dark(#f0f6f5, #18252a);
+  --line: light-dark(#e0eaea, #22323a);
+  --ink: light-dark(#08191e, #e6edee);
+  --dim: light-dark(#4d6067, #97a8ad);
+  --accent: light-dark(#0a6a60, #74dcc6);
+  --press: light-dark(#085048, #a3ecdd);
+  --wash: light-dark(#dff1ee, #16332f);
+  --more: light-dark(#b5341a, #ff9078);
+  /* The dark field at the top is the same in both themes. */
+  --field: light-dark(#062a33, #0a2831);
+  --glow: light-dark(#0c4a50, #0d3f48);
+  --mint: #8ff0d9;
+  --deep: #062a33;
+  --on: #ffffff;
+  --on-dim: #b4cdd2;
+  --on-line: rgb(190 235 240 / .2);
+  /* Shadows carry the colour of the field. The higher a thing floats, the
+     further its shadow falls. */
+  --shade: light-dark(rgb(6 42 51 / .1), rgb(0 0 0 / .4));
+  --shade-far: light-dark(rgb(6 42 51 / .22), rgb(0 0 0 / .65));
+  --edge: light-dark(rgb(6 42 51 / .05), rgb(190 235 240 / .09));
+  --rest: 0 0 0 1px var(--edge), 0 1px 2px var(--shade), 0 10px 28px -14px var(--shade-far);
+  --lift: 0 0 0 1px var(--edge), 0 3px 6px var(--shade), 0 22px 40px -16px var(--shade-far);
+  --float: 0 0 0 1px var(--edge), 0 4px 10px var(--shade), 0 30px 60px -18px var(--shade-far);
+  --text: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  --figure: Barlow, var(--text);
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --quick: 140ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --spring: cubic-bezier(.3, 1.5, .5, 1);
+  --move: 260ms var(--ease);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { overflow-y: scroll; -webkit-text-size-adjust: 100%; }
+/* A column as tall as the window, so the footer ends every page. */
+body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; margin: 0; background: var(--page); color: var(--ink); font: 15px/1.6 var(--text); }
+h1, h2, p, dl, dd, ul, ol, pre { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h2 { font-size: 17px; line-height: 1.4; font-weight: 600; }
+a { color: var(--accent); text-underline-offset: 3px; }
+button, input, select { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.field :focus-visible { outline-color: var(--on); }
+[hidden] { display: none !important; }
+.wrap { width: min(1180px, 100% - 72px); margin-inline: auto; }
+.n { font-family: var(--figure); font-variant-numeric: tabular-nums; }
+.away { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { display: block; flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+code, pre { font-family: var(--mono); font-variant-ligatures: none; }
+.js body:not(.ready) main, .js body:not(.ready) .lead { visibility: hidden; }
+
+/* The coloured field that carries every page. Light follows the pointer and
+   shows the steps of the logo in the dark. */
+@property --x { syntax: "<percentage>"; inherits: true; initial-value: 78%; }
+@property --y { syntax: "<percentage>"; inherits: true; initial-value: 20%; }
+.field { position: relative; flex: none; margin: 12px 12px 0; color: var(--on); transition: --x 500ms var(--ease), --y 500ms var(--ease); }
+.field::before, .field::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 28px; }
+.field::before { background: radial-gradient(60rem 26rem at var(--x) var(--y), var(--glow), transparent 72%) var(--field); box-shadow: var(--float); view-transition-name: field; }
+.field::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cpath d='M0 42H14V14H42V0M42 56V42H56' fill='none' stroke='%238ff0d9' stroke-width='1.5'/%3E%3C/svg%3E"); mask: radial-gradient(24rem 17rem at var(--x) var(--y), rgb(0 0 0 / .42), rgb(0 0 0 / .05) 78%); }
+.bar { display: flex; align-items: center; gap: 12px; min-height: 72px; }
+.bar a { color: var(--on); text-decoration: none; }
+.bar > a:not(.brand) { padding: 7px 16px; border-radius: 99px; color: var(--on-dim); transition: background var(--quick), color var(--quick); }
+.bar > a:not(.brand):hover, .bar > a[aria-current] { background: rgb(190 235 240 / .14); color: var(--on); }
+.brand { display: flex; align-items: center; gap: 11px; margin-right: 12px; font-weight: 600; font-size: 16px; white-space: nowrap; }
+.brand svg { width: 30px; height: 30px; transition: rotate var(--move); }
+.brand:hover svg { rotate: -8deg; }
+.theme { margin-left: auto; flex: none; width: 40px; height: 40px; padding: 10px; border: 0; border-radius: 50%; background: none; color: var(--on); transition: background var(--quick); }
+.theme:hover { background: rgb(190 235 240 / .14); }
+.theme svg { display: block; width: 100%; height: 100%; transition: rotate var(--move); }
+.dark-now .theme svg { rotate: 180deg; }
+.lead h1 { font: 500 46px/1.1 var(--figure); letter-spacing: -.01em; overflow-wrap: anywhere; }
+
+main { flex: 1 0 auto; }
+footer { flex: none; padding-block: 22px 26px; color: var(--dim); font: 500 14px/1.6 var(--figure); transition: padding var(--move); }
+
+/* The tool of each page: it rests on the lower edge of the field. */
+.dock { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px 18px; min-height: 68px; margin-top: -34px; padding: 10px; border-radius: 22px; background: var(--sheet); box-shadow: var(--float); view-transition-name: dock; }
+.dock pre { flex: 1; min-width: 0; padding: 6px 4px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What follows the dock lies above its shadow. */
+.dock ~ * { position: relative; z-index: 1; }
+.sheet { padding: 22px 24px; border-radius: 22px; background: var(--sheet); box-shadow: var(--rest); }
+
+/* Search with suggestions. */
+.finder { position: relative; }
+.finder > .icon { position: absolute; z-index: 1; left: 14px; top: 50%; translate: 0 -50%; color: var(--dim); pointer-events: none; }
+.finder input { width: 100%; border: 0; border-radius: 99px; outline-offset: 2px; background: var(--sheet); color: var(--ink); transition: box-shadow var(--quick); }
+.finder input:focus-visible { border-radius: 99px; }
+.finder input::placeholder { color: var(--dim); opacity: 1; }
+.finder input::-webkit-search-cancel-button { display: none; }
+.finder kbd { position: absolute; right: 14px; top: 50%; translate: 0 -50%; padding: 1px 9px; border-radius: 7px; background: var(--soft); color: var(--dim); font: 13px/1.6 var(--mono); pointer-events: none; }
+.finder input:focus ~ kbd { display: none; }
+.hits { position: absolute; z-index: 20; inset: calc(100% + 10px) 0 auto; overflow: hidden; padding: 8px; border-radius: 20px; background: var(--sheet); color: var(--ink); box-shadow: var(--float); transform-origin: top; animation: open 180ms var(--ease); }
+.hits p { padding: 8px 14px; color: var(--dim); font-size: 14px; }
+.hits p.top { padding-bottom: 4px; font-size: 13px; }
+.hits a { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; min-height: 42px; padding: 8px 14px; border-radius: 12px; color: var(--ink); text-decoration: none; font: 500 17px/1.5 var(--figure); }
+.hits a span { color: var(--dim); font-size: 15px; font-variant-numeric: tabular-nums; }
+.hits [aria-selected="true"] a { background: var(--wash); }
+.hits mark { background: none; color: var(--accent); }
+@keyframes open { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+
+/* Round buttons that hold one icon. */
+.do { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent); transition: background var(--quick), color var(--quick), scale var(--quick); }
+.do:hover { background: var(--wash); }
+.do:active { scale: .9; }
+.do:focus-visible { border-radius: 50%; }
+.do.done { color: var(--accent); }
+.do.done .icon, .do.failed .icon { animation: pop 260ms var(--spring); }
+.do.failed { color: var(--more); }
+.dock .copy { width: 48px; height: 48px; border-radius: 14px; background: var(--deep); color: var(--mint); }
+.dock .copy:hover { background: light-dark(#0b4550, #1a4c59); }
+.dock .copy.done { background: var(--mint); color: var(--deep); }
+@keyframes pop { from { scale: .4; } }
+
+/* Switches between a few choices: the chosen one is raised. */
+.tabs { display: flex; flex: none; gap: 2px; padding: 4px; border-radius: 14px; background: var(--soft); }
+.tabs button { min-height: 40px; padding: 2px 16px; border: 0; border-radius: 10px; background: none; color: var(--dim); font-size: 14px; transition: background var(--quick), box-shadow var(--quick); }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-pressed="true"] { background: light-dark(#ffffff, #27383f); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px var(--shade-far); }
+
+/* Tables: right-aligned figures, one quiet rule per row. */
+table { width: 100%; border-collapse: separate; border-spacing: 0; }
+th { padding: 8px 12px; color: var(--dim); font-size: 13px; font-weight: 500; text-align: right; white-space: nowrap; }
+td { height: 46px; padding: 6px 12px; border-top: 1px solid var(--line); font: 500 16px/1.4 var(--figure); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead td { height: auto; border: 0; }
+tbody tr > * { transition: background var(--quick); }
+tbody tr:hover > *, tbody tr.on > * { background: var(--soft); }
+/* A highlighted row is one rounded shape, without the rules around it. */
+tbody tr:is(:hover, .on, :has(.tick:checked)) > :first-child { border-radius: 12px 0 0 12px; }
+tbody tr:is(:hover, .on, :has(.tick:checked)) > :last-child { border-radius: 0 12px 12px 0; }
+tbody tr:first-child > *, tbody tr:is(:hover, .on, :has(.tick:checked)) > *, tbody tr:is(:hover, .on, :has(.tick:checked)) + tr > * { border-top-color: transparent; }
+td a { color: var(--ink); text-decoration: none; }
+tr:hover td a, tr.on td a { color: var(--accent); }
+.dim, td.dim { color: var(--dim); }
+
+@media (max-width: 720px) {
+  .wrap { width: calc(100% - 40px); }
+  .field { margin: 8px 8px 0; }
+  .field::before, .field::after { border-radius: 24px; }
+  main.wrap, footer.wrap { width: calc(100% - 24px); }
+  footer.wrap { padding-inline: 8px; }
+  .bar { min-height: 60px; }
+  .bar .brand { margin-right: 0; }
+  .lead h1 { font-size: 34px; }
+  .sheet { padding: 16px; border-radius: 20px; }
+  th, td { padding-inline: 8px; }
+  .dock:has(pre) { flex-wrap: wrap; }
+  .dock pre { order: 1; flex-basis: 100%; padding: 2px 8px 8px; font-size: 13.5px; }
+  .dock .tabs { margin-right: auto; }
+}
+@media (pointer: coarse) {
+  .tabs button, .do, .theme { min-height: 44px; min-width: 44px; }
+  td { height: 50px; }
+  .finder kbd { display: none; }
+}
+
+@view-transition { navigation: auto; }
+/* Short on purpose: the browser drops clicks while a page transition runs. */
+::view-transition-group(*) { animation-duration: 200ms; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; }
+/* A new theme spreads from its button. */
+.switching :is(.field, h1, .dock), .switching .field::before { view-transition-name: none !important; }
+.switching::view-transition-old(root) { animation: none; }
+.switching::view-transition-new(root) { animation: spread 420ms cubic-bezier(.5, 0, .3, 1); mix-blend-mode: normal; }
+@keyframes spread { from { clip-path: circle(0 at var(--from)); } to { clip-path: circle(150vmax at var(--from)); } }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  *, ::before, ::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
+
+.lead { padding-block: 44px 98px; }
+.lead .finder { max-width: 760px; margin-inline: auto; }
+.lead .finder > .icon { left: 26px; width: 24px; height: 24px; }
+.lead .finder input { height: 72px; padding: 0 72px 0 66px; font: 500 22px/1 var(--figure); box-shadow: 0 0 0 0 rgb(143 240 217 / 0), 0 20px 50px -16px rgb(0 0 0 / .6); }
+.lead .finder input:focus { outline: 0; box-shadow: 0 0 0 5px rgb(143 240 217 / .3), 0 20px 50px -16px rgb(0 0 0 / .6); }
+.lead .finder kbd { right: 26px; }
+.recent { margin-top: 44px; }
+.recent header { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 14px; }
+.recent header a { text-decoration: none; }
+.recent header a:hover { text-decoration: underline; }
+.first { display: block; margin: 72px auto 0; min-height: 48px; padding: 0 28px; border: 0; border-radius: 99px; background: var(--accent); color: var(--sheet); font-weight: 600; box-shadow: var(--lift); }
+.first:hover { background: var(--press); }
+
+/* One card per project. Its floor is the size of its last versions. */
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+.parcel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 2px 12px; height: 148px; padding: 18px 20px; overflow: hidden; border-radius: 22px; background: var(--sheet); color: var(--ink); text-decoration: none; box-shadow: var(--rest); transition: translate var(--move), box-shadow var(--move); }
+a.parcel:hover { translate: 0 -5px; box-shadow: var(--lift); }
+a.parcel:active { translate: 0 -1px; }
+.parcel:focus-visible { border-radius: 22px; }
+.parcel b { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 20px/1.4 var(--figure); }
+.parcel .n { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; padding: 1px 10px; border-radius: 99px; background: var(--wash); color: var(--accent); font-weight: 600; font-size: 14.5px; }
+.parcel time { color: var(--dim); font-size: 13.5px; }
+.parcel svg { position: absolute; inset: auto 0 0; width: 100%; height: 58px; animation: unroll 700ms var(--ease) backwards; }
+.parcel .under { fill: var(--wash); transition: fill var(--move); }
+.parcel .run { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+a.parcel:hover .under { fill: color-mix(in srgb, var(--accent) 24%, var(--sheet)); }
+@keyframes unroll { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.parcel.wait { animation: breathe 1.4s ease-in-out infinite alternate; }
+@keyframes breathe { to { opacity: .45; } }
+footer { display: flex; justify-content: space-between; gap: 20px; }
+@media (max-width: 720px) {
+  .lead { padding-block: 18px 66px; }
+  .lead .finder input { height: 58px; padding: 0 24px 0 54px; font-size: 18px; }
+  .lead .finder > .icon { left: 20px; }
+  .recent { margin-top: 30px; }
+  .shelf { gap: 12px; }
+  .parcel { height: 128px; }
+}
+</style>
+</head>
+<body data-simple="{{SIMPLE}}">
+<header class="field">
+  <nav class="bar wrap">
+    <a class="brand" href="#"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="8" fill="#8ff0d9"/><path d="M4 20h6v-6h6V8h6" fill="none" stroke="#062a33" stroke-width="3"/></svg><span>Python 包索引</span></a>
+    <a href="{{SIMPLE}}">全部项目</a>
+    <button class="theme" type="button" hidden><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 2a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+  </nav>
+  <div class="lead wrap">
+    <h1 class="away"><label for="q">查找 Python 包</label></h1>
+    <form class="finder" action="{{SIMPLE}}" role="search">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l4.5 4.5"/></svg>
+      <input id="q" name="q" type="search" placeholder="查找包" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <kbd aria-hidden="true">/</kbd>
+    </form>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="dock"><pre>pip config set global.index-url {{URL}}simple/</pre></div>
+  <section class="recent" hidden></section>
+</main>
+<footer class="wrap"><span>pypiserver {{VERSION}}</span><span><span id="projects"></span>{{NUMPKGS}} 个文件</span></footer>
+<p id="say" class="away" role="status"></p>
+
+<script>
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const $ = (selector, from = document) => from.querySelector(selector);
+
+  // Build elements, never markup strings: names and metadata come from uploads.
+  const fill = (node, props, kids) => {
+    for (const [key, value] of Object.entries(props)) {
+      if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+      else if (value === true) node.setAttribute(key, "");
+      else if (value !== false && value != null) node.setAttribute(key, value);
+    }
+    node.append(...kids.flat(2).filter((kid) => kid != null && kid !== false));
+    return node;
+  };
+  const h = (tag, props = {}, ...kids) => fill(document.createElement(tag), props, kids);
+  const svg = (tag, props = {}, ...kids) => fill(document.createElementNS("http://www.w3.org/2000/svg", tag), props, kids);
+  const saved = (box) => ({
+    get(key) { try { return JSON.parse(box().getItem(key)); } catch { return null; } },
+    set(key, value) { try { box().setItem(key, JSON.stringify(value)); } catch {} },
+  });
+  const store = saved(() => localStorage), session = saved(() => sessionStorage);
+  const icons = {
+    copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+    check: "M5 12.5l4.5 4.5L19 7.5",
+    cross: "M6 6l12 12M18 6L6 18",
+    down: "M12 4v11M7 10.5l5 5 5-5M5 20h14",
+    hash: "M9.5 4l-2 16M16.5 4l-2 16M5 9h15M4 15h15",
+    find: "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l4.5 4.5",
+  };
+  const icon = (name) => svg("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: icons[name] }));
+  const say = (text) => { $("#say").textContent = text; };
+  const normal = (name) => name.trim().toLowerCase().replace(/[-_.]+/g, "-");
+
+  /* ---------- Theme ---------- */
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () => (root.dataset.theme || (system.matches ? "dark" : "light")) === "dark";
+  const toggle = $(".theme");
+  const showTheme = () => {
+    root.classList.toggle("dark-now", isDark());
+    toggle.title = isDark() ? "切换到浅色主题" : "切换到深色主题";
+    toggle.setAttribute("aria-label", toggle.title);
+  };
+  toggle.hidden = false;
+  showTheme();
+  system.addEventListener("change", showTheme);
+  toggle.addEventListener("click", () => {
+    const change = () => {
+      root.dataset.theme = isDark() ? "light" : "dark";
+      try { localStorage.setItem("theme", root.dataset.theme); } catch {}
+      showTheme();
+    };
+    if (!document.startViewTransition || calm.matches) return change();
+    const { left, top, width, height } = toggle.getBoundingClientRect();
+    root.style.setProperty("--from", `${left + width / 2}px ${top + height / 2}px`);
+    root.classList.add("switching");
+    document.startViewTransition(change).finished.finally(() => root.classList.remove("switching"));
+  });
+
+  /* ---------- Light on the field ---------- */
+  const field = $(".field");
+  field.addEventListener("pointermove", ({ pointerType, clientX, clientY }) => {
+    if (pointerType !== "mouse" || calm.matches) return;
+    const { left, top, width, height } = field.getBoundingClientRect();
+    field.style.setProperty("--x", `${(clientX - left) / width * 100}%`);
+    field.style.setProperty("--y", `${(clientY - top) / height * 100}%`);
+  });
+  field.addEventListener("pointerleave", () => { field.style.removeProperty("--x"); field.style.removeProperty("--y"); });
+
+  /* ---------- Copying ---------- */
+  const copyText = async (text) => {
+    // The clipboard API needs HTTPS, which internal servers often lack.
+    if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(text);
+    const area = h("textarea", { style: "position:fixed;opacity:0", readonly: true });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    const done = document.execCommand("copy");
+    area.remove();
+    if (!done) throw new Error("copy refused");
+  };
+  const copyButton = (label, text, sign = "copy") => {
+    let timer;
+    const button = h("button", { type: "button", class: "do copy", title: label, "aria-label": label, onclick: async () => {
+      let done = true;
+      try { await copyText(text()); } catch { done = false; }
+      button.replaceChildren(icon(done ? "check" : "cross"));
+      button.classList.toggle("done", done);
+      button.classList.toggle("failed", !done);
+      say(done ? "已复制" : "复制失败");
+      clearTimeout(timer);
+      timer = setTimeout(() => { button.replaceChildren(icon(sign)); button.classList.remove("done", "failed"); }, 1600);
+    } }, icon(sign));
+    return button;
+  };
+  // Tabs that switch one command line between tools and remember the choice.
+  const commands = (key, choices) => {
+    const code = h("pre", { tabindex: "0" });
+    const tabs = Object.keys(choices).map((name) => h("button", { type: "button", onclick: () => { store.set(key, name); show(name); } }, name));
+    let tool = store.get(key) in choices ? store.get(key) : Object.keys(choices)[0];
+    const show = (name = tool) => {
+      tool = name;
+      // Long commands wrap, but never inside an option such as --index-url.
+      code.replaceChildren(...choices[name]().split(/(\s+)/).map((word) => word.startsWith("--") ? h("span", { style: "white-space:nowrap" }, word) : word));
+      tabs.forEach((tab) => tab.setAttribute("aria-pressed", String(tab.textContent === name)));
+    };
+    show();
+    return { show, dock: h("div", { class: "dock" }, h("div", { class: "tabs", role: "group", "aria-label": "选择工具" }, tabs), code, copyButton("复制命令", () => code.textContent)) };
+  };
+
+  /* ---------- Requests ---------- */
+  // Start without credentials so that opening a page never pops up a login box.
+  // If this page itself needed a login, the visitor has one: send it along.
+  let credentials = "omit";
+  const ask = async (url, options = {}) => {
+    const reply = await fetch(url, { ...options, credentials });
+    if (reply.status !== 401 || credentials !== "omit") return reply;
+    const here = await fetch(location.pathname, { method: "HEAD", credentials: "omit" });
+    if (here.status !== 401) return reply;
+    credentials = "same-origin";
+    return fetch(url, { ...options, credentials });
+  };
+  // A few requests at a time, so one visitor never floods the server.
+  let busy = 0;
+  const waiting = [];
+  const next = () => {
+    if (busy >= 6 || !waiting.length) return;
+    busy += 1;
+    waiting.shift()().finally(() => { busy -= 1; next(); });
+  };
+  const queue = (job) => new Promise((done, fail) => {
+    waiting.push(() => job().then(done, fail));
+    next();
+  });
+  const measure = (url) => queue(async () => {
+    const reply = await ask(url, { method: "HEAD" });
+    const date = new Date(reply.headers.get("Last-Modified"));
+    return reply.ok ? { size: Number(reply.headers.get("Content-Length")), date: isNaN(date) ? null : date } : {};
+  });
+  const bytes = (size) => !size ? "" : size < 1024 ? `${size} B` : size < 1048576 ? `${(size / 1024).toFixed(1)} KB` : size < 1073741824 ? `${(size / 1048576).toFixed(1)} MB` : `${(size / 1073741824).toFixed(1)} GB`;
+  const day = (date) => date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}` : "";
+  const stable = (version) => !/\d(a|b|c|rc|alpha|beta|pre|\.?dev)\.?\d*/i.test(version);
+  // Of the files of one version, compare like with like: the wheel for any
+  // platform if there is one, else the source archive.
+  const typical = (names) => names.find((name) => /-any\.whl$/.test(name)) || names.find((name) => !/\.(whl|egg|exe|msi)$/.test(name)) || names[0];
+
+  /* ---------- What the index knows about a project ---------- */
+  const simple = new URL(location.pathname.endsWith("/") ? "simple/" : document.body.dataset.simple, location).href;
+  const home = new URL("../", simple).href;
+  const page = (name) => `${simple}${name}/`;
+  const { protocol, hostname, host } = new URL(home);
+  const plain = protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(hostname);
+  const kept = `facts ${home}`;
+  let facts = session.get(kept);
+  if (!facts || Date.now() - facts.at > 300000) facts = { at: Date.now(), of: {} };
+  const known = (name) => facts.of[name];
+  const learn = async (name) => {
+    if (facts.of[name]) return facts.of[name];
+    const { info, releases } = await queue(async () => (await ask(`${home}${name}/json`)).json());
+    // Objects reorder whole-number keys, so trust their order only without those.
+    const order = Object.keys(releases).filter((version) => !/^\d+$/.test(version));
+    const version = stable(info.version) ? info.version : order.find(stable) || info.version;
+    const files = releases[version].map((file) => file.url.split("/packages/").pop());
+    const { size, date } = await measure(`${home}packages/${typical(files)}`).catch(() => ({}));
+    facts.of[name] = { version, size, day: day(date), versions: Object.keys(releases).length, files: Object.values(releases).flat().length };
+    return facts.of[name];
+  };
+  addEventListener("pagehide", () => session.set(kept, facts));
+
+  // Changed characters slide in, up for a later version and down for an earlier.
+  const roll = (node, value, way) => {
+    const old = node.textContent;
+    if (old === value) return;
+    if (!way || calm.matches) { node.textContent = value; return; }
+    node.replaceChildren(...[...value].map((letter, at) => {
+      const box = h("span", { style: "display:inline-block;white-space:pre" }, letter);
+      if (letter !== old[at]) box.animate([{ transform: `translateY(${way * 60}%)`, opacity: 0 }, {}], { duration: 200, delay: at * 12, easing: "cubic-bezier(.2,.7,.2,1)", fill: "backwards" });
+      return box;
+    }));
+  };
+
+  /* ---------- Search ---------- */
+  const match = (names, words) => {
+    const rank = (name) => name === words ? 0 : name.startsWith(words) ? 1 : 2;
+    return names.filter((name) => name.includes(words)).sort((one, two) => rank(one) - rank(two));
+  };
+  const marked = (name, words) => {
+    const at = words ? name.indexOf(words) : -1;
+    return at < 0 ? [name] : [name.slice(0, at), h("mark", {}, words), name.slice(at + words.length)];
+  };
+  const finder = (form, load) => {
+    const input = $("input", form), hits = h("div", { class: "hits", id: "hits", hidden: true });
+    form.append(hits);
+    fill(input, { role: "combobox", "aria-controls": "hits", "aria-expanded": "false", "aria-autocomplete": "list" }, []);
+    let shown = [], active = 0;
+    const mark = () => {
+      hits.querySelectorAll("[role=option]").forEach((item, at) => item.setAttribute("aria-selected", String(at === active)));
+      if (shown.length) input.setAttribute("aria-activedescendant", `hit-${active}`); else input.removeAttribute("aria-activedescendant");
+    };
+    const close = () => { hits.hidden = true; input.setAttribute("aria-expanded", "false"); };
+    const look = async () => {
+      const typed = input.value, words = normal(typed);
+      const names = await load();
+      if (typed !== input.value || document.activeElement !== input) return;
+      const recent = (store.get("recent") || []).filter((name) => names?.includes(name));
+      if (!words && !recent.length) return close();
+      shown = words ? match(names || [], words).slice(0, 7) : recent;
+      active = 0;
+      hits.replaceChildren(
+        ...!words ? [h("p", { class: "top" }, "最近看过")] : [],
+        shown.length
+          ? h("ul", { role: "listbox", "aria-label": words ? "匹配的项目" : "最近看过的项目" }, shown.map((name, at) => {
+            const version = h("span");
+            learn(name).then((fact) => { version.textContent = fact.version; }).catch(() => {});
+            return h("li", { role: "option", id: `hit-${at}`, onpointermove: () => { if (active !== at) { active = at; mark(); } } },
+              h("a", { href: page(name), tabindex: "-1" }, h("b", { style: "font-weight:inherit" }, marked(name, words)), version));
+          }))
+          : h("p", {}, names ? "没有匹配的项目" : "需要登录，按回车继续"));
+      hits.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+      mark();
+    };
+    input.addEventListener("input", look);
+    input.addEventListener("focus", look);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") { if (hits.hidden) input.blur(); return close(); }
+      if (hits.hidden || !shown.length || !/^Arrow(Up|Down)$/.test(event.key)) return;
+      event.preventDefault();
+      active = (active + (event.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length;
+      mark();
+    });
+    form.addEventListener("submit", (event) => {
+      if (!hits.hidden && shown.length) { event.preventDefault(); location.href = page(shown[active]); }
+      else if (!input.value.trim()) event.preventDefault();
+    });
+    document.addEventListener("pointerdown", (event) => { if (!form.contains(event.target)) close(); });
+    form.addEventListener("focusout", (event) => { if (event.relatedTarget && !form.contains(event.relatedTarget)) close(); });
+  };
+  const slash = (input) => addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+    event.preventDefault();
+    input.focus();
+    input.select();
+  });
+
+  // A project name moves between a table and the title of its own page.
+  const travel = (links) => {
+    const name = (link, value) => { if (link) ($("b", link) || link).style.viewTransitionName = value; };
+    document.addEventListener("click", (event) => { const link = event.target.closest("a"); if (links().includes(link)) name(link, "project"); });
+    addEventListener("pageshow", () => links().forEach((link) => name(link, "")));
+    addEventListener("pagereveal", (event) => {
+      const from = event.viewTransition && globalThis.navigation?.activation?.from?.url?.split("#")[0];
+      const link = from && links().find((item) => item.href === from);
+      name(link, "project");
+      event.viewTransition?.finished.finally(() => name(link, ""));
+    });
+  };
+
+
+  /* ---------- Commands ---------- */
+  const setup = commands("setup", {
+    pip: () => `pip config set global.index-url ${simple}${plain ? `\npip config set global.trusted-host ${host}` : ""}`,
+    uv: () => `[[tool.uv.index]]\nurl = "${simple}"\ndefault = true`,
+    "上传": () => `twine upload --repository-url ${home} dist/*`,
+  });
+  $(".dock").replaceWith(setup.dock);
+
+  /* ---------- Search and recent changes ---------- */
+  const loading = fetch(simple, { credentials: "omit" }).then(async (reply) => {
+    // Without credentials a protected index answers 401 instead of a login box.
+    if (!reply.ok) return null;
+    const parsed = new DOMParser().parseFromString(await reply.text(), "text/html");
+    return [...parsed.querySelectorAll("a")].filter((link) => link.getAttribute("href") === `${link.textContent}/`).map((link) => link.textContent);
+  }).catch(() => null);
+  finder($(".finder"), () => loading);
+  slash($("#q"));
+
+  document.querySelectorAll(".bar a:not(.brand), form").forEach((node) => { node[node.action ? "action" : "href"] = simple; });
+  const recent = $(".recent");
+  const ago = (date) => {
+    const passed = Math.round((new Date(day(new Date())) - new Date(date)) / 864e5);
+    return passed < 0 || passed > 30 ? date : ["今天", "昨天"][passed] || `${passed} 天前`;
+  };
+  // The size of the last few versions as steps, like the chart on the package
+  // page.
+  const sketch = async (name, card) => {
+    const { releases } = await queue(async () => (await ask(`${home}${name}/json`)).json());
+    const picks = Object.values(releases).slice(0, 12).map((files) => typical(files.map((file) => file.url.split("/packages/").pop())));
+    const kind = (file) => /-any\.whl$/.test(file) ? 1 : /\.whl$/.test(file) ? 2 : 3;
+    const alike = picks.filter((file) => kind(file) === kind(picks[0]));
+    const points = (await Promise.all(alike.map((file) => measure(`${home}packages/${file}`)))).filter((fact) => fact.size && fact.date).sort((one, two) => one.date - two.date);
+    if (!points.length) return;
+    const sizes = points.map((point) => point.size), large = Math.max(...sizes);
+    // A change below a tenth of the size should not look like a leap.
+    const span = Math.max(large - Math.min(...sizes), large * .1), small = (large + Math.min(...sizes) - span) / 2;
+    const wide = 100, high = 58, x = (at) => at * wide / points.length, y = (size) => high - 12 - (size - small) / span * (high - 16);
+    const steps = `M0 ${y(sizes[0])}${sizes.map((size, at) => `H${x(at)}V${y(size)}`).join("")}H${wide}`;
+    const label = `最近 ${points.length} 个版本的大小：${bytes(sizes[0])} 到 ${bytes(sizes.at(-1))}`;
+    card.title = label;
+    card.append(svg("svg", { viewBox: `0 0 ${wide} ${high}`, preserveAspectRatio: "none", role: "img", "aria-label": label },
+      svg("path", { class: "under", d: `${steps}V${high}H0Z` }), svg("path", { class: "run", d: steps })));
+  };
+  const list = (title, cards) => {
+    recent.replaceChildren(h("header", {}, h("h2", {}, title), h("a", { href: simple }, "全部")), h("div", { class: "shelf" }, cards));
+    recent.hidden = false;
+  };
+  const card = (name) => {
+    const fact = known(name), date = fact?.day;
+    const node = h("a", { class: "parcel", href: page(name) }, h("b", {}, name), fact ? h("span", { class: "n" }, fact.version) : null, date ? h("time", { datetime: date }, ago(date)) : null);
+    sketch(name, node).catch(() => {});
+    return node;
+  };
+  travel(() => [...recent.querySelectorAll("a.parcel")]);
+  loading.then(async (names) => {
+    if (!names) return;
+    if (!names.length) {
+      recent.replaceChildren(h("button", { type: "button", class: "first", onclick: () => setup.show("上传") }, "上传第一个包"));
+      recent.hidden = false;
+      return;
+    }
+    const count = 8;
+    $("#projects").textContent = `${names.length} 个项目，`;
+    // Finding the newest of thousands would mean asking about each of them.
+    const few = names.length <= 300;
+    const seen = (store.get("recent") || []).filter((name) => names.includes(name));
+    const some = few ? names : seen.length ? seen : names.slice(0, count);
+    const title = few ? "最近更新" : seen.length ? "最近看过" : "项目";
+    if (!some.every(known)) list(title, Array.from({ length: Math.min(count, some.length) }, () => h("div", { class: "parcel wait" })));
+    await Promise.allSettled(some.map(learn));
+    list(title, (few ? some.filter((name) => known(name)?.day).sort((one, two) => known(one).day < known(two).day ? 1 : -1) : some).slice(0, count).map(card));
+  });
+  document.body.classList.add("ready");
+})();
+</script>
+</body>
+</html>

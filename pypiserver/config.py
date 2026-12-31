@@ -34,6 +34,7 @@ import re
 import sys
 import textwrap
 import typing as t
+from html.parser import HTMLParser
 
 try:
     # `importlib_resources` is required for Python versions below 3.12
@@ -185,6 +186,48 @@ def html_file_arg(arg: t.Optional[str]) -> str:
     with open(arg, "r", encoding="utf-8") as f:
         msg = f.read()
     return msg
+
+
+class _LinkFinder(HTMLParser):
+    """Check whether a parser reaches a given link in a page."""
+
+    def __init__(self, page: str, href: str) -> None:
+        super().__init__()
+        self.href = href
+        self.found = False
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: t.Any) -> None:
+        self.found = self.found or (tag == "a" and ("href", self.href) in attrs)
+
+
+def check_simple_template(page: t.Optional[str]) -> t.Optional[str]:
+    """Refuse a page template that would hide packages from installers."""
+    if page is None:
+        return None
+    error = None
+    href = "pypiserver-link-check"
+    # Parsers disagree on malformed comments, so require a plain "-->".
+    _, opened, comment = page.split("{{LINKS}}")[0].rpartition("<!--")
+    unknown = set(re.findall(r"{{\s*[A-Z]+\s*}}", page)) - {
+        "{{LINKS}}",
+        "{{PROJECT}}",
+    }
+    if unknown:
+        error = f"has unknown placeholders: {', '.join(sorted(unknown))}"
+    elif page.count("{{LINKS}}") != 1:
+        error = "must contain {{LINKS}} exactly once"
+    # uv also reads tags inside scripts, so look at the raw text.
+    elif re.search(r"<base\b", page, re.I):
+        error = "must not contain <base>, which breaks package links"
+    elif (opened and "-->" not in comment) or not _LinkFinder(
+        page.replace("{{LINKS}}", f'<a href="{href}">x</a>'), href
+    ).found:
+        error = "hides {{LINKS}} in a comment, attribute, script or similar"
+    if error:
+        sys.exit(f"The simple template (--simple-template) {error}.")
+    return page
 
 
 def ignorelist_file_arg(arg: t.Optional[str]) -> t.List[str]:
@@ -480,6 +523,16 @@ def get_parser() -> argparse.ArgumentParser:
         ),
     )
     run_parser.add_argument(
+        "--simple-template",
+        metavar="HTML_FILE",
+        type=html_file_arg,
+        help=(
+            "Use HTML_FILE as the page around the links on /simple/ and "
+            "/simple/PROJECT/. It must contain {{LINKS}} once. {{PROJECT}} "
+            "is the project name, or empty on /simple/."
+        ),
+    )
+    run_parser.add_argument(
         "--cache-control",
         metavar="AGE",
         type=int,
@@ -754,6 +807,7 @@ class RunConfig(_ConfigCommon):
         server_base_url: str,
         auther: t.Optional[t.Callable[[str, str], bool]] = None,
         auto_subdir: bool = False,
+        simple_template: t.Optional[str] = None,
         **kwargs: t.Any,
     ) -> None:
         """Construct a RuntimeConfig."""
@@ -769,6 +823,7 @@ class RunConfig(_ConfigCommon):
         self.server_method = server_method
         self.overwrite = overwrite
         self.welcome_msg = welcome_msg
+        self.simple_template = check_simple_template(simple_template)
         self.cache_control = cache_control
         self.log_req_frmt = log_req_frmt
         self.log_res_frmt = log_res_frmt
@@ -796,6 +851,7 @@ class RunConfig(_ConfigCommon):
             "overwrite": namespace.overwrite,
             "auto_subdir": namespace.auto_subdir,
             "welcome_msg": namespace.welcome,
+            "simple_template": namespace.simple_template,
             "cache_control": namespace.cache_control,
             "log_req_frmt": namespace.log_req_frmt,
             "log_res_frmt": namespace.log_res_frmt,

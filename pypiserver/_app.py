@@ -35,6 +35,7 @@ from .bottle_wrapper import (
     Bottle,
     FileUpload,
     HTTPError,
+    html_escape,
     redirect,
     request,
     response,
@@ -474,10 +475,22 @@ def _representation(text):
     return body, '"' + hashlib.blake2b(body, digest_size=16).hexdigest() + '"'
 
 
+def _fill_page(links, project=""):
+    # The server writes the links, so a custom page never handles URLs or hashes.
+    rows = """% for text, href in links:
+        <a href="{{href}}">{{text}}</a><br>
+% end
+"""
+    page = config.simple_template.replace("{{PROJECT}}", html_escape(project))
+    return page.replace("{{LINKS}}", template(rows, links=links))
+
+
 def _render_index(backend):
     links = sorted(backend.get_projects())
     if metrics is not None:
         metrics.set("project_count", len(links))
+    if config.simple_template is not None:
+        return _fill_page([(p, f"{p}/") for p in links])
     tmpl = """<!DOCTYPE html>
 <html lang="en">
     <head>
@@ -621,6 +634,8 @@ def simple(project):
 def _render_project(project, base, files):
     ordered = sorted(files, key=lambda x: (parse_version(x[1]), x[0]))
     links = _package_links(ordered, base, project_page=True)
+    if config.simple_template is not None:
+        return _fill_page(links, project)
     tmpl = """<!DOCTYPE html>
 <html lang="en">
     <head>
