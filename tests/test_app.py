@@ -784,6 +784,46 @@ def test_simple_template_keeps_links_and_validators(tmp_path, backend):
                 proxy.backend.cache_manager.close()
 
 
+@pytest.mark.parametrize("backend", ["simple-dir", "cached-dir"])
+def test_simple_template_is_not_sent_to_installers(tmp_path, backend):
+    from pypiserver import app
+
+    (tmp_path / "demo-1.zip").write_text("demo")
+    options = dict(roots=[tmp_path], backend_arg=backend)
+    page = "<h1>custom</h1>{{LINKS}}"
+    apps = [app(**options), app(**options, simple_template=page)]
+    default, custom = map(webtest.TestApp, apps)
+    installers = (
+        "application/vnd.pypi.simple.v1+json, "
+        "application/vnd.pypi.simple.v1+html; q=0.1, text/html; q=0.01"
+    )
+    try:
+        for url in ("/simple/", "/simple/demo/"):
+            plain = default.get(url)
+            assert "Vary" not in plain.headers
+            # Take turns, so that a cached page cannot reach the other side.
+            for _ in range(2):
+                for accept in ("text/html,*/*;q=0.8", "*/*", None):
+                    headers = {"Accept": accept} if accept else {}
+                    resp = custom.get(url, headers=headers)
+                    resp.mustcontain("<h1>custom</h1>")
+                    assert resp.headers["Vary"] == "Accept"
+                headers = {"Accept": installers}
+                resp = custom.get(url, headers=headers)
+                assert resp.body == plain.body
+                assert resp.headers["Vary"] == "Accept"
+                if etag := resp.headers.get("ETag"):
+                    assert etag == plain.headers["ETag"]
+                    known = {"If-None-Match": etag}
+                    custom.get(url, headers={**headers, **known}, status=304)
+                    custom.get(url, headers=known, status=200)
+    finally:
+        if backend == "cached-dir":
+            for application in apps:
+                proxy = application._pypiserver_config.backend
+                proxy.backend.cache_manager.close()
+
+
 def test_modern_theme_renders_with_every_link(tmp_path):
     from pypiserver import app
 

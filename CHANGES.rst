@@ -9,10 +9,12 @@ Changelog
 
 - Use ``pypi-server run --simple-template HTML_FILE`` to customize the pages
   under ``/simple/``. The server still writes the package links and refuses to
-  start with a template that would hide them from installers.
+  start with a template that would hide them from installers. Installers that name
+  the index media types in ``Accept`` still get the short default page.
 - Add ready-made pages in ``themes/modern`` with search, light and dark themes, a
   sortable project table, package details, a package size chart and downloads of
-  one file or of many files at once.
+  one file or of many files as one ZIP archive. They are built with Vue, Tailwind
+  CSS and daisyUI, and need neither Node.js nor other servers at run time.
 - Do not create a Gunicorn control socket in the container, whose home directory
   may not be writable.
 

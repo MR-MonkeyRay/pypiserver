@@ -443,10 +443,22 @@ def handle_rpc():
 @auth("list")
 def simpleindex():
     backend = config.backend
+    custom = _custom_page()
     revision = backend.project_revision()
     if revision is None:
-        return _render_index(backend)
-    return _conditional(*_cached_index(backend, revision))
+        return _render_index(backend, custom)
+    return _conditional(*_cached_index(backend, revision, custom))
+
+
+def _custom_page():
+    """Tell whether this request gets the custom page around the links."""
+    if config.simple_template is None:
+        return False
+    response.set_header("Vary", "Accept")
+    # Installers name the index media types, which browsers never do. They only
+    # need the links, so spare them the styles and scripts of a custom page.
+    accept = request.headers.get("Accept", "").lower()
+    return "application/vnd.pypi.simple" not in accept
 
 
 def _conditional(body, etag):
@@ -464,10 +476,10 @@ def _conditional(body, etag):
     return body
 
 
-@lru_cache(maxsize=1)
-def _cached_index(backend, revision):
+@lru_cache(maxsize=2)
+def _cached_index(backend, revision, custom):
     # A content validator also works when the next request hits another worker.
-    return _representation(_render_index(backend))
+    return _representation(_render_index(backend, custom))
 
 
 def _representation(text):
@@ -485,11 +497,11 @@ def _fill_page(links, project=""):
     return page.replace("{{LINKS}}", template(rows, links=links))
 
 
-def _render_index(backend):
+def _render_index(backend, custom):
     links = sorted(backend.get_projects())
     if metrics is not None:
         metrics.set("project_count", len(links))
-    if config.simple_template is not None:
+    if custom:
         return _fill_page([(p, f"{p}/") for p in links])
     tmpl = """<!DOCTYPE html>
 <html lang="en">
@@ -626,16 +638,21 @@ def simple(project):
                 response.set_header("Cache-Control", "no-store")
                 return redirect(location)
         return HTTPError(404, f"Not Found ({normalized} does not exist)\n\n")
-    return _project_page(
-        _render_project, project, request_fullpath(request), files
-    )
+    render = _render_custom_project if _custom_page() else _render_project
+    return _project_page(render, project, request_fullpath(request), files)
+
+
+def _project_links(base, files):
+    ordered = sorted(files, key=lambda x: (parse_version(x[1]), x[0]))
+    return _package_links(ordered, base, project_page=True)
+
+
+def _render_custom_project(project, base, files):
+    return _fill_page(_project_links(base, files), project)
 
 
 def _render_project(project, base, files):
-    ordered = sorted(files, key=lambda x: (parse_version(x[1]), x[0]))
-    links = _package_links(ordered, base, project_page=True)
-    if config.simple_template is not None:
-        return _fill_page(links, project)
+    links = _project_links(base, files)
     tmpl = """<!DOCTYPE html>
 <html lang="en">
     <head>

@@ -58,3 +58,4 @@ rc/
 .tmp/
 # Personal deployment overrides
 /docker-compose.pypiserver-*.yml
+node_modules/

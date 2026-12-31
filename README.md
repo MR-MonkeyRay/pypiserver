@@ -1416,7 +1416,8 @@ pypi-server run --welcome home.html --simple-template simple.html ./packages
 
 The [`themes/modern`](themes/modern) directory has a ready-made pair of pages in
 Chinese, with search, a light and a dark theme, a sortable project table, package
-details, a chart of how the size of a package changed, and downloads:
+details, project descriptions, a chart of how the size of a package changed, and
+downloads:
 
 ```shell
 pypi-server run --welcome themes/modern/welcome.html \
@@ -1430,8 +1431,19 @@ dependencies. Expect these in your access log; only the last one counts in the
 download metrics. Dates are the modification times of the files on the server.
 
 On a package page, tick files, whole versions, or a platform or Python version in
-the table of builds, then download them together. Each file arrives on its own, so
-the browser may ask once whether this site may download several files.
+the table of builds, then download them together as one ZIP archive. The browser
+puts the archive together in memory, so more than 1.5 GB arrives file by file.
+
+The two pages are built from [`themes/modern/src`](themes/modern/src) with Vue,
+Tailwind CSS, daisyUI and a few other libraries, listed with their licenses in
+[`LICENSES.txt`](themes/modern/LICENSES.txt). The server only needs the built
+pages. To change them, edit the sources and build again with Node.js 22 or later:
+
+```shell
+cd themes/modern
+npm ci
+npm run build
+```
 
 To write your own, start from something like this `simple.html`:
 
@@ -1458,6 +1470,8 @@ To write your own, start from something like this `simple.html`:
 The server fills in `{{LINKS}}` with one `<a>` per project or file, so download
 URLs and hashes stay correct. Style the links with CSS, or rearrange them in the
 browser with an inline script. Everything else in the file is sent unchanged.
+Current versions of pip and uv get the short default page instead, because their
+`Accept` header names the media types of a package index.
 
 - Restart the server after editing a file.
 - Put CSS and scripts inside the page: pypiserver does not serve other files.

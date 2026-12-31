@@ -1,0 +1,9 @@
+<body data-simple="{{SIMPLE}}" data-version="{{VERSION}}" data-files="{{NUMPKGS}}">
+<div id="plain">
+  <header class="field">
+    <nav class="wrap flex min-h-18 items-center gap-6"><b>Python 包索引</b><a class="link" href="{{SIMPLE}}">全部项目</a></nav>
+    <form class="wrap pt-6 pb-20" action="{{SIMPLE}}" role="search"><input class="input input-lg w-full text-base-content" name="q" type="search" placeholder="查找包" aria-label="查找包"></form>
+  </header>
+  <main class="wrap"><pre class="dock-sheet p-5 font-mono text-sm whitespace-pre-wrap wrap-anywhere">pip config set global.index-url {{URL}}simple/</pre></main>
+  <footer class="wrap mt-auto flex justify-between py-6 text-sm text-dim"><span>pypiserver {{VERSION}}</span><span>{{NUMPKGS}} 个文件</span></footer>
+</div>
