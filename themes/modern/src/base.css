@@ -1214,6 +1214,11 @@ body:not([data-project=""]) .in-index {
   gap: 6px;
 }
 
+.main-content:has(.directory-controls) { container-type: inline-size; }
+@container (max-width: 692px) {
+  .directory-controls .mobile-sort { display: inline-flex; }
+}
+
 .directory-controls,
 .directory-compact,
 .directory-pages:not([hidden]) {
