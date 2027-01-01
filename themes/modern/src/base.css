@@ -2137,7 +2137,24 @@ body:not([data-project=""]) .in-index {
 }
 
 @media (pointer: coarse) {
-  .cmd-tab, .cmd-copy-btn { min-height: 44px; }
+  .cmd-tab, .cmd-copy-btn, .ctrl-select, .ver-search, .ver-stable,
+  .rail-order, .rail-fold, .rail-close-btn, .rail-clear-btn, .rail-pkg-link,
+  .group-more, .rail-pkg-list summary, .rail-shortcuts summary, .btn-hash,
+  .btn-ghost, .link-btn, .mobile-menu-btn, .pkg-pin, .util-capsule-btn,
+  .util-icon-btn, .ver-copy-link, .file-filter-select, .file-filter-name,
+  .directory-compact, .th-sort-btn, .lang-opt { min-height: 44px; }
+  .rail-fold, .rail-close-btn, .util-icon-btn, .pkg-pin, .ver-copy-link,
+  .directory-pages button { min-width: 44px; }
+  .file-filter-name, .ver-search, .rail-search-input { font-size: 16px; }
+  .file-filter-name { flex-basis: 100%; }
+  .ver-search { flex: 1 1 100%; }
+  .rail-search-input { min-height: 44px; }
+  .file-row { padding-inline: 10px; }
+  .ver-card-meta { gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+  .ver-card-head { padding-left: 10px; }
+  .ver-card-title { min-width: 72px; }
+  .rail-sec-head { padding-inline: 2px; }
+  .rail-sec-count { padding-inline: 4px; }
   .btn-dl {
     width: 44px;
     height: 44px;
