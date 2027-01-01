@@ -11,6 +11,7 @@ import xmlrpc.client as xmlrpclib
 import zipfile
 from collections import OrderedDict, defaultdict, namedtuple
 from contextlib import ExitStack
+from datetime import datetime, timezone
 from functools import lru_cache
 from io import BytesIO
 from itertools import chain, islice
@@ -24,6 +25,7 @@ import defusedxml.minidom
 import multipart
 from defusedxml.common import DefusedXmlException
 from packaging.utils import InvalidName
+from packaging.version import InvalidVersion, Version
 
 from pypiserver.config import RunConfig
 
@@ -47,6 +49,7 @@ from .pkg_helpers import (
     guess_pkgname_and_version,
     normalize_pkgname_for_url,
     parse_version,
+    wheel_file_re,
 )
 
 log = logging.getLogger(__name__)
@@ -100,11 +103,15 @@ class auth:
     def __call__(self, method):
         def protector(*args, **kwargs):
             if self.action in config.authenticate:
-                if not request.auth or request.auth[1] is None:
-                    raise HTTPError(
-                        401, headers={"WWW-Authenticate": 'Basic realm="pypi"'}
-                    )
-                if not config.auther(*request.auth):
+                credentials = request.auth
+                if not credentials or credentials[1] is None:
+                    headers = {"Cache-Control": "no-store"}
+                    # Don't prompt for credentials during background reads.
+                    if request.method in ("GET", "HEAD") and request.is_xhr:
+                        raise HTTPError(403, headers=headers)
+                    headers["WWW-Authenticate"] = 'Basic realm="pypi"'
+                    raise HTTPError(401, headers=headers)
+                if not config.auther(*credentials):
                     raise HTTPError(403)
             return method(*args, **kwargs)
 
@@ -149,15 +156,14 @@ def favicon():
 
 @app.route("/")
 def root():
-    parsed = urlparse(request.urlparts.scheme + "://" + request.urlparts.netloc)
-    fp = parsed.path.rstrip("/") + "/" + request.fullpath.lstrip("/")
+    fp = request_fullpath(request)
 
     # Ensure template() does not consider `msg` as filename!
     msg = config.welcome_msg + "\n"
     count = config.backend.package_count()
     if metrics is not None:
         metrics.set("package_count", count)
-    return template(
+    body = template(
         msg,
         URL=request.url.rstrip("/") + "/",
         VERSION=__version__,
@@ -165,6 +171,7 @@ def root():
         PACKAGES=fp.rstrip("/") + "/packages/",
         SIMPLE=fp.rstrip("/") + "/simple/",
     )
+    return _conditional(_representation(body), public=True, forwarded=True)
 
 
 _bottle_upload_filename_re = re.compile(r"[a-z0-9_.!+-]+", re.I)
@@ -446,55 +453,172 @@ def simpleindex():
     custom = _custom_page()
     revision = backend.project_revision()
     if revision is None:
-        return _render_index(backend, custom)
-    return _conditional(*_cached_index(backend, revision, custom))
+        page = _render_index(backend, custom)
+    else:
+        page = _cached_index(backend, revision, custom)
+    return _conditional(page)
+
+
+def _file_stat(pkg):
+    if pkg is None or pkg.fn is None:
+        return None
+    try:
+        stat = os.stat(pkg.fn)
+    except OSError:
+        return None
+    return stat.st_size, stat.st_mtime
+
+
+def _set_file_facts(entry, facts):
+    if facts is not None:
+        size, mtime = facts
+        timestamp = datetime.fromtimestamp(mtime, timezone.utc)
+        entry["size"] = size
+        entry["upload_time_iso_8601"] = timestamp.isoformat(
+            timespec="microseconds"
+        ).replace("+00:00", "Z")
+
+
+def _representative(packages, version):
+    source = first = None
+    for pkg in packages:
+        if pkg.version != version:
+            continue
+        name = pkg.relfn.lower()
+        if name.endswith(".asc"):
+            continue
+        if name.endswith("-any.whl"):
+            return pkg
+        if first is None:
+            first = pkg
+        if source is None and not name.endswith(
+            (".whl", ".egg", ".exe", ".msi")
+        ):
+            source = pkg
+    return source or first
+
+
+def _latest_version(versions):
+    if len(versions) == 1:
+        return next(iter(versions))
+    ordered = sorted(versions, key=parse_version, reverse=True)
+    for version in ordered:
+        # Wheel build tags belong in release keys, not in PEP 440 checks.
+        release = version
+        if "-" in version:
+            filename = os.path.basename(versions[version]).removesuffix(".asc")
+            if wheel := wheel_file_re.match(filename):
+                release = wheel["ver"]
+        try:
+            if not Version(release).is_prerelease:
+                return version
+        except InvalidVersion:
+            return version
+    return ordered[0]
+
+
+@app.route("/projects.json")
+@auth("list")
+def projects_json():
+    response.content_type = "application/json"
+    if request.query.get("names") == "1":
+        names = sorted(config.backend.get_projects())
+        return _conditional(_representation(dumps({"names": names})))
+
+    projects = defaultdict(list)
+    for pkg in config.backend.get_all_packages():
+        projects[pkg.pkgname_norm].append(pkg)
+    result = {}
+    for name in sorted(projects):
+        packages = projects[name]
+        versions = {pkg.version: pkg.relfn for pkg in packages}
+        version = _latest_version(versions)
+        entry = {"version": version, "versions": len(versions)}
+        _set_file_facts(entry, _file_stat(_representative(packages, version)))
+        result[name] = entry
+    return _conditional(_representation(dumps({"projects": result})))
 
 
 def _custom_page():
-    """Tell whether this request gets the custom page around the links."""
+    """Select the template before looking up a cached representation."""
     if config.simple_template is None:
-        return False
+        return None
     response.set_header("Vary", "Accept")
     # Installers name the index media types, which browsers never do. They only
     # need the links, so spare them the styles and scripts of a custom page.
     accept = request.headers.get("Accept", "").lower()
-    return "application/vnd.pypi.simple" not in accept
+    if "application/vnd.pypi.simple" in accept:
+        return None
+    return config.simple_template
 
 
-def _conditional(body, etag):
-    response.set_header("ETag", etag)
-    response.set_header("Cache-Control", "private, no-cache")
+def _conditional(page, *, public=False, forwarded=False):
+    response.set_header("ETag", page.etag)
+    private = not public and "list" in config.authenticate
+    visibility = "private" if private else "public"
+    response.set_header("Cache-Control", f"{visibility}, no-cache")
+    if forwarded:
+        # Vary even when no proxy headers were supplied on this request.
+        vary = response.headers.get("Vary")
+        fields = "X-Forwarded-Host, X-Forwarded-Prefix, X-Forwarded-Proto"
+        response.set_header("Vary", f"{vary}, {fields}" if vary else fields)
+    if _etag_matches(page.etag):
+        response.status = 304
+        return b""
+    if len(page.parts) == 1:
+        return page.parts[0]
+    # Avoid Bottle joining the whole template, including for HEAD requests.
+    response.content_length = sum(map(len, page.parts))
+    return iter(page.parts)
+
+
+def _etag_matches(etag):
     validators = request.headers.get("If-None-Match", "").strip()
-    if validators == "*" or any(
+    return validators == "*" or any(
         match[1] == etag
         for match in re.finditer(
             r'(?:^|,)\s*(?:W/)?("[^"]*")\s*(?=,|$)', validators
         )
-    ):
-        response.status = 304
-        return b""
-    return body
+    )
 
 
 @lru_cache(maxsize=2)
 def _cached_index(backend, revision, custom):
     # A content validator also works when the next request hits another worker.
-    return _representation(_render_index(backend, custom))
+    return _render_index(backend, custom)
 
 
-def _representation(text):
+_Page = namedtuple("_Page", "parts etag size")
+
+
+def _representation(text, custom=None, project=""):
     body = text.encode("utf-8")
-    return body, '"' + hashlib.blake2b(body, digest_size=16).hexdigest() + '"'
+    parts = _fill_page(custom, project, body) if custom else (body,)
+    digest = hashlib.blake2b(digest_size=16)
+    for part in parts:
+        digest.update(part)
+    # Only the dynamic bytes count against the per-project cache budget.
+    return _Page(parts, f'"{digest.hexdigest()}"', len(body))
 
 
-def _fill_page(links, project=""):
-    # The server writes the links, so a custom page never handles URLs or hashes.
-    rows = """% for text, href in links:
-        <a href="{{href}}">{{text}}</a><br>
-% end
-"""
-    page = config.simple_template.replace("{{PROJECT}}", html_escape(project))
-    return page.replace("{{LINKS}}", template(rows, links=links))
+@lru_cache(maxsize=1)
+def _custom_template_parts(page):
+    return re.split(rb"({{PROJECT}}|{{LINKS}})", page.encode("utf-8"))
+
+
+def _fill_page(page, project, links):
+    parts = _custom_template_parts(page).copy()
+    escaped = html_escape(project).encode("utf-8")
+    for i in range(1, len(parts), 2):
+        parts[i] = links if parts[i] == b"{{LINKS}}" else escaped
+    return parts
+
+
+def _link_rows(links):
+    return "".join(
+        f'        <a href="{html_escape(href)}">{html_escape(text)}</a><br>\n'
+        for text, href in links
+    )
 
 
 def _render_index(backend, custom):
@@ -502,7 +626,7 @@ def _render_index(backend, custom):
     if metrics is not None:
         metrics.set("project_count", len(links))
     if custom:
-        return _fill_page([(p, f"{p}/") for p in links])
+        return _representation(_link_rows((p, f"{p}/") for p in links), custom)
     tmpl = """<!DOCTYPE html>
 <html lang="en">
     <head>
@@ -518,7 +642,7 @@ def _render_index(backend, custom):
     </body>
 </html>
     """
-    return template(tmpl, links=links)
+    return _representation(template(tmpl, links=links))
 
 
 # Only fast-path ordinary package names. Keep urljoin's handling of URL
@@ -564,9 +688,9 @@ _page_bytes = 0
 _page_budget = 8 * 1024 * 1024
 
 
-def _project_page(render, project, base, files):
+def _project_page(render, project, base, files, custom=None):
     global _page_bytes
-    key = render, project, base
+    key = render, project, base, custom
     with _pages_lock:
         entry = _pages.get(key)
         if entry is not None:
@@ -574,22 +698,21 @@ def _project_page(render, project, base, files):
     if entry is not None and entry[0] == files:
         if metrics is not None:
             metrics.add("page_hits")
-        return _conditional(*entry[1])
+        return _conditional(entry[1], forwarded=True)
     if metrics is not None:
         metrics.add("page_misses")
-    page = _representation(render(project, base, files))
-    size = len(page[0])
-    if size <= _page_budget:
+    page = _representation(render(project, base, files), custom, project)
+    if page.size <= _page_budget:
         with _pages_lock:
             previous = _pages.pop(key, None)
             if previous:
-                _page_bytes -= len(previous[1][0])
-            while len(_pages) >= 128 or _page_bytes + size > _page_budget:
+                _page_bytes -= previous[1].size
+            while len(_pages) >= 128 or _page_bytes + page.size > _page_budget:
                 _, (_, evicted) = _pages.popitem(last=False)
-                _page_bytes -= len(evicted[0])
+                _page_bytes -= evicted.size
             _pages[key] = files, page
-            _page_bytes += size
-    return _conditional(*page)
+            _page_bytes += page.size
+    return _conditional(page, forwarded=True)
 
 
 def _redirects_to_self(location):
@@ -638,8 +761,11 @@ def simple(project):
                 response.set_header("Cache-Control", "no-store")
                 return redirect(location)
         return HTTPError(404, f"Not Found ({normalized} does not exist)\n\n")
-    render = _render_custom_project if _custom_page() else _render_project
-    return _project_page(render, project, request_fullpath(request), files)
+    custom = _custom_page()
+    render = _render_custom_project if custom else _render_project
+    return _project_page(
+        render, project, request_fullpath(request), files, custom
+    )
 
 
 def _project_links(base, files):
@@ -648,7 +774,7 @@ def _project_links(base, files):
 
 
 def _render_custom_project(project, base, files):
-    return _fill_page(_project_links(base, files), project)
+    return _link_rows(_project_links(base, files))
 
 
 def _render_project(project, base, files):
@@ -735,11 +861,13 @@ def server_static(filename):
         and request.method == "GET"
         and result.status_code in (200, 206)
     ):
-        metrics.add("downloads")
+        if result.status_code == 200:
+            metrics.add("downloads")
         metrics.add("download_bytes", result.content_length)
     return result
 
 
+@app.route("/projects/:project/json")
 @app.route("/:project/json")
 @auth("list")
 def json_info(project):
@@ -751,31 +879,36 @@ def json_info(project):
         )
 
     packages = tuple(
-        (pkg.version, pkg.relfn_unix if os.sep == "\\" else pkg.relfn)
+        (
+            pkg.version,
+            pkg.relfn_unix if os.sep == "\\" else pkg.relfn,
+            _file_stat(pkg),
+        )
         for pkg in config.backend.find_project_packages(project)
     )
     if not packages:
         raise HTTPError(404, f"package {project} not found")
     response.content_type = "application/json"
-    base = request.urlparts._replace(query="").geturl()
+    # Both routes resolve downloads relative to the same repository root.
+    path = quote(f"{request.script_name}{project}/json")
+    base = request.urlparts._replace(path=path, query="").geturl()
     return _project_page(_render_json, project, base, packages)
 
 
 def _render_json(_project, req_url, packages):
-    versions = {}
     releases = defaultdict(list)
     directory = urljoin(req_url, "../packages/")
-    for version, filename in packages:
-        if version not in versions:
-            versions[version] = parse_version(version)
+    for version, filename, facts in packages:
         url = (
             directory + filename
             if _plain_path.fullmatch(filename)
             else urljoin(req_url, "../packages/" + filename)
         )
-        releases[version].append({"url": url})
+        entry = {"url": url}
+        _set_file_facts(entry, facts)
+        releases[version].append(entry)
 
-    ordered = sorted(versions, key=versions.__getitem__, reverse=True)
+    ordered = sorted(releases, key=parse_version, reverse=True)
     rv = {
         "info": {"version": ordered[0]},
         "releases": {v: releases[v] for v in ordered},

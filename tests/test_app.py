@@ -11,10 +11,11 @@ from urllib.parse import urlparse
 import pytest
 import webtest
 
+from pypiserver import __main__, _app, bottle_wrapper
+from pypiserver.backend import CachingFileBackend
+
 # Local Imports
 from tests.test_pkg_helpers import files, invalid_files
-from pypiserver import __main__, bottle_wrapper, _app
-from pypiserver.backend import CachingFileBackend
 
 # Enable logging to detect any problems with it
 ##
@@ -127,6 +128,32 @@ def test_root_count(root, testapp, add_file_to_root):
     add_file_to_root(root, "Twisted-11.0.0.tar.bz2")
     resp = testapp.get("/")
     resp.mustcontain("PyPI compatible package index serving 1 packages")
+
+
+@pytest.mark.parametrize(
+    "url", ["/", "/simple/", "/projects.json", "/projects.json?names=1"]
+)
+def test_public_index_validators(testapp, root, url):
+    first = testapp.get(url)
+    assert first.headers["Cache-Control"] == "public, no-cache"
+    headers = {"If-None-Match": first.headers["ETag"]}
+    hit = testapp.get(url, headers=headers, status=304)
+    assert not hit.body
+    if url == "/":
+        assert hit.headers["Vary"] == first.headers["Vary"]
+        assert set(hit.headers["Vary"].split(", ")) == {
+            "X-Forwarded-Host",
+            "X-Forwarded-Prefix",
+            "X-Forwarded-Proto",
+        }
+        proxied = testapp.get(
+            url, headers={**headers, "X-Forwarded-Host": "repo.test/prefix"}
+        )
+        proxied.mustcontain("/prefix/simple/")
+        assert proxied.headers["Vary"] == first.headers["Vary"]
+    root.join("demo-1.zip").write("data")
+    updated = testapp.get(url, headers=headers)
+    assert updated.headers["ETag"] != first.headers["ETag"]
 
 
 def test_root_hostname(testapp):
@@ -277,7 +304,7 @@ def test_packages_empty(testapp):
     assert len(resp.html("a")) == 0
 
 
-def test_metrics_are_opt_in_and_count_partial_get_not_head(tmp_path):
+def test_metrics_count_full_get_and_include_partial_bytes_only(tmp_path):
     import json
     import subprocess
     import sys
@@ -292,7 +319,9 @@ client.get('/simple/demo/?private-value')
 client.get('/simple/demo/')
 url = '/packages/demo-1.zip'
 client.head(url)
+client.get(url)
 client.get(url, headers={'Range': 'bytes=1-2'}, status=206)
+client.get(url, headers={'Range': 'bytes=-1'}, status=206)
 if metrics is not None:
     metrics._next_log = 0
 client.get('/health')
@@ -318,9 +347,10 @@ client.app._pypiserver_config.backend.backend.cache_manager.close()
         assert len(lines) == 2
         assert "private-value" not in result.stderr
         counts = json.loads(lines[-1])
-        assert counts["requests"] == 5
-        assert counts["responses_206"] == counts["downloads"] == 1
-        assert counts["download_bytes"] == 2
+        assert counts["requests"] == 7
+        assert counts["responses_206"] == 2
+        assert counts["downloads"] == 1
+        assert counts["download_bytes"] == 9
         assert counts["page_misses"] == counts["page_hits"] == 1
 
 
@@ -627,6 +657,170 @@ def test_simple_index_list(root, testapp):
     assert len(resp.html("a")) == 3
 
 
+def test_projects_json_reports_latest_version_and_representative_facts(
+    tmp_path,
+):
+    from pypiserver import app
+
+    source = tmp_path / "Foo.Bar-1.0.tar.gz"
+    source.write_bytes(b"source")
+    os.utime(source, (1704067200, 1704067200))
+    (tmp_path / "Foo.Bar-1.0-py3-none-linux.whl").write_bytes(b"binary wheel")
+    (tmp_path / "Foo.Bar-2.0rc1-py3-none-any.whl").write_bytes(b"rc")
+    (tmp_path / "Foo.Bar-1.0.tar.gz.asc").write_bytes(b"sig")
+    (tmp_path / "other-3.0-py3-none-any.whl").write_bytes(b"wheel")
+    (tmp_path / "other-3.0.tar.gz").touch()
+    (tmp_path / "other-3.0-py3-none-any.whl.asc").touch()
+    (tmp_path / "build-3.1.1-2-py3-none-any.whl").touch()
+    (tmp_path / "demo-2.0rc1-1abc-py3-none-any.whl").touch()
+    (tmp_path / "demo-1.0.zip").touch()
+    (tmp_path / "pre-1.0rc1.zip").touch()
+    (tmp_path / "pre-2.0.dev1.zip").touch()
+    (tmp_path / "integer-2.zip").touch()
+    (tmp_path / "integer-3rc1.zip").touch()
+    (tmp_path / "legacy-1.0custom.zip").touch()
+    (tmp_path / "legacy-2.0rc1.zip").touch()
+    (tmp_path / "signed-1.zip.asc").touch()
+    (tmp_path / "projects.json-1.zip").touch()
+    client = webtest.TestApp(app(roots=[tmp_path], backend_arg="simple-dir"))
+
+    result = client.get("/projects.json").json["projects"]
+    assert list(result) == [a.text for a in client.get("/simple/").html("a")]
+    assert result["build"]["version"] == "3.1.1-2"
+    assert "3.1.1-2" in client.get("/build/json").json["releases"]
+    assert result["demo"]["version"] == "1.0"
+    assert "2.0rc1-1abc" in client.get("/demo/json").json["releases"]
+    assert result["pre"]["version"] == "2.0.dev1"
+    assert result["integer"]["version"] == "2"
+    assert result["legacy"]["version"] == "1.0custom"
+    assert result["signed"] == {"version": "1", "versions": 1}
+    assert result["projects-json"]["version"] == "1"
+    client.get("/projects.json/json", status=301)
+    assert result["foo-bar"]["version"] == "1.0"
+    assert result["foo-bar"]["versions"] == 2
+    assert result["foo-bar"]["size"] == 6
+    assert (
+        result["foo-bar"]["upload_time_iso_8601"]
+        == "2024-01-01T00:00:00.000000Z"
+    )
+    assert result["other"]["version"] == "3.0"
+    assert result["other"]["size"] == 5
+
+
+def test_project_names_do_not_stat_representatives(root, testapp, monkeypatch):
+    paths = set()
+    for name in ("Zulu-1.zip", "Foo.bar-1.zip", "Foo_bar-2.zip"):
+        path = root.join(name)
+        path.write("data")
+        paths.add(path.strpath)
+    stat = os.stat
+
+    def no_package_stat(filename, *args, **kwargs):
+        assert filename not in paths
+        return stat(filename, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", no_package_stat)
+    result = testapp.get("/projects.json?names=1")
+    assert result.json == {"names": ["foo-bar", "zulu"]}
+
+
+@pytest.mark.parametrize("url", ["/projects.json", "/demo/json"])
+def test_json_validators_track_size_and_mtime_independently(testapp, root, url):
+    path = root.join("demo-1.zip")
+    headers = {}
+    for size, time, stamp in (
+        (1, 1704067200, "2024-01-01T00:00:00.000000Z"),
+        (2, 1704067200, "2024-01-01T00:00:00.000000Z"),
+        (2, 1704067201, "2024-01-01T00:00:01.000000Z"),
+    ):
+        path.write("x" * size)
+        os.utime(path, (time, time))
+        result = testapp.get(url, headers=headers)
+        headers = {"If-None-Match": result.headers["ETag"]}
+        testapp.get(url, headers=headers, status=304)
+        data = result.json
+        if url == "/projects.json":
+            entry = data["projects"]["demo"]
+        else:
+            entry = data["releases"]["1"][0]
+        assert entry["size"] == size
+        assert entry["upload_time_iso_8601"] == stamp
+
+
+def test_json_omits_unavailable_facts_after_listing(testapp, root, monkeypatch):
+    path = root.join("demo-1.zip")
+    path.write("x")
+    stat = os.stat
+
+    def deny(filename, *args, **kwargs):
+        if filename == path.strpath:
+            raise PermissionError
+        return stat(filename, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", deny)
+    summary = testapp.get("/projects.json").json["projects"]["demo"]
+    assert summary == {"version": "1", "versions": 1}
+    release = testapp.get("/demo/json").json["releases"]["1"][0]
+    assert set(release) == {"url"}
+
+
+def test_list_auth_protects_conditional_responses(tmp_path):
+    from pypiserver import app
+
+    client = webtest.TestApp(
+        app(
+            roots=[tmp_path],
+            backend_arg="simple-dir",
+            authenticate=["list"],
+            auther=lambda user, password: user == "reader" and password == "pw",
+        )
+    )
+    (tmp_path / "demo-1.zip").touch()
+    assert client.get("/").headers["Cache-Control"] == "public, no-cache"
+    for url in (
+        "/projects.json",
+        "/projects.json?names=1",
+        "/simple/",
+        "/simple/demo/",
+        "/demo/json",
+        "/projects/demo/json",
+    ):
+        client.authorization = ("Basic", ("reader", "pw"))
+        first = client.get(url)
+        assert first.headers["Cache-Control"] == "private, no-cache"
+        headers = {"If-None-Match": first.headers["ETag"]}
+        hit = client.get(url, headers=headers, status=304)
+        assert hit.headers["Cache-Control"] == "private, no-cache"
+        client.authorization = None
+        client.get(url, headers=headers, status=401)
+
+
+def test_background_reads_require_auth_without_prompting(tmp_path):
+    from pypiserver import app
+
+    (tmp_path / "demo-1.zip").touch()
+    client = webtest.TestApp(
+        app(
+            roots=[tmp_path],
+            backend_arg="simple-dir",
+            authenticate=["download", "update"],
+            auther=lambda user, password: user == "reader" and password == "pw",
+        )
+    )
+    url = "/packages/demo-1.zip"
+    xhr = {"X-Requested-With": "XMLHttpRequest"}
+    for read in (client.get, client.head):
+        challenge = read(url, status=401)
+        assert challenge.headers["WWW-Authenticate"] == 'Basic realm="pypi"'
+        denied = read(url, headers=xhr, status=403)
+        assert "WWW-Authenticate" not in denied.headers
+        assert denied.headers["Cache-Control"] == "no-store"
+    challenge = client.post("/", headers=xhr, status=401)
+    assert "WWW-Authenticate" in challenge.headers
+    client.authorization = ("Basic", ("reader", "pw"))
+    client.get(url, headers=xhr)
+
+
 def test_cached_index_tracks_roots_and_auth(tmp_path):
     from pypiserver import app
 
@@ -650,7 +844,7 @@ def test_cached_index_tracks_roots_and_auth(tmp_path):
         headers = {"If-None-Match": f'"old", W/{etag}'}
         hit = client.get("/simple/", headers=headers, status=304)
         assert not hit.body and hit.headers["ETag"] == etag
-        assert hit.headers["Cache-Control"] == "private, no-cache"
+        assert hit.headers["Cache-Control"] == "public, no-cache"
         client.head("/simple/", headers={"If-None-Match": "*"}, status=304)
         config.authenticate = ["list"]
         client.get("/simple/", headers=headers, status=401)
@@ -663,6 +857,22 @@ def test_cached_index_tracks_roots_and_auth(tmp_path):
         updated = client.get("/simple/", headers=headers, status=200)
         updated.mustcontain('href="new-pkg/"', 'href="other/"')
         assert updated.headers["ETag"] != etag
+        summary = client.get("/projects.json")
+        client.post(
+            "/",
+            params={":action": "file_upload"},
+            upload_files=[("content", "New_pkg-2.zip", b"next")],
+        )
+        client.get(
+            "/simple/",
+            headers={"If-None-Match": updated.headers["ETag"]},
+            status=304,
+        )
+        refreshed = client.get(
+            "/projects.json",
+            headers={"If-None-Match": summary.headers["ETag"]},
+        )
+        assert refreshed.json["projects"]["new-pkg"]["version"] == "2"
         (pkg,) = backend.find_project_packages("other")
         backend.remove_package(pkg)
         client.get("/simple/").mustcontain(
@@ -694,7 +904,8 @@ def test_project_validators_follow_content_prefix_and_auth(
         headers = {"If-None-Match": f'"older", W/{etag}'}
         hit = client.get(url, headers=headers, status=304)
         assert hit.body == b"" and hit.headers["ETag"] == etag
-        assert hit.headers["Cache-Control"] == "private, no-cache"
+        assert hit.headers["Cache-Control"] == "public, no-cache"
+        assert hit.headers["Vary"] == first.headers["Vary"]
         client.head(url, headers={"If-None-Match": "*"}, status=304)
         config.authenticate = ["list"]
         client.get(url, headers=headers, status=401)
@@ -708,13 +919,10 @@ def test_project_validators_follow_content_prefix_and_auth(
             other = client.get(url, headers={**headers, "Host": "elsewhere"})
             other.mustcontain("http://elsewhere/packages/demo-1.zip")
             client.get(url + "?unused=1", headers=headers, status=304)
-        storage.add_package("demo-1.zip", BytesIO(b"new"))
-        if url.endswith("json"):
-            client.get(url, headers=headers, status=304)
-        else:
-            replaced = client.get(url, headers=headers, status=200)
-            assert replaced.body != first.body
-            assert replaced.headers["ETag"] != etag
+        storage.add_package("demo-1.zip", BytesIO(b"replacement"))
+        replaced = client.get(url, headers=headers, status=200)
+        assert replaced.body != first.body
+        assert replaced.headers["ETag"] != etag
         storage.add_package("demo-2.zip", BytesIO(b"two"))
         updated = client.get(url, headers=headers, status=200)
         updated.mustcontain("demo-1.zip", "demo-2.zip")
@@ -768,12 +976,13 @@ def test_simple_template_keeps_links_and_validators(tmp_path, backend):
                     "% this is not a template {{ language }}",
                     no=["{{LINKS}}", "{{PROJECT}}"],
                 )
-                etag = resp.headers.get("ETag")
-                assert bool(etag) == bool(expected.headers.get("ETag"))
-                if etag:
-                    assert etag != expected.headers["ETag"]
-                    headers = {**headers, "If-None-Match": etag}
-                    custom.get(url, headers=headers, status=304)
+                etag = resp.headers["ETag"]
+                assert etag != expected.headers["ETag"]
+                head = custom.head(url, headers=headers)
+                assert head.content_length == len(resp.body)
+                assert head.headers["ETag"] == etag
+                headers = {**headers, "If-None-Match": etag}
+                custom.get(url, headers=headers, status=304)
         for url in ("/", "/packages/", "/demo/json"):
             assert custom.get(url).body == default.get(url).body
         custom.get("/simple/missing/", status=302)
@@ -800,28 +1009,56 @@ def test_simple_template_is_not_sent_to_installers(tmp_path, backend):
     try:
         for url in ("/simple/", "/simple/demo/"):
             plain = default.get(url)
-            assert "Vary" not in plain.headers
+            assert "Accept" not in plain.headers.get("Vary", "")
+            vary = {"Accept"}
+            if url == "/simple/demo/":
+                vary.update(
+                    {
+                        "X-Forwarded-Host",
+                        "X-Forwarded-Prefix",
+                        "X-Forwarded-Proto",
+                    }
+                )
             # Take turns, so that a cached page cannot reach the other side.
             for _ in range(2):
                 for accept in ("text/html,*/*;q=0.8", "*/*", None):
                     headers = {"Accept": accept} if accept else {}
                     resp = custom.get(url, headers=headers)
                     resp.mustcontain("<h1>custom</h1>")
-                    assert resp.headers["Vary"] == "Accept"
+                    assert set(resp.headers["Vary"].split(", ")) == vary
                 headers = {"Accept": installers}
                 resp = custom.get(url, headers=headers)
                 assert resp.body == plain.body
-                assert resp.headers["Vary"] == "Accept"
-                if etag := resp.headers.get("ETag"):
-                    assert etag == plain.headers["ETag"]
-                    known = {"If-None-Match": etag}
-                    custom.get(url, headers={**headers, **known}, status=304)
-                    custom.get(url, headers=known, status=200)
+                assert set(resp.headers["Vary"].split(", ")) == vary
+                assert resp.headers["ETag"] == plain.headers["ETag"]
+                known = {"If-None-Match": resp.headers["ETag"]}
+                hit = custom.get(url, headers={**headers, **known}, status=304)
+                assert hit.headers["Vary"] == resp.headers["Vary"]
+                custom.get(url, headers=known, status=200)
     finally:
         if backend == "cached-dir":
             for application in apps:
                 proxy = application._pypiserver_config.backend
                 proxy.backend.cache_manager.close()
+
+
+def test_custom_template_changes_and_literal_placeholders(tmp_path):
+    from pypiserver import app
+
+    folder = tmp_path / "{{PROJECT}}"
+    folder.mkdir()
+    (folder / "demo-1.zip").touch()
+    page = "<p>{{PROJECT}}</p>{{LINKS}}<p>{{PROJECT}}</p>"
+    client = webtest.TestApp(
+        app(roots=[tmp_path], backend_arg="simple-dir", simple_template=page)
+    )
+    url = "/simple/demo/"
+    first = client.get(url)
+    assert first.text.count("<p>demo</p>") == 2
+    first.mustcontain("/packages/{{PROJECT}}/demo-1.zip")
+    client.app._pypiserver_config.simple_template = "updated" + page
+    changed = client.get(url, headers={"If-None-Match": first.headers["ETag"]})
+    assert changed.text == "updated" + first.text
 
 
 def test_modern_theme_renders_with_every_link(tmp_path):
@@ -1015,6 +1252,24 @@ def test_json_info(root, testapp):
     assert len(resp.json["releases"]) == 2
     assert len(resp.json["releases"]["1.0"]) == 1
     assert len(resp.json["releases"]["1.1"]) == 2
+    release = resp.json["releases"]["1.0"][0]
+    assert release["size"] == 0
+    assert release["upload_time_iso_8601"].endswith("Z")
+
+
+@pytest.mark.parametrize("project", ["simple", "packages", "demo"])
+def test_project_json_alias_preserves_download_prefix(root, testpriv, project):
+    filename = f"{project}-1.zip"
+    root.join(filename).write("data")
+    headers = {"X-Forwarded-Host": "repo.test/prefix"}
+    path = f"/priv/projects/{project}/json"
+    result = testpriv.get(path, headers=headers)
+    release = result.json["releases"]["1"][0]
+    assert release["url"] == f"http://repo.test/prefix/priv/packages/{filename}"
+    if project == "demo":
+        legacy = testpriv.get("/priv/demo/json", headers=headers)
+        assert result.body == legacy.body
+        assert result.headers["ETag"] == legacy.headers["ETag"]
 
 
 def test_json_info_package_not_existing(root, testapp):
