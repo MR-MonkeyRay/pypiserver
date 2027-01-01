@@ -1,117 +1,425 @@
-/* Builds welcome.html and simple.html, each with everything it needs inside.
-   "--check" only tells whether the two pages match the sources. */
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+/* Zero-dependency deterministic builder for welcome.html, simple.html, and LICENSES.txt.
+   Runs identically across Node >= 18 without external npm packages. */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import { gzipSync } from "node:zlib";
-import { join } from "node:path";
-import tailwind from "@tailwindcss/vite";
-import vue from "@vitejs/plugin-vue";
-import { build, parseAst } from "vite";
 
-const root = import.meta.dirname, checking = process.argv.includes("--check");
-const read = (...path) => readFileSync(join(root, ...path), "utf8");
+const root = dirname(fileURLToPath(import.meta.url));
+const srcRoot = join(root, "src");
+const checking = process.argv.includes("--check");
+const read = (...parts) => readFileSync(join(root, ...parts), "utf8");
+
 const pages = {
-  welcome: { title: "Python 包索引", budget: 210 },
-  simple: { title: "{{PROJECT}} Python 包索引", budget: 430 },
+  welcome: { title: "Python 包索引", budget: 120 },
+  simple: { title: "{{PROJECT}} Python 包索引", budget: 140 },
 };
 
-/* ---------- Scripts that are safe to put into the pages ---------- */
-// Installers and mirrors may read tags even inside scripts, and Bottle runs
-// "{{" and lines that start with "%" as Python. So no script keeps a "<" before
-// a letter, a "{{" or a line break.
-const strings = (node, found = []) => {
-  if (Array.isArray(node)) node.forEach((item) => strings(item, found));
-  else if (node && typeof node.type === "string") {
-    if (node.type === "TemplateElement" || (node.type === "Literal" && (typeof node.value === "string" || node.regex))) found.push(node);
-    else Object.values(node).forEach((item) => typeof item === "object" && strings(item, found));
+/* ---------- Deterministic Local ES Module Bundler ---------- */
+function modVarName(absPath) {
+  const rel = relative(srcRoot, absPath).replace(/\\/g, "/").replace(/\.js$/, "");
+  return "__m_" + rel.replace(/[^a-zA-Z0-9_]/g, "_");
+}
+
+function bundleModules(entryAbs) {
+  const visited = new Set();
+  const ordered = [];
+
+  function walk(fileAbs) {
+    if (visited.has(fileAbs)) return;
+    visited.add(fileAbs);
+    const code = readFileSync(fileAbs, "utf8");
+    const importRe = /^\s*import\s+([\s\S]+?)\s+from\s+["'](\.[^"']+)["'];?\s*$/gm;
+    let m;
+    while ((m = importRe.exec(code)) !== null) {
+      const depAbs = resolve(dirname(fileAbs), m[2]);
+      walk(depAbs);
+    }
+    ordered.push(fileAbs);
   }
-  return found;
-};
-const quoteText = (text, regex) => text
-  // A group called "a" would look like a link: spell its name as an escape.
-  .replace(/(\(\?|\\k)<([a-z])(?=\w*>)/gi, (_, before, letter) => `${before}<\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`)
-  .replace(/(\(\?|\\k)?(\\*)<(?=[a-z!/?])/gi, (all, group, slashes) => {
-    if (regex && group) return all; // A look-behind or a named group.
-    return `${group || ""}${slashes.slice(0, slashes.length - (slashes.length % 2))}\\x3c`;
-  })
-  .replace(/(\\*)\{(?=\{)/g, (all, slashes) => `${slashes.slice(0, slashes.length - (slashes.length % 2))}\\x7b`)
-  .replace(/\r?\n/g, "\\n");
-const quoteCode = (code) => code.replace(/<(?=[a-z!/?])/gi, "< ").replace(/\{(?=\{)/g, "{ ").replace(/\r?\n/g, " ");
-const quote = (source) => {
-  const script = source.trim();
-  let out = "", from = 0;
-  for (const node of strings(parseAst(script)).sort((one, two) => one.start - two.start)) {
-    out += quoteCode(script.slice(from, node.start)) + quoteText(script.slice(node.start, node.end), Boolean(node.regex));
-    from = node.end;
+
+  walk(entryAbs);
+
+  const chunks = [];
+  for (const fileAbs of ordered) {
+    const varName = modVarName(fileAbs);
+    let code = readFileSync(fileAbs, "utf8");
+    const exportsList = [];
+
+    // Transform static relative imports
+    code = code.replace(/^\s*import\s+([\s\S]+?)\s+from\s+["'](\.[^"']+)["'];?\s*$/gm, (_, spec, rel) => {
+      const depVar = modVarName(resolve(dirname(fileAbs), rel));
+      const trimmed = spec.trim();
+      if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+        const bindings = trimmed
+          .slice(1, -1)
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((part) => {
+            const asMatch = part.match(/^(\w+)\s+as\s+(\w+)$/);
+            return asMatch ? `${asMatch[1]}: ${asMatch[2]}` : part;
+          })
+          .join(", ");
+        return `const { ${bindings} } = ${depVar};`;
+      }
+      return `const ${trimmed} = ${depVar}.default;`;
+    });
+
+    // Transform exports
+    code = code.replace(/^\s*export\s+default\s+function\s+(\w+)/gm, (_, fnName) => {
+      exportsList.push(`default: () => ${fnName}`);
+      return `function ${fnName}`;
+    });
+    code = code.replace(/^\s*export\s+default\s+/gm, () => {
+      exportsList.push("default: () => __default_export");
+      return "const __default_export = ";
+    });
+    code = code.replace(/^\s*export\s+(?:async\s+)?function\s+(\w+)/gm, (full, fnName) => {
+      exportsList.push(`${fnName}: () => ${fnName}`);
+      return full.replace(/^\s*export\s+/, "");
+    });
+    code = code.replace(/^\s*export\s+(const|let|var)\s+([a-zA-Z_$][\w$]*)/gm, (_, kind, id) => {
+      exportsList.push(`${id}: () => ${id}`);
+      return `${kind} ${id}`;
+    });
+
+    const getters = exportsList
+      .map((item) => {
+        const [k, fn] = item.split(": () => ");
+        return `get ${k}(){return ${fn};}`;
+      })
+      .join(",");
+
+    const isEntry = fileAbs === entryAbs;
+    if (isEntry && !exportsList.length) {
+      chunks.push(`(()=>{${code}\n})();`);
+    } else {
+      chunks.push(`const ${varName}=(()=>{${code}\nreturn {${getters}};})();`);
+    }
   }
-  out += quoteCode(script.slice(from));
-  parseAst(out);
-  return out;
-};
 
-const bundle = async (page) => {
-  const { output } = await build({
-    root,
-    configFile: false,
-    logLevel: "warn",
-    plugins: [vue(), tailwind()],
-    define: { __VUE_OPTIONS_API__: "false", __VUE_PROD_DEVTOOLS__: "false", __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false" },
-    build: {
-      write: false,
-      cssCodeSplit: false,
-      assetsInlineLimit: Infinity,
-      modulePreload: false,
-      reportCompressedSize: false,
-      chunkSizeWarningLimit: 1000,
-      rollupOptions: {
-        input: join(root, "src", page, "main.js"),
-        output: { format: "iife", codeSplitting: false, comments: false },
-      },
-    },
-  });
-  const style = output.filter((file) => file.fileName.endsWith(".css")).map((file) => file.source).join("").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s*\n\s*/g, " ").trim();
-  const scripts = output.filter((file) => file.type === "chunk");
-  if (scripts.length !== 1) throw new Error(`${page}: expected one script, got ${scripts.length}`);
-  return { style, script: quote(scripts[0].code), modules: Object.keys(scripts[0].modules) };
-};
+  return `(function(){"use strict";${chunks.join("\n")}})();`;
+}
 
+/* ---------- Deterministic CSS Minifier ---------- */
+function minifyCss(css) {
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([{}:;,>~])\s*/g, "$1")
+    .replace(/;}/g, "}")
+    .trim();
+}
+
+/* ---------- Escape & Compact Inline <script> for Bottle & PEP 503 ----------
+   1. Strips comments and redundant whitespace outside literals.
+   2. Escapes "<" before [a-zA-Z!/?] so mirrors/installers never parse tags inside <script>.
+   3. Escapes "{{" so Bottle never evaluates JS braces in welcome.html.
+   4. Emits a single line so no line ever starts with "%" or "<%". */
+function quoteScript(source) {
+  const s = source.trim();
+  const n = s.length;
+  let out = "";
+  let i = 0;
+  let canRegex = true;
+  let pendingNewline = false;
+  const tplStack = [];
+
+  const isIdStart = (c) => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_" || c === "$";
+  const isIdPart = (c) => isIdStart(c) || (c >= "0" && c <= "9");
+
+  function flushSpace(nextChar) {
+    if (!out) {
+      pendingNewline = false;
+      return;
+    }
+    const prev = out[out.length - 1];
+    if (pendingNewline) {
+      pendingNewline = false;
+      const isPostfixIncDec = out.endsWith("++") || out.endsWith("--");
+      // Preserve space/semicolon safety across line breaks when ASI could apply
+      if ((!"{};,:([?!&|+-*/%=<>~^".includes(prev) || isPostfixIncDec) && !"};,):.?&|".includes(nextChar)) {
+        out += "\n";
+        return;
+      }
+    }
+    if (
+      (isIdPart(prev) && isIdPart(nextChar)) ||
+      (prev === "+" && nextChar === "+") ||
+      (prev === "-" && nextChar === "-") ||
+      (prev === "<" && /[a-z!/?]/i.test(nextChar)) ||
+      (prev === "{" && nextChar === "{")
+    ) {
+      out += " ";
+    }
+  }
+
+  function readString(quote) {
+    let chunk = quote;
+    i += 1;
+    while (i < n) {
+      const ch = s[i];
+      if (ch === "\\") {
+        chunk += s.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (ch === quote) {
+        chunk += quote;
+        i += 1;
+        break;
+      }
+      if (ch === "<") chunk += "\\x3c";
+      else if (ch === "{" && s[i + 1] === "{") chunk += "\\x7b";
+      else if (ch === "\n") chunk += "\\n";
+      else if (ch === "\r") chunk += "\\r";
+      else chunk += ch;
+      i += 1;
+    }
+    return chunk;
+  }
+
+  function readTemplateChunk(isStart) {
+    let chunk = isStart ? "`" : "}";
+    i += 1;
+    while (i < n) {
+      const ch = s[i];
+      if (ch === "\\") {
+        chunk += s.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (ch === "`") {
+        chunk += "`";
+        i += 1;
+        canRegex = false;
+        return chunk;
+      }
+      if (ch === "$" && s[i + 1] === "{") {
+        chunk += "${";
+        i += 2;
+        tplStack.push(0);
+        canRegex = true;
+        return chunk;
+      }
+      if (ch === "<") chunk += "\\x3c";
+      else if (ch === "{" && s[i + 1] === "{") chunk += "\\x7b";
+      else if (ch === "\n") chunk += "\\n";
+      else if (ch === "\r") chunk += "\\r";
+      else chunk += ch;
+      i += 1;
+    }
+    return chunk;
+  }
+
+  function readRegex() {
+    let chunk = "/";
+    i += 1;
+    let inClass = false;
+    while (i < n) {
+      const ch = s[i];
+      if (ch === "\\") {
+        chunk += s.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (ch === "[") inClass = true;
+      else if (ch === "]") inClass = false;
+      else if (ch === "/" && !inClass) {
+        chunk += "/";
+        i += 1;
+        while (i < n && isIdPart(s[i])) {
+          chunk += s[i];
+          i += 1;
+        }
+        break;
+      }
+      if (ch === "<" && /[a-z!/?]/i.test(s[i + 1] || "")) {
+        if (chunk.endsWith("(?") && (s[i + 1] === "=" || s[i + 1] === "!")) {
+          if (s[i + 1] === "!") throw new Error("Avoid (?<! in inline bundle regexes");
+          chunk += ch;
+        } else {
+          chunk += "\\x3c";
+        }
+      } else if (ch === "{" && s[i + 1] === "{") {
+        chunk += "\\x7b";
+      } else {
+        chunk += ch;
+      }
+      i += 1;
+    }
+    canRegex = false;
+    return chunk;
+  }
+
+  const regexKeywords = new Set([
+    "return", "throw", "case", "delete", "void", "typeof",
+    "instanceof", "in", "of", "new", "yield", "await", "else", "do"
+  ]);
+
+  while (i < n) {
+    const ch = s[i];
+    if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
+      if (ch === "\n" || ch === "\r") pendingNewline = true;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && s[i + 1] === "/") {
+      i += 2;
+      while (i < n && s[i] !== "\n") i += 1;
+      pendingNewline = true;
+      continue;
+    }
+    if (ch === "/" && s[i + 1] === "*") {
+      i += 2;
+      while (i < n && !(s[i] === "*" && s[i + 1] === "/")) {
+        if (s[i] === "\n") pendingNewline = true;
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+
+    flushSpace(ch);
+
+    if (ch === "'" || ch === "\"") {
+      out += readString(ch);
+      canRegex = false;
+      continue;
+    }
+    if (ch === "`") {
+      out += readTemplateChunk(true);
+      continue;
+    }
+    if (ch === "}" && tplStack.length > 0 && tplStack[tplStack.length - 1] === 0) {
+      tplStack.pop();
+      out += readTemplateChunk(false);
+      continue;
+    }
+    if (ch === "{") {
+      if (tplStack.length > 0) tplStack[tplStack.length - 1] += 1;
+      out += "{";
+      i += 1;
+      canRegex = true;
+      continue;
+    }
+    if (ch === "}") {
+      if (tplStack.length > 0) tplStack[tplStack.length - 1] -= 1;
+      out += "}";
+      i += 1;
+      canRegex = false;
+      continue;
+    }
+    if (ch === "/") {
+      if (canRegex) {
+        out += readRegex();
+        continue;
+      }
+      out += "/";
+      i += 1;
+      canRegex = true;
+      continue;
+    }
+    if (ch === "<") {
+      out += /[a-z!/?]/i.test(s[i + 1] || "") ? "< " : "<";
+      i += 1;
+      canRegex = true;
+      continue;
+    }
+    if (isIdStart(ch)) {
+      const start = i;
+      i += 1;
+      while (i < n && isIdPart(s[i])) i += 1;
+      const word = s.slice(start, i);
+      out += word;
+      canRegex = regexKeywords.has(word);
+      continue;
+    }
+    if (ch >= "0" && ch <= "9") {
+      const start = i;
+      i += 1;
+      while (i < n && /[0-9a-fA-FxXoObBeE._]/.test(s[i])) i += 1;
+      out += s.slice(start, i);
+      canRegex = false;
+      continue;
+    }
+    out += ch;
+    if (ch === ")" || ch === "]") {
+      canRegex = false;
+    } else if (ch === "+" && s[i + 1] === "+") {
+      out += "+";
+      i += 1;
+      canRegex = false;
+    } else if (ch === "-" && s[i + 1] === "-") {
+      out += "-";
+      i += 1;
+      canRegex = false;
+    } else {
+      canRegex = true;
+    }
+    i += 1;
+  }
+
+  // Ensure no line after ASI newline starts with "%"
+  const safeLines = out.replace(/\n(?=\s*%)/g, " ");
+  new vm.Script(safeLines);
+  return safeLines;
+}
+
+const style = minifyCss(read("src/base.css"));
 const problems = [];
+
 const save = (name, text) => {
   const target = join(root, name);
   if (checking) {
-    if (!existsSync(target) || readFileSync(target, "utf8") !== text) problems.push(`${name} does not match the sources: run "npm run build"`);
-  } else writeFileSync(target, text);
+    if (!existsSync(target) || readFileSync(target, "utf8") !== text) {
+      problems.push(`${name} does not match the sources: run "npm run build"`);
+    }
+  } else {
+    writeFileSync(target, text);
+  }
 };
 
-const used = new Set(["tailwindcss"]);
-const made = await Promise.all(Object.keys(pages).map(async (page) => [page, await bundle(page)]));
-for (const [page, { style, script, modules }] of made) {
+const bannedWords = [
+  "只读", "Read-only", "read-only", "仅查询",
+  "twine", "源码仓库", "项目主页", "架构文档",
+  "global.index-url", "--default-index"
+];
+
+for (const page of Object.keys(pages)) {
+  const rawBundle = bundleModules(join(srcRoot, page, "main.js"));
+  const script = quoteScript(rawBundle);
   const { title, budget } = pages[page];
-  // Functions, because "$&" in a script would otherwise mean something.
-  const text = `${read("src/head.html").replace("%TITLE%", () => title).replace("%STYLE%", () => style)}${read("src", page, "body.html")}<script>${script}</script>\n<i id="end"></i>\n</body>\n</html>\n`;
-  const fixed = read("src", page, "body.html") + title;
-  const count = (source) => source.match(/\{\{/g)?.length || 0;
-  if (count(text) !== count(fixed)) problems.push(`${page}: a library brought "{{" into the page`);
+  const bodyHtml = read("src", page, "body.html");
+  const text = `${read("src/head.html").replace("%TITLE%", () => title).replace("%STYLE%", () => style)}${bodyHtml}<script>${script}</script>\n<i id="end"></i>\n</body>\n</html>\n`;
+
+  const fixed = bodyHtml + title;
+  const countBraces = (src) => src.match(/\{\{/g)?.length || 0;
+  if (countBraces(text) !== countBraces(fixed)) problems.push(`${page}: script or style introduced "{{" into the page`);
   if (/^\s*(%|<%)/m.test(text)) problems.push(`${page}: a line starts with "%"`);
-  if (/<[a-z!/?]/i.test(script)) problems.push(`${page}: the script contains the text of a tag`);
-  if (/url\((?!["']?data:)|@import|https?:\/\/(?!www\.w3\.org)/.test(style.replace(/url\((["'])data:.*?\1\)/g, ""))) problems.push(`${page}: the style loads something from elsewhere`);
+  if (/<[a-z!/?]/i.test(script)) problems.push(`${page}: the script contains a tag-like "<" sequence`);
+  if (/url\((?!["']?data:)|@import|https?:\/\/(?!www\.w3\.org)/.test(style.replace(/url\((["'])data:.*?\1\)/g, ""))) {
+    problems.push(`${page}: the style loads an external resource`);
+  }
+  for (const word of bannedWords) {
+    if (text.includes(word)) problems.push(`${page}: contains prohibited term "${word}"`);
+  }
   const size = Buffer.byteLength(text) / 1024;
-  if (size > budget) problems.push(`${page}: ${size.toFixed(0)} KB is more than ${budget} KB`);
+  if (size > budget) problems.push(`${page}: ${size.toFixed(1)} KB exceeds ${budget} KB budget`);
   console.log(`${page}.html ${size.toFixed(1)} KB, gzip ${(gzipSync(text).length / 1024).toFixed(1)} KB`);
   save(`${page}.html`, text);
-  for (const id of modules) {
-    const [, name] = id.match(/.*node_modules\/((?:@[^/]+\/)?[^/]+)/) || [];
-    if (name) used.add(name);
-  }
 }
 
-const licenses = [...used].sort().map((name) => {
-  const { version, license } = JSON.parse(read("node_modules", name, "package.json"));
-  const file = readdirSync(join(root, "node_modules", name)).find((item) => /^licen[cs]e/i.test(item));
-  if (!file) problems.push(`${name}: no license file`);
-  return `${name} ${version} (${license})\n\n${file ? read("node_modules", name, file).trim() : ""}\n`;
-});
-const fonts = ["anybody", "wdxllubrifontsc"].map((font) => read("src", "assets", `${font}_OFL.txt`));
-save("LICENSES.txt", `welcome.html and simple.html include the following.\n\n${[...fonts, ...licenses].join(`\n${"-".repeat(72)}\n\n`)}`);
+const licenseText = [
+  "welcome.html and simple.html are self-contained first-party builds from themes/modern/src.",
+  "No third-party runtime JavaScript, CSS, or font assets are bundled.",
+  "",
+  "License: MIT (same as pypiserver).",
+  "",
+].join("\n");
+save("LICENSES.txt", licenseText);
 
 if (problems.length) {
   console.error(problems.join("\n"));

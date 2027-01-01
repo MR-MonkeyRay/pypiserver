@@ -1,10 +1,16 @@
-import { nextTick, ref } from "vue";
+let box = null;
 
-/** What a screen reader should hear next. */
-export const said = ref("");
-export const say = async (text) => {
-  // The same words twice in a row are only read out if the line was empty.
-  said.value = "";
-  await nextTick();
-  said.value = text;
-};
+export function say(message) {
+  if (!message || typeof document?.createElement !== "function" || !document.body?.appendChild) return;
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "sr-only";
+    box.setAttribute("role", "status");
+    box.setAttribute("aria-live", "polite");
+    document.body.appendChild(box);
+  }
+  box.textContent = "";
+  setTimeout(() => {
+    if (box) box.textContent = message;
+  }, 20);
+}

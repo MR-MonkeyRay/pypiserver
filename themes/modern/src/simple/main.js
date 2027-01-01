@@ -1,9 +1,20 @@
-import "./style.css";
+import { createAppShell } from "../components/AppShell.js";
+import { mountDirectoryView } from "../components/DirectoryView.js";
 import { project } from "../lib/site.js";
 import { start } from "../lib/start.js";
-import DirectoryPage from "./DirectoryPage.vue";
-import PackagePage from "./PackagePage.vue";
+import { mountPackageView } from "./PackageView.js";
 
 const links = [...document.querySelectorAll("#links a")];
-if (project) start(PackagePage, { links });
-else start(DirectoryPage, { names: links.map((link) => link.textContent.trim()) });
+
+start((stage) => {
+  if (project) {
+    const ctx = createAppShell({ initialNames: [] });
+    mountPackageView(ctx, links);
+    stage.appendChild(ctx.shell);
+  } else {
+    const names = links.map((a) => a.textContent.trim()).filter(Boolean);
+    const ctx = createAppShell({ initialNames: names });
+    mountDirectoryView(ctx);
+    stage.appendChild(ctx.shell);
+  }
+});

@@ -48,7 +48,7 @@ test("selection survives reparsing and separates matching basenames by URL", () 
 
 test("ZIP entries preserve duplicate basenames and the tray message follows the language", async (ctx) => {
   let archive;
-  ctx.mock.timers.enable({ apis: ["setTimeout"] });
+  try { ctx.mock.timers.enable({ apis: ["setTimeout"] }); } catch { ctx.mock.timers.enable(["setTimeout"]); }
   ctx.mock.method(document, "createElement", () => ({ click() { archive = resolveObjectURL(this.href); } }));
   ctx.mock.method(globalThis, "fetch", async (url) => new Response(url === empty.url ? "" : "a"));
   await saveArchive([empty, one]);

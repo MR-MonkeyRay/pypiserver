@@ -9,18 +9,6 @@
     "test": "node --test"
   },
   "engines": {
-    "node": ">=22"
-  },
-  "devDependencies": {
-    "@lucide/vue": "^1.97.0",
-    "@tailwindcss/vite": "^4.3.5",
-    "@vitejs/plugin-vue": "^6.1.2",
-    "@vueuse/core": "^15.1.0",
-    "client-zip": "^2.6.0",
-    "dompurify": "^3.5.2",
-    "marked": "^18.4.5",
-    "tailwindcss": "^4.3.5",
-    "vite": "^8.4.6",
-    "vue": "^3.5.48"
+    "node": ">=18"
   }
 }

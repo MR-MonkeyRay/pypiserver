@@ -1,21 +1,21 @@
-/* Selection outlives a version or language change: the file URL stays put. */
-import { reactive, shallowReactive } from "vue";
-import { downloadZip } from "client-zip";
 import { ask, login, weigh } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
 import { project } from "../lib/site.js";
+import { reactive, shallowReactive } from "../lib/state.js";
+import { createZipBlob } from "../lib/zip.js";
 
 export const chosen = shallowReactive(new Map());
+
 export const choose = (files, on) => {
   for (const file of files) {
     if (on) chosen.set(file.url, file);
     else chosen.delete(file.url);
   }
 };
-export const count = (files) => files.reduce((sum, file) => sum + chosen.has(file.url), 0);
 
-/** The sum of the sizes, or null while one of them is unknown. */
+export const count = (files) => files.reduce((sum, file) => sum + (chosen.has(file.url) ? 1 : 0), 0);
+
 export const total = (files) => {
   let sum = 0;
   for (const file of files) {
@@ -25,7 +25,7 @@ export const total = (files) => {
   }
   return sum;
 };
-// The browser holds the entire ZIP until it is saved.
+
 const limit = 1.5e9;
 export const heavy = (files, sum = total(files)) => files.length > 200 || sum === null || sum > limit;
 
@@ -36,11 +36,18 @@ const fetchFile = (href, name) => {
   link.click();
 };
 
-/** Keep the message key, not a translation from when the job finished. */
 export const task = reactive({
-  running: false, share: 0, label: "", note: "", values: [], failed: new Set(),
-  get message() { return this.note && t(this.note, ...this.values); },
+  running: false,
+  share: 0,
+  label: "",
+  note: "",
+  values: [],
+  failed: new Set(),
+  get message() {
+    return this.note && t(this.note, ...this.values);
+  },
 });
+
 let stop;
 export const cancel = () => stop?.abort();
 export const forget = () => {
@@ -49,6 +56,7 @@ export const forget = () => {
 };
 
 const tooBig = new Error("too big");
+
 const run = async (files, job) => {
   if (task.running || !files.length) return;
   forget();
@@ -57,7 +65,6 @@ const run = async (files, job) => {
   Object.assign(task, { running: true, share: 0, label: "" });
   try {
     if (job === bundle && heavy(files)) throw tooBig;
-    // The browser asks for an account once, not once for every file.
     const url = files[0].url;
     const { status } = await ask(url, { method: "HEAD", signal });
     signal.throwIfAborted();
@@ -74,11 +81,11 @@ const run = async (files, job) => {
   else say(task.message);
 };
 
-/** One archive with all files. It is saved only once every byte is here. */
 const bundle = async (files, signal) => {
   const whole = total(files);
   const names = new Map();
   let arrived = 0, done = 0;
+
   async function* contents() {
     for (const file of files) {
       signal.throwIfAborted();
@@ -88,18 +95,21 @@ const bundle = async (files, signal) => {
         const lastModified = new Date(reply.headers.get("Last-Modified") || Date.now());
         const meter = new TransformStream({
           transform(chunk, control) {
-            // A file may have grown since the index was loaded.
             arrived += chunk.byteLength;
             if (arrived > limit) throw tooBig;
             if (whole) task.share = Math.min(1, arrived / whole);
             control.enqueue(chunk);
           },
         });
-        // Keep duplicate wheel basenames installable without trusting URL paths.
-        const name = file.name.replace(/[/\\]/g, "_");
-        const key = name.toLowerCase(), index = (names.get(key) || 0) + 1;
-        names.set(key, index);
-        yield { name: index > 1 ? `${index}/${name}` : name, lastModified, input: reply.body.pipeThrough(meter, { signal }) };
+        const cleanName = file.name.replace(/[/\\]/g, "_");
+        const key = cleanName.toLowerCase();
+        const idx = (names.get(key) || 0) + 1;
+        names.set(key, idx);
+        yield {
+          name: idx > 1 ? `${idx}/${cleanName}` : cleanName,
+          lastModified,
+          input: reply.body.pipeThrough(meter, { signal }),
+        };
       } else {
         reply.body?.cancel();
         task.failed.add(file.url);
@@ -108,22 +118,21 @@ const bundle = async (files, signal) => {
       if (!whole) task.share = done / files.length;
     }
   }
-  const archive = await downloadZip(contents()).blob();
+
+  const archive = await createZipBlob(contents(), signal);
   signal.throwIfAborted();
   const missing = task.failed.size;
   if (missing === files.length) return ["noneSaved"];
-  const version = files[0].version;
-  const name = files.every((file) => file.version === version) ? version : `${files.length}-files`;
-  const url = URL.createObjectURL(archive);
-  fetchFile(url, `${project}-${name}.zip`);
-  setTimeout(() => URL.revokeObjectURL(url), 6e4);
+  const ver = files[0].version;
+  const suffix = files.every((f) => f.version === ver) ? ver : `${files.length}-files`;
+  const blobUrl = URL.createObjectURL(archive);
+  fetchFile(blobUrl, `${project}-${suffix}.zip`);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 6e4);
   return missing ? ["someSaved", files.length - missing, missing] : ["saved", files.length];
 };
 
-/** Every file by itself. The browser does not tell what became of them. */
 const each = async (files, signal) => {
   for (const [at, file] of files.entries()) {
-    // Browsers drop downloads that start all at once.
     if (at) await new Promise((done) => setTimeout(done, 400));
     signal.throwIfAborted();
     fetchFile(file.href, file.name);

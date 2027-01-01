@@ -1,34 +1,98 @@
-import { useStorage } from "@vueuse/core";
+export const loc = () => globalThis.__vloc || globalThis.location;
+export const hist = () => globalThis.__vhist || globalThis.history;
 
-const { project: name, simple: index } = document.body.dataset;
+const dataset = globalThis.document?.body?.dataset || {};
+const name = dataset.project;
+const index = dataset.simple;
 
-/** The project of this page, "" on the index, undefined on the home page. */
+/** The project of this page, "" on /simple/, undefined on /. */
 export const project = name;
-// The home page is told where the index is; the other pages are inside it.
-const place = name === undefined ? (location.pathname.endsWith("/") ? "simple/" : index) : name ? "../" : "./";
-export const simple = new URL(place, location).href;
+
+const currentLoc = loc();
+const place = name === undefined
+  ? (currentLoc.pathname.endsWith("/") ? "simple/" : index)
+  : name
+    ? "../"
+    : "./";
+
+export const simple = new URL(place, currentLoc.href || String(currentLoc)).href;
 export const home = new URL("../", simple).href;
-export const pageOf = (project) => `${simple}${project}/`;
+export const pageOf = (proj) => `${simple}${proj}/`;
 
-const { protocol, hostname } = new URL(home);
-export const { host } = new URL(home);
-/** pip refuses plain HTTP from other machines unless it is told to trust them. */
-export const untrusted = protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(hostname);
+const parsedHome = new URL(home);
+export const host = parsedHome.host;
+export const untrusted = parsedHome.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(parsedHome.hostname);
 
-export const recent = useStorage("recent", []);
-export const visit = (project) => {
-  recent.value = [project, ...recent.value.filter((name) => name !== project)].slice(0, 6);
-};
+export const normal = (value) => value.trim().toLowerCase().replace(/[-_.]+/g, "-");
 
-export const normal = (name) => name.trim().toLowerCase().replace(/[-_.]+/g, "-");
-/** Names that contain the words, the closest first. */
-export const search = (names, words) => {
-  const first = [], rest = [];
-  for (const name of names) {
-    const key = normal(name);
-    if (key === words) first.unshift(name);
-    else if (key.startsWith(words)) first.push(name);
-    else if (key.includes(words)) rest.push(name);
+export const buildSearchIndex = (names) => names.map((name) => ({ name, key: normal(name) }));
+
+export const searchIndexed = (indexed, words) => {
+  if (!words) return indexed;
+  const exact = [], prefix = [], sub = [];
+  for (let i = 0; i < indexed.length; i += 1) {
+    const entry = indexed[i];
+    const k = entry.key;
+    if (k === words) exact.unshift(entry);
+    else if (k.startsWith(words)) prefix.push(entry);
+    else if (k.includes(words)) sub.push(entry);
   }
-  return first.concat(rest);
+  return exact.concat(prefix, sub);
 };
+
+export const search = (names, words) => {
+  if (!words) return [...names];
+  const exact = [], prefix = [], rest = [];
+  for (const item of names) {
+    const key = normal(item);
+    if (key === words) exact.unshift(item);
+    else if (key.startsWith(words)) prefix.push(item);
+    else if (key.includes(words)) rest.push(item);
+  }
+  return exact.concat(prefix, rest);
+};
+
+export function formatCopyright(raw, year = new Date().getFullYear()) {
+  const text = String(raw || "").trim();
+  if (!text) return `© ${year} pypiserver`;
+  if (text.includes("©") || /^copyright\b/i.test(text)) return text;
+  return `© ${year} ${text}`;
+}
+
+export function resolveFooterConfig() {
+  const runtimeCfg = globalThis.PYPISERVER_CONFIG || {};
+  const ds = globalThis.document?.body?.dataset || {};
+  let urlCopy = "";
+  try {
+    urlCopy = new URLSearchParams(loc().search || "").get("copyright") || "";
+  } catch {}
+
+  let bodyCopy = (ds.copyright || "").trim();
+  if (bodyCopy.startsWith("{{") && bodyCopy.endsWith("}}")) bodyCopy = "";
+
+  let bodyVer = (ds.version || "").trim();
+  if (bodyVer.startsWith("{{") && bodyVer.endsWith("}}")) bodyVer = "";
+
+  try {
+    if (bodyCopy) sessionStorage.setItem("pypi_copyright", bodyCopy);
+    if (bodyVer) sessionStorage.setItem("pypi_version", bodyVer);
+  } catch {}
+
+  let cachedCopy = "", cachedVer = "";
+  try {
+    cachedCopy = sessionStorage.getItem("pypi_copyright") || "";
+    cachedVer = sessionStorage.getItem("pypi_version") || "";
+  } catch {}
+
+  const rawCopyright = urlCopy || runtimeCfg.copyright || bodyCopy || cachedCopy || "";
+  const rawVersion = runtimeCfg.version || bodyVer || cachedVer || "";
+  const githubUrl = runtimeCfg.githubUrl !== undefined
+    ? runtimeCfg.githubUrl
+    : (ds.github || "https://github.com/pypiserver/pypiserver");
+
+  return {
+    copyrightText: formatCopyright(rawCopyright),
+    versionText: rawVersion ? `pypiserver v${rawVersion.replace(/^v/i, "")}` : "pypiserver",
+    githubUrl: String(githubUrl || "").trim(),
+  };
+}

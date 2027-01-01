@@ -1,5 +1,9 @@
-import "./style.css";
+import { createAppShell } from "../components/AppShell.js";
+import { mountDirectoryView } from "../components/DirectoryView.js";
 import { start } from "../lib/start.js";
-import HomePage from "./HomePage.vue";
 
-start(HomePage);
+start((stage) => {
+  const ctx = createAppShell({ initialNames: [] });
+  mountDirectoryView(ctx);
+  stage.appendChild(ctx.shell);
+});

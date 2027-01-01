@@ -1,9 +1,11 @@
-<body data-simple="{{SIMPLE}}" data-version="{{VERSION}}" data-files="{{NUMPKGS}}">
-<div id="plain">
-  <header class="stage">
-    <nav class="wrap flex min-h-18 items-center gap-6"><b>Python 包索引</b><a class="underline" href="{{SIMPLE}}">全部项目</a></nav>
-    <form class="wrap pt-6 pb-20" action="{{SIMPLE}}" role="search"><input class="field h-14 px-5" name="q" type="search" placeholder="查找包" aria-label="查找包"></form>
+<body data-simple="{{SIMPLE}}" data-version="{{VERSION}}" data-files="{{NUMPKGS}}" data-copyright="{{COPYRIGHT}}">
+<div id="plain" class="plain-wrap">
+  <header class="plain-head">
+    <b>Python 包索引</b>
+    <a href="{{SIMPLE}}">包列表</a>
   </header>
-  <main class="wrap"><pre class="py-5 font-mono text-sm whitespace-pre-wrap wrap-anywhere">pip config set global.index-url {{URL}}simple/</pre></main>
-  <footer class="wrap mt-auto flex justify-between py-6 text-sm text-dim"><span>pypiserver {{VERSION}}</span><span>{{NUMPKGS}} 个文件</span></footer>
+  <main class="plain-main">
+    <pre class="plain-code">pip install --extra-index-url {{URL}}simple/ &lt;package&gt;</pre>
+  </main>
+  <footer class="plain-foot"><span>pypiserver {{VERSION}}</span><span>{{NUMPKGS}} 个文件</span></footer>
 </div>

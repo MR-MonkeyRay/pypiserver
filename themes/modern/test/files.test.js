@@ -74,13 +74,13 @@ test("recommendations never infer a target from the browser or from a lone wheel
 test("generic wheels outrank native builds only when their tags and Python requirement match", () => {
   const candidates = wheels("cp311-cp311-win_amd64", "py2-none-any", "py2.py3-none-any", "py312-none-any");
   assert.equal(files.recommend(candidates, {}).py, "py2.py3");
-  assert.equal(files.recommend(candidates.toReversed(), win, ">=3.9, <4").py, "py2.py3");
+  assert.equal(files.recommend(candidates.slice().reverse(), win, ">=3.9, <4").py, "py2.py3");
   for (const range of [">=3.12", "<3.11", "!=3.11.*", "~=3.10.0", ">=3.11.4"]) {
     assert.equal(files.recommend(candidates, win, range), null, range);
   }
   const narrow = wheels("cp311-cp311-win_amd64", "py310.py311-none-any");
   assert.equal(files.recommend(narrow, {}), null);
-  assert.equal(files.recommend(narrow.toReversed(), win).plat, "any");
+  assert.equal(files.recommend(narrow.slice().reverse(), win).plat, "any");
   assert.equal(files.recommend(wheels("py312-none-any", "cp311-cp311-win_amd64"), win).plat, "win_amd64");
 });
 

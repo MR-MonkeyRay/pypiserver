@@ -1,27 +1,59 @@
-import { ref, watchEffect } from "vue";
+import { ref, watchEffect } from "./state.js";
 import words from "./words.js";
 
 export const languages = [
-  { code: "zh-CN", name: "简体中文", short: "简" },
-  { code: "zh-TW", name: "繁體中文", short: "繁" },
-  { code: "en", name: "English", short: "EN" },
+  { code: "zh-CN", name: "简体中文", short: "简", badge: "ZH-CN" },
+  { code: "zh-TW", name: "繁體中文", short: "繁", badge: "ZH-TW" },
+  { code: "en", name: "English", short: "EN", badge: "EN" },
 ];
-const closest = (wanted) => (/^zh\b.*(hant|tw|hk|mo)/i.test(wanted) ? "zh-TW" : /^zh\b/i.test(wanted) ? "zh-CN" : /^en\b/i.test(wanted) ? "en" : "");
+
+const closest = (wanted) => (
+  /^zh\b.*(hant|tw|hk|mo)/i.test(wanted)
+    ? "zh-TW"
+    : /^zh\b/i.test(wanted)
+      ? "zh-CN"
+      : /^en\b/i.test(wanted)
+        ? "en"
+        : ""
+);
+
 const kept = () => {
-  try { return languages.find(({ code }) => code === localStorage.getItem("language"))?.code; } catch {}
+  try {
+    return languages.find(({ code }) => code === localStorage.getItem("language"))?.code;
+  } catch {
+    return undefined;
+  }
 };
-// Speakers of other languages are more likely to read English than Chinese.
-export const language = ref(kept() || navigator.languages.map(closest).find(Boolean) || "en");
-const locale = () => languages.findIndex(({ code }) => code === language.value);
+
+const navLangs = () => {
+  const list = globalThis.navigator?.languages;
+  return Array.isArray(list) ? list : ["zh-CN"];
+};
+
+export const language = ref(kept() || navLangs().map(closest).find(Boolean) || "zh-CN");
+
+const locale = () => {
+  const idx = languages.findIndex(({ code }) => code === language.value);
+  return idx >= 0 ? idx : 0;
+};
+
 export const speak = (code) => {
   language.value = code;
-  try { localStorage.setItem("language", code); } catch {}
+  try {
+    localStorage.setItem("language", code);
+  } catch {}
 };
-watchEffect(() => { document.documentElement.lang = language.value; });
 
-/** A text in the chosen language. Read it while rendering, so that it follows. */
+watchEffect(() => {
+  if (globalThis.document?.documentElement) {
+    document.documentElement.lang = language.value;
+  }
+});
+
 export const t = (key, ...values) => {
-  const text = words[key][locale()];
+  const entry = words[key];
+  if (!entry) return key;
+  const text = entry[locale()];
   if (!values.length) return text;
   const forms = text.split("|");
   return forms.at(values[0] === 1 ? 0 : -1).replace(/\{(\d)\}/g, (_, at) => values[at]);
