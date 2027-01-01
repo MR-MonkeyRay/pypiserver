@@ -35,6 +35,14 @@ def test_publish_missing(monkeypatch, github, existing, has_image):
             return httpx.Response(200 if existing else 404, json=record)
         assert req.method == "POST"
         if req.url.path == "/releases" and not existing:
+            notes = json.loads(req.content)["body"]
+            assert "Container image: `registry/owner/repo:v1.2.3`" in notes
+            assert "## Commits since v1.2.2" in notes
+            assert "fix: correct filenames" in notes
+            host = (
+                "github.com/owner/repo" if github else "cnb.cool/owner/repo/-"
+            )
+            assert f"https://{host}/commit/{'a' * 40}" in notes
             return httpx.Response(201, json=record)
         if github and req.url.path == "/assets":
             uploaded.append(req.url.params["name"])
@@ -72,6 +80,16 @@ def test_publish_missing(monkeypatch, github, existing, has_image):
                 assert sorted(uploaded) == sorted(files[existing:])
             images.append(command)
 
+    def history(*args):
+        assert not existing, "A retry must preserve edited notes"
+        if args[0] == "tag":
+            return "v1.2.4\nv1.2.3\nv1.2.3-rc1\nv1.2.2"
+        if args[0] in ("merge-base", "rev-parse"):
+            return "b" * 40
+        assert "refs/tags/v1.2.2..refs/tags/v1.2.3" in args
+        return "a" * 40 + " fix: correct filenames"
+
+    monkeypatch.setattr(release, "_git", history)
     monkeypatch.setattr(release.subprocess, "run", run)
     monkeypatch.setattr(release, "image_exists", lambda *args: has_image)
     monkeypatch.setattr(httpx, "put", lambda *a, **kw: httpx.Response(200))
@@ -150,6 +168,26 @@ def test_registry_listing_failure_does_not_move_latest(monkeypatch, status):
     )
     with pytest.raises(httpx.HTTPStatusError):
         release._promote_latest("ghcr.io", "owner/repo", "v1.0.0", None)
+
+
+def test_rewritten_history_uses_equivalent_release_tree(monkeypatch):
+    def history(*args):
+        if args[0] == "tag":
+            return "v2.6.1\nv2.5.2"
+        if args[0] == "merge-base":
+            return "ancestor"
+        if args[0] == "rev-parse":
+            return "tree" if args[1].endswith("^{tree}") else "old"
+        if "--first-parent" in args:
+            return "other current\ntree rewritten"
+        assert "rewritten..refs/tags/v2.6.1" in args
+        return "abcdef123456 fix: [link](url)\n12345678 feat: 多语言"
+
+    monkeypatch.setattr(release, "_git", history)
+    notes = release._release_notes(True, "owner/repo", "v2.6.1", "image")
+    assert r"fix: \[link\](url)" in notes
+    assert "feat: 多语言" in notes
+    assert notes.count("/commit/") == 2
 
 
 def test_incomplete_github_asset():

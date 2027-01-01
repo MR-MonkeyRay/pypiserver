@@ -126,6 +126,45 @@ def upload(api, release, path, github):
         )
 
 
+def _git(*args):
+    return subprocess.check_output(["git", *args], encoding="utf-8").strip()
+
+
+def _release_notes(github, repo, tag, image):
+    ref = f"refs/tags/{tag}"
+    tags = _git("tag", "--list", "v*", "--sort=-version:refname").splitlines()
+    previous = next(
+        (t for t in tags[tags.index(tag) + 1 :] if RELEASE_TAG.fullmatch(t)),
+        None,
+    )
+    revision = ref
+    heading = "## Commits"
+    if previous:
+        base = f"refs/tags/{previous}"
+        if _git("merge-base", base, ref) != _git("rev-parse", f"{base}^{{}}"):
+            # A rewrite can leave the previous tag on the old graph.
+            tree = _git("rev-parse", f"{base}^{{tree}}")
+            history = _git("log", "--first-parent", "--format=%T %H", ref)
+            for entry in history.splitlines():
+                if entry.startswith(tree + " "):
+                    base = entry.split()[1]
+                    break
+            else:
+                raise SystemExit(f"Cannot locate {previous} in {tag} history")
+        revision = f"{base}..{ref}"
+        heading += f" since {previous}"
+    host = "github.com" if github else "cnb.cool"
+    path = "commit" if github else "-/commit"
+    url = f"https://{host}/{repo}/{path}"
+    lines = [f"Container image: `{image}`", "", heading, ""]
+    log = _git("log", "--topo-order", "--format=%H %s", revision, "--")
+    for entry in log.splitlines():
+        sha, _, title = entry.partition(" ")
+        title = re.sub(r"([\\`*_\[\]<>])", r"\\\1", title)
+        lines.append(f"- {title} ([`{sha[:8]}`]({url}/{sha}))")
+    return "\n".join(lines)
+
+
 def publish(api, github, repo, tag, registry, auth):
     response = api.get(f"releases/tags/{tag}")
     release = None
@@ -140,6 +179,8 @@ def publish(api, github, repo, tag, registry, auth):
                 raise SystemExit(f"Incomplete release asset: {name}")
             missing.remove(name)
     image = f"{registry}/{repo}:{tag}"
+    if release is None:
+        notes = _release_notes(github, repo, tag, image)
     exists = image_exists(registry, repo, tag, auth)
     if exists:
         print(f"Skipping existing image {image}")
@@ -170,7 +211,7 @@ def publish(api, github, repo, tag, registry, auth):
                 data = {
                     "tag_name": tag,
                     "name": f"pypiserver {tag[1:]}",
-                    "body": f"Container image: `{image}`",
+                    "body": notes,
                 }
                 release = (
                     api.post("releases", json=data).raise_for_status().json()

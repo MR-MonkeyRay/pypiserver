@@ -33,5 +33,12 @@
         - *setup
         - *check
         - *test
+        - name: Fetch release history and tags
+          script: |
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+              git fetch --unshallow --tags origin
+            else
+              git fetch --tags origin
+            fi
         - name: Publish missing distributions and image
           script: uv run --locked --group test python bin/release.py

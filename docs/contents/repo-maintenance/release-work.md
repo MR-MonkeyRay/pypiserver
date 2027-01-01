@@ -10,6 +10,8 @@ Every branch push runs checks and Python tests on [GitHub](https://github.com/MR
 
 Tag pipelines repeat checks before publishing. A mismatched version fails the release. Both hosts use their built-in job credentials. Enable GitHub Actions and CNB automatic triggers in the repository settings.
 
+New releases list the commit subjects and links since the preceding stable `vX.Y.Z` tag, including changes merged from other branches. Untagged version bumps and prereleases do not start a new range. Rerunning a release preserves any edits to its notes.
+
 | Host | Wheel and source archive | Linux amd64 and arm64 image |
 | --- | --- | --- |
 | GitHub | [Releases](https://github.com/MR-MonkeyRay/pypiserver/releases) | `ghcr.io/mr-monkeyray/pypiserver:vX.Y.Z` |
