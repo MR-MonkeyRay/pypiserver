@@ -1,62 +1,77 @@
-/* Package Detail Workspace (/simple/<project>/):
-   - Uses --extra-index-url for pip and uv install commands.
-   - Builds version cards and file rows ONCE at mount; performs O(N) in-place updates
-     for async JSON size/date hydration, language switches and version filtering. */
+/* Package detail: persistent release headers, file lists only for open versions. */
 import { copyText } from "../components/clipboard.js";
 import { createCommandDock } from "../components/CommandDock.js";
 import FileName from "../components/FileName.js";
 import { iconCheck, iconChevronDown, iconCopy, iconDownload, iconFile } from "../components/icons.js";
-import { loadWeights, weigh, weights } from "../lib/api.js";
 import { appendParts } from "../lib/dom.js";
 import { bytes, day } from "../lib/format.js";
-import { language, t } from "../lib/i18n.js";
-import { readVersions, stable, versionLabel } from "../lib/release_files.js";
+import { t } from "../lib/i18n.js";
+import { versionLabel } from "../lib/release_files.js";
 import { say } from "../lib/say.js";
 import { hist, host, loc, project, simple, untrusted } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
 
-export function mountPackageView(ctx, links) {
-  const { mainContent } = ctx;
-  loadWeights().catch(() => {});
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
-  const versionsMap = readVersions(links);
-  const versionKeys = [...versionsMap.keys()];
-  const latestVer = versionKeys.find(stable) || versionKeys[0] || "";
+function translateAction(action) {
+  if (action.matches(".btn-dl")) {
+    action.title = t("downloadWhat", action.download);
+    action.setAttribute("aria-label", action.title);
+  } else {
+    action.setAttribute("aria-label", t("copyHash", action.name, action.nextElementSibling.download));
+    if (action.classList.contains("copied")) action.lastElementChild.textContent = t("copied");
+  }
+}
 
-  const readHashVer = () => {
-    const raw = (loc().hash || "").slice(1);
-    if (!raw) return "";
-    try {
-      const decoded = decodeURIComponent(raw);
-      return versionsMap.has(decoded) ? decoded : "";
-    } catch {
-      return "";
+function createRowRenderer() {
+  // Parse the static icons once. File names and URLs are never interpolated into markup.
+  const template = document.createElement("div");
+  template.className = "file-row";
+  template.innerHTML = `<div class="file-main">
+    <span class="file-icon">${iconFile(15)}</span><a class="file-name-link mono"></a>
+  </div><div class="file-actions tabular">
+    <span class="file-stat mono"></span><span class="file-stat mono hide-sm"></span>
+    <button type="button" class="btn-hash mono">${iconCopy(12)}<span></span></button>
+    <a class="btn-dl">${iconDownload(17)}</a>
+  </div>`;
+
+  return (file) => {
+    const row = template.cloneNode(true);
+    const link = row.querySelector(".file-name-link");
+    const [size, date, hash, download] = row.lastElementChild.children;
+    link.href = download.href = file.href;
+    link.download = download.download = file.name;
+    appendParts(link, FileName({ name: file.name }));
+    if (file.yanked != null) {
+      const note = document.createElement("span");
+      note.className = "file-yanked";
+      note.textContent = t("yanked");
+      note.title = file.yanked;
+      link.after(note);
     }
-  };
-
-  const selectedVer = ref(readHashVer());
-  const expanded = ref(new Set([latestVer]));
-  const filteredCollapsed = ref(false);
-
-  window.addEventListener("hashchange", () => {
-    filteredCollapsed.value = false;
-    selectedVer.value = readHashVer();
-  });
-
-  const setVersionFilter = (ver) => {
-    filteredCollapsed.value = false;
-    selectedVer.value = ver;
-    if (ver) {
-      loc().hash = encodeURIComponent(ver);
-      say(t("switched", versionLabel(ver)));
+    if (file.size != null) size.textContent = bytes(file.size);
+    else size.remove();
+    if (file.date) date.textContent = day(file.date);
+    else date.remove();
+    if (file.hash) {
+      hash.name = (file.algorithm || "sha256").toUpperCase();
+      hash.value = file.hash;
+      hash.title = `${hash.name}: ${file.hash}`;
+      hash.lastElementChild.textContent = hash.name;
+      translateAction(hash);
     } else {
-      try {
-        const u = new URL(loc().href);
-        u.hash = "";
-        hist().replaceState(hist().state, "", u);
-      } catch {}
+      hash.remove();
     }
+    translateAction(download);
+    return row;
   };
+}
+
+export function mountPackageView(ctx, { latest, versions, loadFiles }) {
+  const { mainContent } = ctx;
+  const cards = new Map();
+  const expanded = new Set(latest ? [latest] : []);
+  let renderRow;
 
   const crumb = document.createElement("nav");
   crumb.className = "breadcrumb";
@@ -77,7 +92,7 @@ export function mountPackageView(ctx, links) {
   h1.textContent = project;
   const latestBadge = document.createElement("span");
   latestBadge.className = "badge-latest mono";
-  if (!latestVer || latestVer === "其他文件") latestBadge.style.display = "none";
+  if (!latest || latest === "其他文件") latestBadge.style.display = "none";
   titleRow.append(h1, latestBadge);
 
   const factsRow = document.createElement("div");
@@ -96,26 +111,9 @@ export function mountPackageView(ctx, links) {
   factsRow.append(versionsFactSpan, factDot1, filesFactSpan, factDot2, updatedFactSpan);
   header.append(titleRow, factsRow);
 
-  // Install CommandDock using --extra-index-url (never overriding public PyPI)
-  const dock = createCommandDock({
-    storageKey: "pypi_pkg_tool",
-    getChoices: () => {
-      const targetKey = selectedVer.value || latestVer;
-      const targetFiles = versionsMap.get(targetKey) || [];
-      const release = targetFiles[0]?.release;
-      const spec = release && targetKey !== "其他文件" && /^[\da-z.!_+-]+$/i.test(release)
-        ? `${project}==${release}`
-        : project;
-      return {
-        pip: `pip install --extra-index-url ${simple}${untrusted ? ` --trusted-host ${host}` : ""} ${spec}`,
-        uv: `uv pip install --extra-index-url ${simple}${untrusted ? ` --allow-insecure-host ${host}` : ""} ${spec}`,
-      };
-    },
-  });
-
   const toolbar = document.createElement("div");
   toolbar.className = "ver-toolbar";
-  toolbar.style.display = versionKeys.length > 1 ? "" : "none";
+  toolbar.style.display = versions.length > 1 ? "" : "none";
   const tbLeft = document.createElement("div");
   tbLeft.className = "ver-toolbar-left";
   const verSelect = document.createElement("select");
@@ -123,12 +121,6 @@ export function mountPackageView(ctx, links) {
   const allOpt = document.createElement("option");
   allOpt.value = "";
   verSelect.appendChild(allOpt);
-  const verOptionRefs = versionKeys.map((ver) => {
-    const opt = document.createElement("option");
-    opt.value = ver;
-    verSelect.appendChild(opt);
-    return { ver, opt };
-  });
   verSelect.addEventListener("change", () => setVersionFilter(verSelect.value));
 
   const resetVerBtn = document.createElement("button");
@@ -140,39 +132,30 @@ export function mountPackageView(ctx, links) {
   const expandAllBtn = document.createElement("button");
   expandAllBtn.type = "button";
   expandAllBtn.className = "btn-ghost";
-  expandAllBtn.addEventListener("click", () => {
-    expanded.value = new Set(expanded.value.size === versionKeys.length ? [latestVer] : versionKeys);
-  });
-
   toolbar.append(tbLeft, expandAllBtn);
 
   const stack = document.createElement("div");
   stack.className = "ver-list-stack";
+  let fileCount = 0;
+  let newest = null;
+  const chevron = document.createElement("span");
+  chevron.className = "ver-chevron";
+  chevron.setAttribute("aria-hidden", "true");
+  chevron.innerHTML = iconChevronDown(14);
 
-  const toggleCollapse = (ver) => {
-    if (selectedVer.value) {
-      filteredCollapsed.value = !filteredCollapsed.value;
-      return;
-    }
-    const next = new Set(expanded.value);
-    if (next.has(ver)) next.delete(ver);
-    else next.add(ver);
-    expanded.value = next;
-  };
-
-  // Build all version cards & file rows ONCE for zero-teardown reactive updates
-  const cardRefs = [];
-  const stackFrag = document.createDocumentFragment();
-
-  for (const ver of versionKeys) {
-    const verFiles = versionsMap.get(ver) || [];
+  for (const { version, release, files, updated } of versions) {
+    fileCount += files;
+    const opt = document.createElement("option");
+    opt.value = version;
+    verSelect.appendChild(opt);
     const card = document.createElement("section");
-    card.className = "ver-card";
+    card.className = "ver-card collapsed";
+    card.dataset.version = version;
 
     const head = document.createElement("button");
     head.type = "button";
     head.className = "ver-card-head";
-    head.addEventListener("click", () => toggleCollapse(ver));
+    head.setAttribute("aria-expanded", "false");
     const headLeft = document.createElement("span");
     headLeft.className = "ver-card-title";
     const verNumber = document.createElement("span");
@@ -180,7 +163,7 @@ export function mountPackageView(ctx, links) {
     headLeft.appendChild(verNumber);
 
     let cardLatestBadge = null;
-    if (ver === latestVer && ver !== "其他文件") {
+    if (version === latest && version !== "其他文件") {
       cardLatestBadge = document.createElement("span");
       cardLatestBadge.className = "badge-latest";
       headLeft.appendChild(cardLatestBadge);
@@ -189,232 +172,254 @@ export function mountPackageView(ctx, links) {
     const headRight = document.createElement("span");
     headRight.className = "ver-card-meta tabular";
 
-    const verDateSpan = document.createElement("span");
-    verDateSpan.className = "mono";
-    verDateSpan.hidden = true;
-    headRight.appendChild(verDateSpan);
-
-    const fileCountSpan = document.createElement("span");
-    headRight.appendChild(fileCountSpan);
-
-    const chevron = document.createElement("span");
-    chevron.className = "ver-chevron";
-    chevron.setAttribute("aria-hidden", "true");
-    chevron.innerHTML = iconChevronDown(14);
-    headRight.appendChild(chevron);
-
+    if (updated) {
+      const date = new Date(updated);
+      const dateSpan = document.createElement("span");
+      dateSpan.className = "mono";
+      dateSpan.textContent = day(date);
+      headRight.appendChild(dateSpan);
+      if (!newest || date > newest) newest = date;
+    }
+    const count = document.createElement("span");
+    headRight.append(count, chevron.cloneNode(true));
     head.append(headLeft, headRight);
     card.appendChild(head);
-
-    const collapseWrap = document.createElement("div");
-    collapseWrap.className = "ver-files-collapse";
-    const filesBox = document.createElement("div");
-    filesBox.className = "ver-files";
-
-    const rows = [];
-    for (const file of verFiles) {
-      const row = document.createElement("div");
-      row.className = "file-row";
-
-      const fMain = document.createElement("div");
-      fMain.className = "file-main";
-
-      const fIcon = document.createElement("span");
-      fIcon.className = "file-icon";
-      fIcon.innerHTML = iconFile(15);
-      fMain.appendChild(fIcon);
-
-      const nameLink = document.createElement("a");
-      nameLink.className = "file-name-link mono";
-      nameLink.href = file.href;
-      nameLink.download = file.name;
-      appendParts(nameLink, FileName({ name: file.name }));
-      nameLink.addEventListener("click", () => say(t("downloading", file.name)));
-      fMain.appendChild(nameLink);
-
-      const fActions = document.createElement("div");
-      fActions.className = "file-actions tabular";
-
-      const szSpan = document.createElement("span");
-      szSpan.className = "file-stat mono";
-      szSpan.hidden = true;
-      fActions.appendChild(szSpan);
-
-      const dtSpan = document.createElement("span");
-      dtSpan.className = "file-stat mono hide-sm";
-      dtSpan.hidden = true;
-      fActions.appendChild(dtSpan);
-
-      let hashBtn = null;
-      let hashLabelSpan = null;
-      const alg = file.hash ? (file.algorithm || "sha256").toUpperCase() : "";
-      if (file.hash) {
-        hashBtn = document.createElement("button");
-        hashBtn.type = "button";
-        hashBtn.className = "btn-hash mono";
-        hashBtn.title = `${alg}: ${file.hash}`;
-        const hashIconSpan = document.createElement("span");
-        hashIconSpan.style.display = "inline-flex";
-        hashIconSpan.innerHTML = iconCopy(12);
-        hashLabelSpan = document.createElement("span");
-        hashLabelSpan.textContent = alg;
-        hashBtn.append(hashIconSpan, hashLabelSpan);
-        let timer = null;
-        hashBtn.addEventListener("click", async () => {
-          if (await copyText(file.hash)) {
-            hashBtn.classList.add("copied");
-            hashIconSpan.innerHTML = iconCheck(12);
-            hashLabelSpan.textContent = t("copied");
-            say(t("copiedWhat", alg));
-            clearTimeout(timer);
-            timer = setTimeout(() => {
-              hashBtn.classList.remove("copied");
-              hashIconSpan.innerHTML = iconCopy(12);
-              hashLabelSpan.textContent = alg;
-            }, 1600);
-          }
-        });
-        fActions.appendChild(hashBtn);
-      }
-
-      const dlLink = document.createElement("a");
-      dlLink.className = "btn-dl";
-      dlLink.href = file.href;
-      dlLink.download = file.name;
-      dlLink.innerHTML = iconDownload(17);
-      dlLink.addEventListener("click", () => say(t("downloading", file.name)));
-      fActions.appendChild(dlLink);
-
-      row.append(fMain, fActions);
-      filesBox.appendChild(row);
-      rows.push({ file, szSpan, dtSpan, hashBtn, hashLabelSpan, alg, dlLink });
-    }
-
-    collapseWrap.appendChild(filesBox);
-    card.appendChild(collapseWrap);
-    stackFrag.appendChild(card);
-    cardRefs.push({
-      ver,
-      verFiles,
-      card,
-      head,
-      verNumber,
-      cardLatestBadge,
-      verDateSpan,
-      fileCountSpan,
-      collapseWrap,
-      rows,
-    });
+    stack.appendChild(card);
+    cards.set(version, { version, release, files, opt, card, head, verNumber, cardLatestBadge, count });
   }
 
-  stack.appendChild(stackFrag);
+  const selectedVer = ref(readHash());
+  const dock = createCommandDock({
+    storageKey: "pypi_pkg_tool",
+    getChoices: () => {
+      const release = cards.get(selectedVer.value || latest)?.release;
+      const spec = release && /^[\da-z.!_+-]+$/i.test(release) ? `${project}==${release}` : project;
+      return {
+        pip: `pip install --extra-index-url ${simple}${untrusted ? ` --trusted-host ${host}` : ""} ${spec}`,
+        uv: `uv pip install --extra-index-url ${simple}${untrusted ? ` --allow-insecure-host ${host}` : ""} ${spec}`,
+      };
+    },
+  });
+  if (newest) updatedFactSpan.hidden = factDot2.hidden = false;
   mainContent.append(crumb, header, dock, toolbar, stack);
 
-  let newestReleaseDate = null;
+  let copied = null;
+  let copyTimer;
+  function clearCopy() {
+    if (!copied) return;
+    clearTimeout(copyTimer);
+    copied.classList.remove("copied");
+    copied.innerHTML = `${iconCopy(12)}<span></span>`;
+    copied.lastElementChild.textContent = copied.name;
+    copied = null;
+  }
 
-  // Effect 1: O(N) in-place async JSON weights hydration (zero DOM node recreation!)
-  watchEffect(() => {
-    void weights.value;
-    let newest = null;
-    for (const item of cardRefs) {
-      let verDate = null;
-      for (const r of item.rows) {
-        const fw = weigh(r.file);
-        if (fw.date && (!verDate || fw.date > verDate)) verDate = fw.date;
-        if (fw.date && (!newest || fw.date > newest)) newest = fw.date;
-        if (fw.size != null) {
-          r.szSpan.textContent = bytes(fw.size);
-          r.szSpan.hidden = false;
-        } else {
-          r.szSpan.hidden = true;
-        }
-        if (fw.date) {
-          r.dtSpan.textContent = day(fw.date);
-          r.dtSpan.hidden = false;
-        } else {
-          r.dtSpan.hidden = true;
-        }
-      }
-      if (verDate) {
-        item.verDateSpan.textContent = day(verDate);
-        item.verDateSpan.hidden = false;
-      } else {
-        item.verDateSpan.hidden = true;
+  async function copyHash(action) {
+    const ok = await copyText(action.value);
+    if (!action.isConnected) return;
+    clearCopy();
+    const row = action.closest(".file-row");
+    row.querySelector(".hash-manual")?.remove();
+    if (!ok) {
+      const label = document.createElement("label");
+      label.className = "hash-manual";
+      const input = document.createElement("input");
+      input.className = "mono";
+      input.readOnly = true;
+      input.value = action.value;
+      label.append(t("copyFailed"), input);
+      row.appendChild(label);
+      input.focus();
+      input.select();
+      return;
+    }
+    copied = action;
+    action.classList.add("copied");
+    action.innerHTML = `${iconCheck(12)}<span>${t("copied")}</span>`;
+    say(t("copiedWhat", action.name));
+    copyTimer = setTimeout(clearCopy, 1600);
+  }
+
+  function translateStatus(box) {
+    const retry = box.querySelector("button");
+    box.firstChild.data = t(retry ? "filesFailed" : "loading");
+    if (retry) retry.textContent = t("retry");
+  }
+
+  async function showFiles(item, signal) {
+    const { box, version } = item;
+    box.setAttribute("role", "status");
+    let files;
+    try {
+      files = await loadFiles(version, signal);
+    } catch {
+      if (signal.aborted) return;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "link-btn";
+      box.appendChild(retry);
+      translateStatus(box);
+      return;
+    }
+    if (signal.aborted) return;
+    renderRow ??= createRowRenderer();
+    box.style.setProperty("--rows", files.length);
+    box.classList.remove("ver-files-status");
+    box.removeAttribute("role");
+    box.replaceChildren();
+    for (let i = 0; i < files.length;) {
+      const batch = document.createDocumentFragment();
+      const end = Math.min(i + 64, files.length);
+      while (i < end) batch.appendChild(renderRow(files[i++]));
+      box.appendChild(batch);
+      if (i < files.length) {
+        await nextFrame();
+        if (signal.aborted) return;
       }
     }
-    newestReleaseDate = newest;
-    if (newest) {
-      updatedFactSpan.textContent = t("updatedAt", day(newest));
-      updatedFactSpan.hidden = false;
-      factDot2.hidden = false;
+  }
+
+  // Bound concurrent requests and yield even when every response is cached.
+  const pending = new Set();
+  let workers = 0;
+  async function drain() {
+    workers++;
+    while (pending.size) {
+      const item = pending.values().next().value;
+      pending.delete(item);
+      const controller = new AbortController();
+      item.controller = controller;
+      await showFiles(item, controller.signal);
+      if (item.controller === controller) item.controller = null;
+      if (pending.size) await nextFrame();
+    }
+    workers--;
+  }
+
+  function enqueue(item) {
+    item.box.className = "ver-files ver-files-status";
+    item.box.textContent = t("loading");
+    pending.add(item);
+    if (workers < 3) drain();
+  }
+
+  function setOpen(item, open) {
+    if (Boolean(item.box) === open) return;
+    item.head.setAttribute("aria-expanded", String(open));
+    item.card.classList.toggle("collapsed", !open);
+    if (open) {
+      item.box = document.createElement("div");
+      enqueue(item);
+      item.card.appendChild(item.box);
     } else {
-      updatedFactSpan.hidden = true;
-      factDot2.hidden = true;
+      pending.delete(item);
+      item.controller?.abort();
+      if (copied && item.box.contains(copied)) clearCopy();
+      item.box.remove();
+      item.box = null;
+    }
+  }
+
+  function updateBulkLabel() {
+    expandAllBtn.textContent = expanded.size === cards.size ? t("collapseOld") : t("expandAll", cards.size);
+  }
+
+  stack.addEventListener("click", (event) => {
+    const action = event.target.closest("button, a");
+    if (!action) return;
+    const item = cards.get(action.closest(".ver-card").dataset.version);
+    if (action.matches(".ver-card-head")) {
+      const open = !item.box;
+      if (!selectedVer.value) {
+        if (open) expanded.add(item.version);
+        else expanded.delete(item.version);
+        updateBulkLabel();
+      }
+      setOpen(item, open);
+    } else if (action.matches(".link-btn")) {
+      item.head.focus({ preventScroll: true });
+      enqueue(item);
+    } else if (action.matches(".btn-hash")) {
+      copyHash(action);
+    } else {
+      say(t("downloading", action.download));
     }
   });
 
-  // Effect 2: O(N) in-place i18n text & ARIA label sync
+  expandAllBtn.addEventListener("click", () => {
+    const all = expanded.size !== cards.size;
+    expanded.clear();
+    for (const item of cards.values()) {
+      const open = all || item.version === latest;
+      if (open) expanded.add(item.version);
+      setOpen(item, open);
+    }
+    updateBulkLabel();
+  });
+
+  function applyFilter(version) {
+    selectedVer.value = verSelect.value = version;
+    resetVerBtn.style.display = version ? "" : "none";
+    expandAllBtn.style.display = version ? "none" : "";
+    for (const item of cards.values()) {
+      item.card.hidden = Boolean(version && item.version !== version);
+      setOpen(item, version ? item.version === version : expanded.has(item.version));
+    }
+  }
+
+  function readHash() {
+    try {
+      const version = decodeURIComponent(loc().hash.slice(1));
+      if (cards.has(version)) return version;
+    } catch {}
+    return "";
+  }
+
+  function setVersionFilter(version) {
+    applyFilter(version);
+    if (version) {
+      loc().hash = encodeURIComponent(version);
+      say(t("switched", versionLabel(version)));
+    } else {
+      try {
+        const url = new URL(loc().href);
+        url.hash = "";
+        hist().replaceState(hist().state, "", url);
+      } catch {}
+    }
+  }
+
+  window.addEventListener("hashchange", () => {
+    const version = readHash();
+    if (version !== selectedVer.value) applyFilter(version);
+  });
+  applyFilter(selectedVer.value);
+
   watchEffect(() => {
-    void language.value;
     crumbAll.textContent = t("pkgList");
-    if (latestVer && latestVer !== "其他文件") {
-      latestBadge.textContent = t("latestVersion", latestVer);
-    }
-    versionsFactSpan.textContent = t("versions", versionKeys.length);
-    filesFactSpan.textContent = t("files", links.length);
-    if (newestReleaseDate) {
-      updatedFactSpan.textContent = t("updatedAt", day(newestReleaseDate));
-    }
-
+    if (latest && latest !== "其他文件") latestBadge.textContent = t("latestVersion", latest);
+    versionsFactSpan.textContent = t("versions", cards.size);
+    filesFactSpan.textContent = t("files", fileCount);
+    if (newest) updatedFactSpan.textContent = t("updatedAt", day(newest));
     verSelect.setAttribute("aria-label", t("chooseVersion"));
-    allOpt.textContent = t("allVersions", versionKeys.length);
-    for (const { ver, opt } of verOptionRefs) {
-      const lbl = versionLabel(ver);
-      opt.textContent = ver === latestVer && ver !== "其他文件" ? `${lbl} (${t("latest")})` : lbl;
-    }
+    allOpt.textContent = t("allVersions", cards.size);
     resetVerBtn.textContent = t("showAllVersions");
-    for (const item of cardRefs) {
-      const vLbl = versionLabel(item.ver);
-      item.verNumber.textContent = vLbl;
-      if (item.cardLatestBadge) item.cardLatestBadge.textContent = t("latest");
-      item.fileCountSpan.textContent = t("files", item.verFiles.length);
-
-      for (const r of item.rows) {
-        if (r.hashBtn) {
-          r.hashBtn.setAttribute("aria-label", t("copyHash", r.alg));
-          if (r.hashBtn.classList.contains("copied") && r.hashLabelSpan) {
-            r.hashLabelSpan.textContent = t("copied");
-          }
-        }
-        r.dlLink.title = t("downloadWhat", r.file.name);
-        r.dlLink.setAttribute("aria-label", r.dlLink.title);
+    updateBulkLabel();
+    for (const item of cards.values()) {
+      const label = versionLabel(item.version);
+      if (item.cardLatestBadge || item.opt.textContent !== label) {
+        item.opt.textContent = item.cardLatestBadge ? `${label} (${t("latest")})` : label;
       }
-    }
-  });
-
-  // Effect 3: Version filter & accordion collapse sync
-  watchEffect(() => {
-    void language.value;
-    const curFilter = selectedVer.value;
-    const open = expanded.value;
-
-    verSelect.value = curFilter;
-    resetVerBtn.style.display = curFilter ? "" : "none";
-
-    if (!curFilter && versionKeys.length > 1) {
-      expandAllBtn.style.display = "";
-      expandAllBtn.textContent = open.size === versionKeys.length ? t("collapseOld") : t("expandAll", versionKeys.length);
-    } else {
-      expandAllBtn.style.display = "none";
-    }
-
-    for (const item of cardRefs) {
-      const isHidden = Boolean(curFilter && item.ver !== curFilter);
-      item.card.hidden = isHidden;
-      const isCollapsed = curFilter ? filteredCollapsed.value : !open.has(item.ver);
-      item.head.setAttribute("aria-expanded", String(!isCollapsed));
-      item.card.classList.toggle("collapsed", isCollapsed);
-      item.collapseWrap.inert = isCollapsed || isHidden;
+      if (item.verNumber.textContent !== label) item.verNumber.textContent = label;
+      if (item.cardLatestBadge) item.cardLatestBadge.textContent = t("latest");
+      item.count.textContent = t("files", item.files);
+      if (!item.box) continue;
+      if (item.box.classList.contains("ver-files-status")) translateStatus(item.box);
+      else {
+        item.box.querySelectorAll(".btn-dl, .btn-hash").forEach(translateAction);
+        for (const note of item.box.querySelectorAll(".file-yanked")) note.textContent = t("yanked");
+        for (const label of item.box.querySelectorAll(".hash-manual")) label.firstChild.data = t("copyFailed");
+      }
     }
   });
 }

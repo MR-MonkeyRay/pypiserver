@@ -1388,6 +1388,12 @@ body[data-project]:not([data-project=""]) .plain-wrap {
   min-width: 0;
 }
 
+.pkg-title-row .badge-latest {
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .pkg-h1 {
   margin: 0;
   font-size: clamp(21px, 2.6vw, 26px);
@@ -1431,7 +1437,7 @@ body[data-project]:not([data-project=""]) .plain-wrap {
   min-width: 0;
 }
 
-/* Version Group Cards with Smooth CSS Grid Accordion */
+/* Version Group Cards */
 .ver-list-stack {
   display: flex;
   flex-direction: column;
@@ -1448,6 +1454,11 @@ body[data-project]:not([data-project=""]) .plain-wrap {
   box-shadow: var(--card-shadow);
   overflow: hidden;
   transition: border-color 150ms ease, box-shadow 180ms ease;
+}
+
+.ver-card.collapsed {
+  content-visibility: auto;
+  contain-intrinsic-block-size: 45px;
 }
 
 .ver-card:hover {
@@ -1520,22 +1531,19 @@ body[data-project]:not([data-project=""]) .plain-wrap {
   transform: rotate(-90deg);
 }
 
-.ver-files-collapse {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 220ms var(--ease-out);
+.ver-files:not(.ver-files-status) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--rows) * 55px);
 }
 
-.ver-card.collapsed .ver-files-collapse {
-  grid-template-rows: 0fr;
-}
-
-.ver-files {
-  min-height: 0;
-  overflow: hidden;
+.ver-files-status {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .file-row {
@@ -1552,6 +1560,15 @@ body[data-project]:not([data-project=""]) .plain-wrap {
 
 .file-row:hover {
   background: var(--hover);
+}
+
+.file-yanked {
+  flex: none;
+  background: var(--badge2-bg);
+  color: var(--badge2-fg);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 
 .file-main {
@@ -1640,6 +1657,23 @@ body[data-project]:not([data-project=""]) .plain-wrap {
 
 .btn-hash.copied svg {
   animation: popCheck 220ms var(--ease-spring) both;
+}
+
+.hash-manual {
+  flex-basis: 100%;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.hash-manual input {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
 }
 
 .btn-dl {

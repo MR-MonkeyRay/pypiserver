@@ -11,7 +11,7 @@ export const ask = (url, options = {}) => fetch(url, {
 
 export const login = async (url, signal) => (await fetch(url, { method: "HEAD", mode: "same-origin", signal })).ok;
 
-const list = (url) => project === undefined ? ask(url) : fetch(url, { mode: "same-origin" });
+const list = (url, signal) => project === undefined ? ask(url, { signal }) : fetch(url, { mode: "same-origin", signal });
 const weight = ({ size, upload_time_iso_8601: time }) => ({ size, date: time ? new Date(time) : null });
 
 /** Name -> { version, size, day, time, versions } */
@@ -20,10 +20,13 @@ let index;
 
 export const loadIndex = (again) => {
   if (again) index = null;
-  return index ||= list(`${home}projects.json`).then(async (reply) => {
+  const namesOnly = Boolean(project);
+  return index ||= list(`${home}projects.json${namesOnly ? "?names=1" : ""}`).then(async (reply) => {
     if (reply.status === 401 || reply.status === 403) return { locked: true };
     if (!reply.ok) return { failed: true };
-    const all = (await reply.json()).projects;
+    const data = await reply.json();
+    if (namesOnly) return { names: data.names };
+    const all = data.projects;
     const names = Object.keys(all).sort();
     const map = new Map();
     for (const name of names) {
@@ -42,34 +45,40 @@ export const loadIndex = (again) => {
   }).catch(() => ({ failed: true }));
 };
 
-let membership;
-export const projectNames = () => {
-  if (index) return index.then(({ names }) => names && projects.value);
-  return membership ||= list(`${home}projects.json?names=1`)
-    .then(async (reply) => reply.ok ? new Set((await reply.json()).names) : null)
-    .catch(() => null);
-};
+const priority = (file) => /-any\.whl$/i.test(file.name) ? 0 : /\.whl$/i.test(file.name) ? 1 : /\.(zip|tgz|tar\.\w+)$/i.test(file.name) ? 2 : 3;
 
-const place = (url) => {
-  const at = url.indexOf("/packages/");
-  return at >= 0 ? url.slice(at) : url;
-};
-
-export const weights = shallowRef(new Map());
-
-export const weigh = (file) => weights.value.get(place(file.url)) || {};
-
-export const loadWeights = async () => {
-  const path = project === "simple" || project === "packages" ? `projects/${project}` : project;
-  const reply = await list(`${home}${path}/json`);
-  if (!reply.ok) return;
-  const { releases } = await reply.json();
-  const files = new Map();
-  for (const release of Object.values(releases)) {
-    for (const file of release) {
-      const key = place(new URL(file.url, home).href);
-      if (!files.has(key)) files.set(key, weight(file));
+export const loadReleases = async (name) => {
+  const url = `${home}projects/${encodeURIComponent(name)}/releases`;
+  const reply = await list(url);
+  if (!reply.ok) throw new Error(reply.statusText);
+  const { latest, versions } = await reply.json();
+  const recent = new Map();
+  const loadFiles = async (version, signal) => {
+    const cached = recent.get(version);
+    if (cached) {
+      recent.delete(version);
+      recent.set(version, cached);
+      return cached;
     }
+    const path = version === "其他文件" ? "" : `/${encodeURIComponent(version)}`;
+    const response = await list(`${url}${path}/files`, signal);
+    if (!response.ok) throw new Error(response.statusText);
+    const { files } = await response.json();
+    signal.throwIfAborted();
+    for (const file of files) {
+      const [, algorithm, hash] = file.href.match(/#(\w+)=([0-9a-f]+)$/i) || [];
+      file.algorithm = algorithm;
+      file.hash = hash;
+      file.date = file.upload_time_iso_8601 ? new Date(file.upload_time_iso_8601) : null;
+    }
+    files.sort((a, b) => priority(a) - priority(b));
+    if (recent.size === 8) recent.delete(recent.keys().next().value);
+    recent.set(version, files);
+    return files;
+  };
+  for (const row of versions) {
+    row.release = row.unavailable ? "" : row.release ?? row.version;
+    row.version ||= "其他文件";
   }
-  weights.value = files;
+  return { latest: latest === "" ? "其他文件" : latest, versions, loadFiles };
 };
