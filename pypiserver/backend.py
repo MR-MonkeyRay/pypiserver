@@ -17,6 +17,7 @@ from pathlib import Path
 from packaging.utils import InvalidName, canonicalize_name
 
 from ._metrics import metrics
+from ._releases import ReleaseSnapshot, group_releases
 from .cache import ENABLE_CACHING, CacheManager, PackageListing
 from .core import PkgFile
 from .pkg_helpers import (
@@ -82,6 +83,11 @@ class IBackend(abc.ABC):
     def project_revision(self) -> tuple[object, ...] | None:
         """None means that the project index must be rebuilt each request."""
         return None
+
+    def project_releases(self, project: str) -> ReleaseSnapshot:
+        return group_releases(
+            self.find_project_packages(project, ordered=False)
+        )
 
     def find_file(self, filename: str) -> PkgFile | None:
         """Prefer an exact path in any root over the first archived copy."""
@@ -446,6 +452,13 @@ class CachingFileBackend(SimpleFileBackend):
     def get_all_packages(self) -> t.Iterable[PkgFile]:
         return itertools.chain.from_iterable(self._listings())
 
+    def project_releases(self, project: str) -> ReleaseSnapshot:
+        normalized = normalize_pkgname(project)
+        listings = tuple(self._listings(ordered=False))
+        buckets = tuple(item.projects.get(normalized, ()) for item in listings)
+        scans = tuple(item.scan_revision for item in listings)
+        return self.cache_manager.releases.snapshot(normalized, buckets, scans)
+
     def get_sorted_packages(self) -> t.Iterable[PkgFile]:
         # A new release can change the files without changing project_revision.
         listings = tuple(self._listings())
@@ -652,15 +665,7 @@ def _refresh_listing(
 ) -> PackageListing:
     added: dict[str, PkgFile] = {}
     removed = set()
-    candidates = set()
-    yank_targets = set()
-    for filename in changed:
-        if filename.endswith(YANKED_SUFFIX):
-            target = filename[: -len(YANKED_SUFFIX)]
-            candidates.add(target)
-            yank_targets.add(target)
-        else:
-            candidates.add(filename)
+    candidates = {name.removesuffix(YANKED_SUFFIX) for name in changed}
     for filename in candidates:
         path = Path(filename)
         relative = path.relative_to(root)
@@ -676,17 +681,15 @@ def _refresh_listing(
             if marker.is_symlink():
                 return _scan_listing(root)
             entries = [path, marker] if marker.is_file() else [path]
-            if existing is None:
-                for pkg in valid_packages(root, entries):
-                    added[filename] = pkg
-            elif filename in yank_targets:
-                new_yanked = (
-                    read_yank_reason(marker) if len(entries) == 2 else None
-                )
-                if existing.yanked != new_yanked:
-                    removed.add(filename)
-                    for pkg in valid_packages(root, entries):
-                        added[filename] = pkg
+            if existing is not None:
+                if f"{filename}{YANKED_SUFFIX}" not in changed:
+                    continue
+                reason = read_yank_reason(marker) if len(entries) == 2 else None
+                if existing.yanked == reason:
+                    continue
+                removed.add(filename)
+            for pkg in valid_packages(root, entries):
+                added[filename] = pkg
         elif existing is not None:
             removed.add(filename)
     if not added and not removed:
@@ -706,6 +709,7 @@ def _refresh_listing(
 
     result = PackageListing()
     result.needs_order = True
+    result.scan_revision = listing.scan_revision
     result.files = files
     result.flat = listing.flat and not any(
         "/" in p.relfn_unix for p in added.values()
@@ -772,6 +776,7 @@ def _order_nested(root: Path, listing: PackageListing) -> PackageListing:
     if pending or len(result) != len(files):
         return _rescan_order(root, listing)
     result.revision = listing.revision
+    result.scan_revision = listing.scan_revision
     _restore_project_index(listing, result)
     return result
 
@@ -803,6 +808,7 @@ def _order_listing(root: Path, listing: PackageListing) -> PackageListing:
         return _scan_listing(root)
     ordered.files = files
     ordered.revision = listing.revision
+    ordered.scan_revision = listing.scan_revision
     _restore_project_index(listing, ordered)
     return ordered
 
@@ -1010,6 +1016,9 @@ class BackendProxy(IBackend):
 
     def remove_package(self, pkg: PkgFile) -> None:
         return self.backend.remove_package(pkg)
+
+    def project_releases(self, project: str) -> ReleaseSnapshot:
+        return self.backend.project_releases(project)
 
     def digest(self, pkg: PkgFile) -> t.Optional[str]:
         return self.backend.digest(pkg)

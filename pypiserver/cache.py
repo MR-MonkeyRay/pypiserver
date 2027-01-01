@@ -16,6 +16,7 @@ from pathlib import Path
 from ._changes import Changes
 from ._digests import DigestCache, gevent_patched
 from ._metrics import metrics
+from ._releases import ReleaseCache
 
 try:
     from watchdog.version import VERSION_MAJOR
@@ -103,6 +104,7 @@ class PackageListing:
         self.packages = list(packages)
         # Unlike revision, the archive order token never survives an edit.
         self.file_revision = object()
+        self.scan_revision = object()
 
     def __len__(self) -> int:
         return len(self.files) if self.needs_order else len(self.packages)
@@ -255,6 +257,7 @@ class _Worker:
         self.directories: dict[str, _Directory] = {}
         self.watch_lock = threading.Lock()
         self.digests = DigestCache()
+        self.releases = ReleaseCache()
         self.channels: dict[str, Changes | None] = {}
         self.shared = os.environ.get("PYPISERVER_CACHE_DIR")
 
@@ -414,6 +417,10 @@ class CacheManager:
         except KeyError:
             return self._workers.setdefault(pid, _Worker())
 
+    @property
+    def releases(self) -> ReleaseCache:
+        return self._worker().releases
+
     def listdir(
         self,
         root: Path | str,
@@ -443,11 +450,16 @@ class CacheManager:
                     )
                 else:
                     directory.listing = _scan(root, impl_fn)
+                # A preload can reuse the same package objects after a lost
+                # event. A full reconciliation must still invalidate metadata.
+                directory.listing.scan_revision = object()
             elif changed and refresh is not None:
                 if metrics is not None:
                     start = time.monotonic()
                 old = directory.listing
                 directory.listing = refresh(Path(root), old, changed)
+                # Overwrites preserve the package object and listing order.
+                self.releases.invalidate_files(str(root), old, changed)
                 directory.record_summary_changes(root, old, directory.listing)
                 if metrics is not None:
                     metrics.add("index_refreshes")
