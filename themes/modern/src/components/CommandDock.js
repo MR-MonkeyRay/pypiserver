@@ -54,10 +54,29 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
   copyBtn.type = "button";
   copyBtn.className = "cmd-copy-btn";
 
+  const manual = document.createElement("label");
+  manual.className = "cmd-manual";
+  manual.hidden = true;
+  const hint = document.createElement("span");
+  const input = document.createElement("input");
+  input.className = "mono";
+  input.readOnly = true;
+  input.addEventListener("click", () => input.select());
+  manual.append(hint, input);
+  let current;
   copyBtn.addEventListener("click", async () => {
     const choices = getChoices();
     const cmd = choices[activeTool.value] || choices.pip;
-    if (await copyText(cmd)) {
+    const success = await copyText(cmd);
+    if (cmd !== current) return;
+    manual.hidden = success;
+    if (!success) {
+      copied.value = false;
+      input.value = cmd;
+      input.focus();
+      input.select();
+      say(t("manualCommand"));
+    } else {
       copied.value = true;
       say(t("copiedWhat", t("copyCommand")));
       clearTimeout(copyTimer);
@@ -65,7 +84,7 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
     }
   });
 
-  root.append(tabs, pre, copyBtn);
+  root.append(tabs, pre, copyBtn, manual);
 
   const renderCommandTokens = (cmd) => {
     pre.textContent = "";
@@ -103,7 +122,14 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
 
     const choices = getChoices();
     const cmd = choices[tool] || choices.pip;
-    renderCommandTokens(cmd);
+    hint.textContent = t("manualCommand");
+    if (current !== cmd) {
+      current = cmd;
+      clearTimeout(copyTimer);
+      copied.value = false;
+      manual.hidden = true;
+      renderCommandTokens(cmd);
+    }
 
     const isCopied = copied.value;
     copyBtn.classList.toggle("copied", isCopied);

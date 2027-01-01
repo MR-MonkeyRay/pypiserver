@@ -1020,10 +1020,32 @@ body:not([data-project=""]) .in-index {
   padding: 2px 0;
   font-size: 12.5px;
   line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  overflow: visible;
+  white-space: pre;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.cmd-manual {
+  flex-basis: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.cmd-manual input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+@media (max-width: 720px) {
+  .cmd-dock { justify-content: space-between; gap: 8px; }
+  .cmd-code { order: 1; flex-basis: 100%; }
+  .cmd-manual { order: 2; }
 }
 
 .cmd-prompt {
@@ -1842,6 +1864,7 @@ body:not([data-project=""]) .in-index {
 }
 
 @media (pointer: coarse) {
+  .cmd-tab, .cmd-copy-btn { min-height: 44px; }
   .btn-dl {
     width: 44px;
     height: 44px;

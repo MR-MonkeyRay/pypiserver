@@ -12,6 +12,7 @@ export default {
   copiedWhat: ["{0}：已复制", "{0}：已複製", "{0}: copied"],
   copy: ["复制", "複製", "Copy"],
   copyCommand: ["复制命令", "複製命令", "Copy command"],
+  manualCommand: ["复制失败，请手动复制命令", "複製失敗，請手動複製指令", "Copy failed. Copy the selected command manually."],
   tools: ["安装工具", "安裝工具", "Package tool"],
   loading: ["加载中…", "載入中…", "Loading…"],
   filesFailed: ["文件列表加载失败", "檔案清單載入失敗", "Failed to load files"],
