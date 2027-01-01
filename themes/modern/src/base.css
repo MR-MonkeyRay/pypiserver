@@ -1213,7 +1213,8 @@ body:not([data-project=""]) .in-index {
   gap: 6px;
 }
 
-.ctrl-select {
+.ctrl-select,
+.ver-search {
   height: 32px;
   max-width: 100%;
   padding: 0 10px;
@@ -1226,7 +1227,8 @@ body:not([data-project=""]) .in-index {
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-.ctrl-select:hover {
+.ctrl-select:hover,
+.ver-search:hover {
   border-color: var(--border-strong);
 }
 
@@ -1553,6 +1555,37 @@ body:not([data-project=""]) .in-index {
   gap: 10px;
   flex-wrap: wrap;
   min-width: 0;
+}
+
+.ver-search {
+  width: 150px;
+  cursor: text;
+}
+
+.ver-stable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 12.5px;
+  color: var(--text2);
+  cursor: pointer;
+}
+
+.ver-stable input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.ver-empty:empty {
+  display: none;
+}
+
+.ver-empty {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
 }
 
 /* Version Group Cards */

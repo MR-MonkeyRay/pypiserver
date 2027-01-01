@@ -186,6 +186,24 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   toolbar.style.display = versions.length > 1 ? "" : "none";
   const tbLeft = document.createElement("div");
   tbLeft.className = "ver-toolbar-left";
+  const search = document.createElement("input");
+  search.className = "ver-search";
+  search.autocomplete = "off";
+  search.spellcheck = false;
+  search.addEventListener("input", () => setVersionFilter(""));
+  search.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      const item = cards.get(search.value.trim());
+      if (item && !item.opt.disabled) setVersionFilter(item.version);
+    } else if (event.key === "Escape" && search.value) {
+      event.stopPropagation();
+      search.value = "";
+      setVersionFilter("");
+    }
+  });
+  if (versions.length >= 10) tbLeft.appendChild(search);
+
   const verSelect = document.createElement("select");
   verSelect.className = "ctrl-select mono";
   const allOpt = document.createElement("option");
@@ -193,11 +211,30 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   verSelect.appendChild(allOpt);
   verSelect.addEventListener("change", () => setVersionFilter(verSelect.value));
 
+  tbLeft.appendChild(verSelect);
+
+  const stableLabel = document.createElement("label");
+  stableLabel.className = "ver-stable";
+  const stableOnly = document.createElement("input");
+  stableOnly.type = "checkbox";
+  stableOnly.addEventListener("change", () => {
+    const selected = cards.get(verSelect.value);
+    setVersionFilter(stableOnly.checked && selected?.status !== "stable" ? "" : verSelect.value);
+  });
+  const stableText = document.createElement("span");
+  stableLabel.append(stableOnly, stableText);
+  if (versions.some((row) => row.status !== "stable")) tbLeft.appendChild(stableLabel);
+
   const resetVerBtn = document.createElement("button");
   resetVerBtn.type = "button";
   resetVerBtn.className = "link-btn";
-  resetVerBtn.addEventListener("click", () => setVersionFilter(""));
-  tbLeft.append(verSelect, resetVerBtn);
+  resetVerBtn.addEventListener("click", () => {
+    search.value = "";
+    stableOnly.checked = false;
+    setVersionFilter("");
+    verSelect.focus();
+  });
+  tbLeft.appendChild(resetVerBtn);
 
   const expandAllBtn = document.createElement("button");
   expandAllBtn.type = "button";
@@ -206,6 +243,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   const stack = document.createElement("div");
   stack.className = "ver-list-stack";
+  const noMatches = document.createElement("div");
+  noMatches.className = "ver-empty";
+  noMatches.setAttribute("role", "status");
+  let matches = 0;
+  let openMatches = 0;
   let fileCount = 0;
   let newest = null;
   const chevron = document.createElement("span");
@@ -290,7 +332,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     },
   });
   if (newest) updatedFactSpan.hidden = factDot2.hidden = false;
-  mainContent.append(crumb, header, dock, toolbar, stack);
+  mainContent.append(crumb, header, dock, toolbar, noMatches, stack);
 
   let manualLink;
   async function copyVersionLink(item) {
@@ -454,7 +496,16 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   }
 
   function updateBulkLabel() {
-    expandAllBtn.textContent = expanded.size === cards.size ? t("collapseOld") : t("expandAll", cards.size);
+    const keepLatest = latest && !cards.get(latest).card.hidden;
+    expandAllBtn.textContent = matches === openMatches
+      ? t(keepLatest ? "collapseOld" : "collapseAll") : t("expandAll", matches);
+  }
+
+  function translateFilter() {
+    const filtered = stableOnly.checked || search.value.trim();
+    allOpt.textContent = t(filtered ? "matchingVersions" : "allVersions", matches);
+    noMatches.textContent = matches ? "" : t("noVersions");
+    updateBulkLabel();
   }
 
   stack.addEventListener("click", (event) => {
@@ -466,6 +517,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       if (!selectedVer.value) {
         if (open) expanded.add(item.version);
         else expanded.delete(item.version);
+        openMatches += open ? 1 : -1;
         updateBulkLabel();
       }
       setOpen(item, open);
@@ -482,24 +534,45 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   });
 
   expandAllBtn.addEventListener("click", () => {
-    const all = expanded.size !== cards.size;
-    expanded.clear();
+    const all = openMatches !== matches;
+    openMatches = 0;
     for (const item of cards.values()) {
+      if (item.card.hidden) continue;
       const open = all || item.version === latest;
-      if (open) expanded.add(item.version);
+      if (open) {
+        expanded.add(item.version);
+        openMatches++;
+      } else expanded.delete(item.version);
       setOpen(item, open);
     }
     updateBulkLabel();
   });
 
-  function applyFilter(version) {
-    selectedVer.value = verSelect.value = version;
-    resetVerBtn.style.display = version ? "" : "none";
-    expandAllBtn.style.display = version ? "none" : "";
-    for (const item of cards.values()) {
-      item.card.hidden = Boolean(version && item.version !== version);
-      setOpen(item, version ? item.version === version : expanded.has(item.version));
+  function applyFilter(version, preserveOpen = false) {
+    let query = search.value.trim().toLowerCase();
+    // A shared link or browser history entry takes priority over local filters.
+    if (version) {
+      if (!version.toLowerCase().includes(query)) query = search.value = "";
+      if (cards.get(version).status !== "stable") stableOnly.checked = false;
     }
+    const stable = stableOnly.checked;
+    selectedVer.value = version;
+    matches = openMatches = 0;
+    for (const item of cards.values()) {
+      const excluded = (stable && item.status !== "stable")
+        || (query !== "" && !item.version.toLowerCase().includes(query));
+      if (item.opt.disabled !== excluded) item.opt.hidden = item.opt.disabled = excluded;
+      const hidden = excluded || (version !== "" && item.version !== version);
+      if (item.card.hidden !== hidden) item.card.hidden = hidden;
+      if (!excluded) matches++;
+      if (!preserveOpen) setOpen(item, !hidden && (Boolean(version) || expanded.has(item.version)));
+      if (item.box) openMatches++;
+    }
+    verSelect.value = version;
+    verSelect.disabled = !matches;
+    resetVerBtn.style.display = version || query || stable ? "" : "none";
+    expandAllBtn.style.display = version || matches < 2 ? "none" : "";
+    translateFilter();
   }
 
   function readHash() {
@@ -511,7 +584,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   }
 
   function setVersionFilter(version) {
-    applyFilter(version);
+    const changed = version !== selectedVer.value;
+    applyFilter(version, !changed && Boolean(version));
+    if (!changed) return;
     if (version) {
       loc().hash = encodeURIComponent(version);
       say(t("switched", versionLabel(version)));
@@ -540,9 +615,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     filesFactSpan.textContent = t("files", fileCount);
     if (newest) updatedFactSpan.textContent = t("updatedAt", day(newest));
     verSelect.setAttribute("aria-label", t("chooseVersion"));
-    allOpt.textContent = t("allVersions", cards.size);
+    search.placeholder = t("findVersion");
+    search.setAttribute("aria-label", search.placeholder);
+    stableText.textContent = t("stableOnly");
     resetVerBtn.textContent = t("showAllVersions");
-    updateBulkLabel();
+    translateFilter();
     if (manualLink) manualLink.firstChild.data = t("copyLinkFailed");
     for (const item of cards.values()) {
       const label = versionLabel(item.version);
