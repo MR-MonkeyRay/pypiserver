@@ -821,3 +821,37 @@ def test_index_updates_on_upload_and_overwrite(indexed):
     assert pkg.fname_and_hash != first_link
     assert pkg.fname_and_hash == name + "#" + digest_file(pkg.fn, "sha256")
     assert indexed.package_count() == 4
+
+
+def test_listdir_marks_yanked_package_with_reason(tmp_path):
+    create_path(tmp_path, Path("pkg-1.0.zip"))
+    (tmp_path / "pkg-1.0.zip.yanked").write_text("  broken build\n")
+
+    (pkg,) = listdir(tmp_path)
+    assert pkg.yanked == "broken build"
+
+
+def test_listdir_marks_yanked_package_without_reason(tmp_path):
+    create_path(tmp_path, Path("some/nested/pkg-1.0.zip"))
+    create_path(tmp_path, Path("some/nested/pkg-1.0.zip.yanked"))
+
+    (pkg,) = listdir(tmp_path)
+    assert pkg.yanked == ""
+
+
+def test_listdir_doesnt_yank_other_packages(tmp_path):
+    create_path(tmp_path, Path("pkg-1.0.zip"))
+    create_path(tmp_path, Path("pkg-1.1.zip"))
+    create_path(tmp_path, Path("pkg-1.0.zip.yanked"))
+
+    yanked = {pkg.version: pkg.yanked for pkg in listdir(tmp_path)}
+    assert yanked == {"1.0": "", "1.1": None}
+
+
+@pytest.mark.parametrize(
+    "path_name",
+    ["pkg-1.0.zip.yanked", "pkg-1.0-py3.8.egg.yanked", "orphan-1.0.zip.yanked"],
+)
+def test_listdir_doesnt_list_yank_markers(tmp_path, path_name):
+    create_path(tmp_path, Path(path_name))
+    assert not list(listdir(tmp_path))

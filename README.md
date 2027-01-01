@@ -212,11 +212,11 @@ usage: pypi-server run [-h] [-v] [--log-file FILE] [--log-stream STREAM]
                        [-P PASSWORD_FILE] [--disable-fallback]
                        [--fallback-url FALLBACK_URL]
                        [--health-endpoint HEALTH_ENDPOINT] [--server METHOD]
-                       [-o] [--auto-subdir] [--theme {modern}]
+                       [--threads N] [-o] [--auto-subdir] [--theme {modern}]
                        [--copyright TEXT] [--welcome HTML_FILE]
-                       [--simple-template HTML_FILE]
-                       [--cache-control AGE] [--log-req-frmt FORMAT]
-                       [--log-res-frmt FORMAT] [--log-err-frmt FORMAT]
+                       [--simple-template HTML_FILE] [--cache-control AGE]
+                       [--log-req-frmt FORMAT] [--log-res-frmt FORMAT]
+                       [--log-err-frmt FORMAT]
                        [--server-base-url SERVER_BASE_URL]
                        [package_directory ...]
 
@@ -289,6 +289,11 @@ options:
                         paste, cherrypy, twisted, gunicorn, gevent, wsgiref,
                         and auto. The default is to use "auto", which chooses
                         one of paste, cherrypy, twisted, or wsgiref.
+  --threads N           Number of worker threads for the server, if it
+                        supports setting one (waitress, paste, cherrypy,
+                        cheroot and gunicorn). It is ignored with a warning
+                        for other servers, like the single-threaded wsgiref.
+                        By default the server picks its own.
   -o, --overwrite       Allow overwriting existing package files during
                         upload.
   --auto-subdir         Store uploads in subdirectories by normalized project
@@ -748,6 +753,32 @@ curl -u user_name:password \
   by the **update** action of the **-a** option (see **pypi-server run -h**);
   password-protect it as advised above.
 
+### Yanking Packages
+
+**pypiserver** supports yanking files as described in
+[PEP 592](https://peps.python.org/pep-0592/). To yank a file, create an empty
+marker file next to it, named after the file plus a `.yanked` suffix:
+
+```shell
+touch ~/packages/mypackage-1.0.0.tar.gz.yanked
+```
+
+Optionally, write the reason for yanking into the marker file. It is shown
+by **pip** when the yanked file gets installed:
+
+```shell
+echo "Broken metadata, please use 1.0.1" > ~/packages/mypackage-1.0.0.tar.gz.yanked
+```
+
+Each marker applies to exactly one file, so yanking a whole release means
+creating a marker for each of its wheels and sdists. Delete the marker
+to un-yank the file. Marker files are never listed as packages.
+
+Yanked files are still served, but they are flagged with a `data-yanked`
+attribute on the `/simple/<project>/` page. **pip** skips yanked files unless
+the requirement pins that exact version with `==` (or `===`), in which case it
+still installs it and prints a warning with the yank reason.
+
 ### Serving Thousands of Packages
 
 Without **watchdog** 6 or later, the `auto` backend scans the package directories
@@ -1034,6 +1065,12 @@ nssm start pypiserver
   'rocket', 'diesel', 'twisted', 'wsgiref', 'fapws3', 'bjoern', 'gevent',
   'meinheld', 'auto', 'aiohttp', 'flup', 'gae', 'paste', 'waitress']
   ```
+
+- Use **--threads N** to set how many worker threads the server uses, e.g.
+  `pypi-server run --threads 2 ~/packages` on a small CI runner. It works
+  with waitress, paste, cherrypy, cheroot and gunicorn (including when "auto"
+  picks one of them). Servers that can't take a thread count, like the
+  single-threaded wsgiref, log a warning and ignore it.
 
 - If none of the above servers matches your needs, invoke just the
   **pypiserver:app()** method which returns the internal WSGI-app WITHOUT

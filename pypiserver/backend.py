@@ -20,6 +20,7 @@ from ._metrics import metrics
 from .cache import ENABLE_CACHING, CacheManager, PackageListing
 from .core import PkgFile
 from .pkg_helpers import (
+    YANKED_SUFFIX,
     guess_pkgname_and_version,
     is_listed_path,
     normalize_pkgname,
@@ -355,6 +356,8 @@ class CachingFileBackend(SimpleFileBackend):
             names = bytearray()
             for pkg in listing:
                 pkg.digester = self._digester
+                if pkg.yanked is not None:
+                    listing.incremental = False
                 if listing.incremental and pkg.relfn is not None:
                     names.extend(os.fsencode(pkg.relfn))
                     names.append(0)
@@ -393,7 +396,11 @@ class CachingFileBackend(SimpleFileBackend):
             if names.startswith(record, offset):
                 offset += len(record)
                 continue
-            if name in cached.files or guess_pkgname_and_version(entry.name):
+            if (
+                name in cached.files
+                or entry.name.endswith(YANKED_SUFFIX)
+                or guess_pkgname_and_version(entry.name)
+            ):
                 entries.close()  # Release scandir before the fallback scan.
                 break
         else:
@@ -645,7 +652,16 @@ def _refresh_listing(
 ) -> PackageListing:
     added: dict[str, PkgFile] = {}
     removed = set()
+    candidates = set()
+    yank_targets = set()
     for filename in changed:
+        if filename.endswith(YANKED_SUFFIX):
+            target = filename[: -len(YANKED_SUFFIX)]
+            candidates.add(target)
+            yank_targets.add(target)
+        else:
+            candidates.add(filename)
+    for filename in candidates:
         path = Path(filename)
         relative = path.relative_to(root)
         if not is_listed_path(relative):
@@ -654,11 +670,23 @@ def _refresh_listing(
             return _scan_listing(root)
         existing = listing.files.get(relative.as_posix())
         if path.is_file():
+            if any((root / p).is_symlink() for p in relative.parents):
+                continue
+            marker = Path(f"{filename}{YANKED_SUFFIX}")
+            if marker.is_symlink():
+                return _scan_listing(root)
+            entries = [path, marker] if marker.is_file() else [path]
             if existing is None:
-                if any((root / p).is_symlink() for p in relative.parents):
-                    continue
-                for pkg in valid_packages(root, [path]):
+                for pkg in valid_packages(root, entries):
                     added[filename] = pkg
+            elif filename in yank_targets:
+                new_yanked = (
+                    read_yank_reason(marker) if len(entries) == 2 else None
+                )
+                if existing.yanked != new_yanked:
+                    removed.add(filename)
+                    for pkg in valid_packages(root, entries):
+                        added[filename] = pkg
         elif existing is not None:
             removed.add(filename)
     if not added and not removed:
@@ -846,14 +874,24 @@ def valid_packages(
 ) -> t.Iterator[PkgFile]:
     root_name = str(root)
     prefix = len(os.path.join(root_name, ""))
-    for file in files:
+    all_files = list(files)
+    yank_markers = {
+        os.fspath(f)[: -len(YANKED_SUFFIX)]: Path(os.fspath(f))
+        for f in all_files
+        if f.name.endswith(YANKED_SUFFIX)
+    }
+    for file in all_files:
+        if file.name.endswith(YANKED_SUFFIX):
+            continue
         # Directory membership comes from the worker's live scan. Only the
         # name-derived metadata can be reused, even after a replacement.
         fn = os.fspath(file)
         relfn = fn[prefix:]
+        marker = yank_markers.get(fn)
+        yanked = read_yank_reason(marker) if marker is not None else None
         if preloaded:
             pkg = preloaded.get(relfn.replace("\\", "/"))
-            if pkg is not None and pkg.fn == fn:
+            if pkg is not None and pkg.fn == fn and pkg.yanked == yanked:
                 yield pkg
                 continue
         res = guess_pkgname_and_version(file.name)
@@ -865,7 +903,17 @@ def valid_packages(
                 fn=fn,
                 root=root_name,
                 relfn=relfn,
+                yanked=yanked,
             )
+
+
+def read_yank_reason(marker: Path) -> str:
+    """Return the PEP 592 yank reason stored in a marker file (may be empty)."""
+    try:
+        return marker.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        log.warning("Could not read yank marker %s", marker, exc_info=True)
+        return ""
 
 
 def digest_file(file_path: PathLike, hash_algo: str) -> str:

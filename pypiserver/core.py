@@ -23,10 +23,12 @@ class PkgFile:
         "digest",  # The file digest in the form of <algo>=<hash>
         "relfn_unix",  # The relative file path in unix notation
         "digester",  # a function that calculates the digest for the package
+        "yanked",  # The PEP 592 yank reason, or None when not yanked
     ]
     digest: t.Optional[str]
     digester: t.Optional[t.Callable[["PkgFile"], t.Optional[str]]]
     relfn_unix: t.Optional[str]
+    yanked: t.Optional[str]
 
     def __init__(
         self,
@@ -36,6 +38,7 @@ class PkgFile:
         root: t.Optional[str] = None,
         relfn: t.Optional[str] = None,
         replaces: t.Optional["PkgFile"] = None,
+        yanked: t.Optional[str] = None,
     ):
         self.pkgname = pkgname
         self.pkgname_norm = normalize_pkgname(pkgname)
@@ -47,6 +50,7 @@ class PkgFile:
         self.replaces = replaces
         self.digest = None
         self.digester = None
+        self.yanked = yanked
 
     def __repr__(self) -> str:
         return "{}({})".format(

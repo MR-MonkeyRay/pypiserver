@@ -706,10 +706,22 @@ def _fill_page(page, project, links):
 
 
 def _link_rows(links):
-    return "".join(
-        f'        <a href="{html_escape(href)}">{html_escape(text)}</a><br>\n'
-        for text, href in links
-    )
+    rows = []
+    for item in links:
+        if len(item) == 3 and item[2] is not None:
+            text, href, yanked = item
+            rows.append(
+                f'        <a href="{html_escape(href)}" '
+                f'data-yanked="{html_escape(yanked)}">'
+                f"{html_escape(text)}</a><br>\n"
+            )
+        else:
+            text, href = item[0], item[1]
+            rows.append(
+                f'        <a href="{html_escape(href)}">'
+                f"{html_escape(text)}</a><br>\n"
+            )
+    return "".join(rows)
 
 
 def _render_index(backend, custom):
@@ -757,18 +769,27 @@ def _hashed_files(packages, *, project_page=False):
             log.warning("Skipping unreadable package %s: %s", pkg.fn, exc)
             continue
         relfn = pkg.relfn if project_page else pkg.relfn_unix
-        yield relfn, pkg.version, filename
+        if project_page:
+            yield relfn, pkg.version, filename, pkg.yanked
+        else:
+            yield relfn, pkg.version, filename
 
 
 def _package_links(files, base, *, project_page=False):
     prefix = "../../packages/" if project_page else ""
     directory = urljoin(base, prefix or "./")
-    for relfn, _, filename in files:
+    for item in files:
+        relfn, _, filename = item[0], item[1], item[2]
         label = os.path.basename(relfn) if project_page else relfn
-        if _plain_path.fullmatch(relfn):
-            yield label, directory + filename
+        href = (
+            directory + filename
+            if _plain_path.fullmatch(relfn)
+            else urljoin(base, prefix + filename)
+        )
+        if project_page:
+            yield label, href, item[3]
         else:
-            yield label, urljoin(base, prefix + filename)
+            yield label, href
 
 
 # Keep only the latest representation per project and URL. Never hold the
@@ -879,8 +900,12 @@ def _render_project(project, base, files):
     </head>
     <body>
         <h1>Links for {{project}}</h1>
-        % for file, href in links:
+        % for file, href, yanked in links:
+            % if yanked is None:
             <a href="{{href}}">{{file}}</a><br>
+            % else:
+            <a href="{{href}}" data-yanked="{{yanked}}">{{file}}</a><br>
+            % end
         % end
     </body>
 </html>

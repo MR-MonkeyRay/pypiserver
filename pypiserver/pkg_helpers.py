@@ -8,6 +8,10 @@ from urllib.parse import quote
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
+# PEP 592: a file is yanked when a marker named "<filename>.yanked" sits
+# next to it. The marker's content, if any, is the yank reason.
+YANKED_SUFFIX = ".yanked"
+
 
 def normalize_pkgname(name: str) -> str:
     """Perform PEP 503 normalization"""
@@ -96,6 +100,8 @@ def _guess_pkgname_and_version_wheel(
 
 def guess_pkgname_and_version(path: str) -> t.Optional[t.Tuple[str, str]]:
     path = os.path.basename(path)
+    if path.endswith(YANKED_SUFFIX):
+        return None
     path = path.removesuffix(".asc")
     if path.endswith(".whl"):
         return _guess_pkgname_and_version_wheel(path)
