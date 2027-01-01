@@ -133,6 +133,22 @@ export function mountDirectoryView(ctx) {
   table.append(thead, tbody);
   tableWrap.appendChild(table);
 
+  const compact = document.createElement("label");
+  compact.className = "directory-compact";
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  const compactText = document.createElement("span");
+  compact.append(check, compactText);
+  controls.appendChild(compact);
+  try {
+    check.checked = localStorage.getItem("pypi_directory_compact") === "true";
+  } catch {}
+  table.classList.toggle("compact", check.checked);
+  check.addEventListener("change", () => {
+    table.classList.toggle("compact", check.checked);
+    try { localStorage.setItem("pypi_directory_compact", String(check.checked)); } catch {}
+  });
+
   let offset = 0;
   const pagers = [controls, bodyArea].map((parent) => {
     const nav = document.createElement("nav");
@@ -165,6 +181,7 @@ export function mountDirectoryView(ctx) {
   watchEffect(() => {
     const { key, way } = sortBy.value;
 
+    compactText.textContent = t("compactRows");
     titleEl.textContent = t("pkgList");
     clearFilterBtn.textContent = t("clearFilter");
 
