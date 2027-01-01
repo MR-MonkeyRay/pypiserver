@@ -217,15 +217,17 @@ export function createAppShell({ initialNames = [] }) {
 
   searchInput.addEventListener("input", () => setQueryValue(searchInput.value));
   searchInput.addEventListener("keydown", (event) => {
-    if (event.isComposing) return;
+    if (event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Escape" && searchInput.value) {
       event.stopPropagation();
       clearBtn.click();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      const links = pkgListEl.querySelectorAll("details[open] .rail-pkg-link");
-      if (!links.length) return;
+      const groups = pkgListEl.querySelectorAll("details[open]");
+      if (!groups.length) return;
       event.preventDefault();
-      links[event.key === "ArrowDown" ? 0 : links.length - 1].focus();
+      const down = event.key === "ArrowDown";
+      const body = groups[down ? 0 : groups.length - 1].lastElementChild;
+      (down ? body.firstElementChild : body.lastElementChild).focus();
     }
   });
 
@@ -279,7 +281,8 @@ export function createAppShell({ initialNames = [] }) {
   const pkgListEl = document.createElement("nav");
   pkgListEl.className = "rail-pkg-list";
   pkgListEl.addEventListener("keydown", (event) => {
-    if (!event.target.matches(".rail-pkg-link")) return;
+    if (!event.target.matches(".rail-pkg-link, .group-more")) return;
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Escape" && searchInput.value) {
       event.stopPropagation();
       searchInput.focus();
@@ -287,9 +290,15 @@ export function createAppShell({ initialNames = [] }) {
     }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
-    const links = pkgListEl.querySelectorAll("details[open] .rail-pkg-link");
-    const i = Array.prototype.indexOf.call(links, event.target);
-    (links[i + (event.key === "ArrowDown" ? 1 : -1)] || searchInput).focus();
+    const down = event.key === "ArrowDown";
+    const step = down ? "nextElementSibling" : "previousElementSibling";
+    let target = event.target[step];
+    if (!target) {
+      let group = event.target.closest("details")[step];
+      while (group && !group.open) group = group[step];
+      target = group?.lastElementChild[down ? "firstElementChild" : "lastElementChild"];
+    }
+    (target || searchInput).focus();
   });
   const emptyNoteEl = document.createElement("div");
   emptyNoteEl.className = "rail-empty-note";

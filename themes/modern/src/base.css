@@ -1935,6 +1935,7 @@ body:not([data-project=""]) .in-index {
   .rail.open {
     transform: translateX(0);
     visibility: visible;
+    transition-property: transform;
   }
 
   .rail-close-btn {

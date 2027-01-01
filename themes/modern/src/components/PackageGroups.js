@@ -27,7 +27,7 @@ function packageLink(entry, words) {
 // Keep the current package visible without mounting thousands of preceding links.
 function showGroup(group, members, words) {
   const at = words ? -1 : members.findIndex(({ name }) => name === project);
-  let start = Math.max(0, at - Math.floor(batch / 2));
+  let start = Math.max(0, Math.min(members.length - batch, at - Math.floor(batch / 2)));
   let end = Math.min(start + batch, members.length);
   const body = document.createElement("div");
   const more = (before) => {
@@ -60,7 +60,7 @@ export function createPackageGroups(list, toggleAll) {
   try { closed = new Set(JSON.parse(localStorage.getItem(key))); } catch {}
   let groups = [];
   let filtered = false;
-  let openedHere = false;
+  let revealCurrent = true;
   const updateLabels = () => {
     const open = groups.some(({ group }) => group.open);
     toggleAll.dataset.open = String(open);
@@ -103,6 +103,7 @@ export function createPackageGroups(list, toggleAll) {
         if (open) showGroup(group, members, words);
         else group.lastElementChild.remove();
         if (!filtered) {
+          if (members.some(({ name }) => name === project)) revealCurrent = false;
           if (open) closed.delete(letter);
           else closed.add(letter);
         }
@@ -112,11 +113,7 @@ export function createPackageGroups(list, toggleAll) {
         setOpen(!group.open);
         save();
       };
-      if (!filtered && !openedHere && project && members.some(({ name }) => name === project)) {
-        closed.delete(letter);
-        openedHere = true;
-      }
-      group.open = filtered || !closed.has(letter);
+      group.open = filtered || !closed.has(letter) || (revealCurrent && members.some(({ name }) => name === project));
       if (group.open) showGroup(group, members, words);
       groups.push({ group, setOpen });
       frag.append(group);
