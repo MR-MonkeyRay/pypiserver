@@ -9,6 +9,12 @@ case "$1" in
         uv run --locked mdformat --check README.md
         uv run --locked mypy docker/test_docker.py pypiserver/config.py tests/test_init.py bin/bumpver.py --follow-imports=skip
         ;;
+    theme)
+        cd themes/modern
+        npm ci --no-audit --no-fund
+        npm test
+        npm run check
+        ;;
     test)
         # CNB injects registry credentials; Twine must use the local test server.
         unset TWINE_USERNAME TWINE_PASSWORD TWINE_REPOSITORY_URL

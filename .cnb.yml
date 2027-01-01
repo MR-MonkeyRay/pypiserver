@@ -5,6 +5,10 @@
       docker: &python
         image: python:3.13
       stages:
+        - &theme
+          name: Test and verify bundled web pages
+          image: node:24-bookworm-slim
+          script: sh bin/ci.sh theme
         - &setup
           name: Install uv
           script: python -m pip install uv==0.12.22
@@ -25,6 +29,7 @@
         wait: true
         expires: 86400
       stages:
+        - *theme
         - *setup
         - *check
         - *test
