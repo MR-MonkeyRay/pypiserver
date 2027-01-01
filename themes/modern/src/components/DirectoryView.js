@@ -5,6 +5,7 @@ import { directoryRows } from "../lib/directory.js";
 import { appendParts } from "../lib/dom.js";
 import { bytes } from "../lib/format.js";
 import { language, t } from "../lib/i18n.js";
+import { relativeTime } from "../lib/relative_time.js";
 import { say } from "../lib/say.js";
 import { loc, pageOf, simple } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
@@ -146,7 +147,9 @@ export function mountDirectoryView(ctx) {
   table.classList.toggle("compact", check.checked);
   check.addEventListener("change", () => {
     table.classList.toggle("compact", check.checked);
-    try { localStorage.setItem("pypi_directory_compact", String(check.checked)); } catch {}
+    try {
+      localStorage.setItem("pypi_directory_compact", String(check.checked));
+    } catch {}
   });
 
   let offset = 0;
@@ -175,13 +178,34 @@ export function mountDirectoryView(ctx) {
     return { nav, prev, range, next };
   });
 
+  const dates = [];
+  let relative, exact;
+  const updateDates = () => {
+    const now = Date.now();
+    for (const { time, stamp } of dates) {
+      const text = relativeTime(relative, (stamp - now) / 1000);
+      if (time.textContent !== text) time.textContent = text;
+    }
+  };
+  watchEffect(() => {
+    relative = new Intl.RelativeTimeFormat(language.value, { style: "short", numeric: "auto" });
+    exact = new Intl.DateTimeFormat(language.value, { dateStyle: "medium", timeStyle: "medium" });
+    for (const { time, stamp } of dates) time.title = exact.format(stamp);
+    updateDates();
+    compactText.textContent = t("compactRows");
+  });
+  const refreshDates = () => {
+    if (!document.hidden && dates.length) updateDates();
+  };
+  setInterval(refreshDates, 60000);
+  document.addEventListener("visibilitychange", refreshDates);
+
   mainContent.append(toolbar, bodyArea);
 
   // Search and paging leave header controls and their focus intact.
   watchEffect(() => {
     const { key, way } = sortBy.value;
 
-    compactText.textContent = t("compactRows");
     titleEl.textContent = t("pkgList");
     clearFilterBtn.textContent = t("clearFilter");
 
@@ -240,6 +264,7 @@ export function mountDirectoryView(ctx) {
     words = query;
     cardLocale = language.value;
     rowAt = null;
+    dates.length = 0;
 
     countPill.textContent = words ? `${entries.length} / ${allCount}` : String(allCount);
     clearFilterBtn.style.display = words ? "" : "none";
@@ -325,6 +350,7 @@ export function mountDirectoryView(ctx) {
       next.disabled = end === entries.length;
       range.textContent = `${offset + 1}–${end} / ${entries.length}`;
     }
+    dates.length = 0;
     const frag = document.createDocumentFragment();
     for (let i = offset; i < end; i += 1) {
       const { name: pkgName, key: normKey } = rowAt(i);
@@ -362,11 +388,22 @@ export function mountDirectoryView(ctx) {
 
       const tdDate = document.createElement("td");
       tdDate.className = "r tabular cell-muted hide-sm";
-      tdDate.textContent = facts?.day || "—";
+      const stamp = facts?.time && Date.parse(facts.time);
+      if (Number.isFinite(stamp)) {
+        const time = document.createElement("time");
+        time.dateTime = facts.time;
+        time.title = exact.format(stamp);
+        tdDate.appendChild(time);
+        dates.push({ time, stamp });
+      } else {
+        tdDate.textContent = "—";
+      }
+
       tr.append(tdName, tdVer, tdCount, tdSize, tdDate);
       frag.appendChild(tr);
     }
 
+    updateDates();
     tbody.replaceChildren(frag);
     restoreFocus?.focus({ preventScroll: true });
   }
