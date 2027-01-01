@@ -1473,15 +1473,30 @@ in Python. In Docker Compose, use
 `command: ["run", "--theme", "modern", "/data/packages"]`. Explicit `--welcome`
 or `--simple-template` files override the corresponding page only.
 
-The [`themes/modern`](themes/modern) sidebar groups packages by initial. Click
-an initial to fold its group, use the A–Z button to reverse the order, or
-press `/` to filter packages. The browser remembers the sidebar order. Choose
-between Simplified Chinese, Traditional Chinese and English, and switch between
-light and dark themes.
+In the [`modern` theme](themes/modern), press `/`, `Ctrl+K` or `Cmd+K` to
+search. Enter opens an exact or unique match. Use the arrow keys to choose
+among several results. The directory shows 100 packages per page. It remembers
+your sort order and row spacing. Hover over a relative date for the timestamp.
 
-Open a package to see `pip` and `uv` commands using `--extra-index-url`. Only
-the latest release is expanded by default. Click a version row to show or hide
-its files. Click a filename or its download icon to save the file.
+Click an initial to fold its group or use the arrow beside A–Z to fold or
+expand all groups. Drag the sidebar divider to resize it and double-click to
+reset it. Star a package on its project page to pin it in the sidebar. Your
+browser stores favorites and the ten most recently viewed packages per
+repository. Use **Clear history** under **Recently viewed** to remove visits.
+
+Open a package to see `pip` and `uv` commands using `--extra-index-url`.
+Click a version row to show its files, or copy a link to that version with the
+button beside it. The list distinguishes stable, prerelease and withdrawn
+versions. Search by version in projects with ten or more releases. Releases
+with ten or more files offer filename, format and wheel tag filters. A tag
+match does not guarantee compatibility. Click a filename or its download icon
+to save the file.
+
+The theme supports Simplified Chinese, Traditional Chinese, English, and light
+and dark modes. To customize a copy of the templates, set
+`window.PYPISERVER_CONFIG` before the bundled script. `logo` accepts a base64
+PNG, JPEG or WebP data URL; `accent` and `darkAccent` accept `#RRGGBB` colors
+for the light and dark themes, respectively.
 
 The modern project page loads a version summary first, then requests files
 only for expanded versions. Collapse a version to release its rows. Without

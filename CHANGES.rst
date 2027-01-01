@@ -4,6 +4,12 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+- Page large package directories, remember sidebar groups and sorting, and
+  add keyboard navigation, favorites and recent packages to the modern theme.
+- Search releases, filter files by wheel tags and copy version links.
+  The directory no longer recommends fully withdrawn releases.
+- Improve small-screen navigation, install command copying and theme branding.
+
 2.6.2 (2027-01-01)
 ------------------
 
