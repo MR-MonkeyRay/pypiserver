@@ -32,6 +32,7 @@ from pypiserver.config import RunConfig
 from . import __version__
 from ._digests import batch_digests, gevent_patched
 from ._metrics import metrics
+from ._releases import Release
 from .backend import CachingFileBackend, staged_upload
 from .bottle_wrapper import (
     Bottle,
@@ -473,11 +474,13 @@ def _file_stat(pkg):
 def _set_file_facts(entry, facts):
     if facts is not None:
         size, mtime = facts
-        timestamp = datetime.fromtimestamp(mtime, timezone.utc)
         entry["size"] = size
-        entry["upload_time_iso_8601"] = timestamp.isoformat(
-            timespec="microseconds"
-        ).replace("+00:00", "Z")
+        entry["upload_time_iso_8601"] = _utc_timestamp(mtime)
+
+
+def _utc_timestamp(mtime):
+    timestamp = datetime.fromtimestamp(mtime, timezone.utc)
+    return timestamp.isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def _representative(packages, version):
@@ -800,14 +803,15 @@ _page_bytes = 0
 _page_budget = 8 * 1024 * 1024
 
 
-def _project_page(render, project, base, files, custom=None):
+def _project_page(render, project, base, files, custom=None, *, revision=None):
     global _page_bytes
+    validator = files if revision is None else revision
     key = render, project, base, custom
     with _pages_lock:
         entry = _pages.get(key)
         if entry is not None:
             _pages.move_to_end(key)
-    if entry is not None and entry[0] == files:
+    if entry is not None and entry[0] == validator:
         if metrics is not None:
             metrics.add("page_hits")
         return _conditional(entry[1], forwarded=True)
@@ -822,7 +826,7 @@ def _project_page(render, project, base, files, custom=None):
             while len(_pages) >= 128 or _page_bytes + page.size > _page_budget:
                 _, (_, evicted) = _pages.popitem(last=False)
                 _page_bytes -= evicted.size
-            _pages[key] = files, page
+            _pages[key] = validator, page
             _page_bytes += page.size
     return _conditional(page, forwarded=True)
 
@@ -863,21 +867,49 @@ def simple(project):
             urljoin(request_fullpath(request), f"../{normalized}/"), 301
         )
 
+    custom = _custom_page()
+    if custom and 'data-release-index="lazy"' in custom:
+        # Do not infer browser support from Accept: text/html. Older installers
+        # and generic index clients also use it and need every PEP 503 link.
+        response.set_header("Vary", "Accept, Sec-Fetch-Dest")
+        if request.query.get("full") == "1":
+            custom = None
+        elif request.headers.get("Sec-Fetch-Dest") in ("document", "iframe"):
+            if (
+                next(
+                    iter(
+                        config.backend.find_project_packages(
+                            project, ordered=False
+                        )
+                    ),
+                    None,
+                )
+                is not None
+            ):
+                return _conditional(
+                    _representation(
+                        '<a href="?full=1">All files</a>', custom, project
+                    )
+                )
+            return _missing_project(project)
     packages = config.backend.find_project_packages(project, ordered=False)
     # Overwrites can change hashes without changing the directory listing.
     files = tuple(_hashed_files(packages, project_page=True))
     if not files:
-        if not config.disable_fallback:
-            location = f"{config.fallback_url.rstrip('/')}/{project}/"
-            if not _redirects_to_self(location):
-                response.set_header("Cache-Control", "no-store")
-                return redirect(location)
-        return HTTPError(404, f"Not Found ({normalized} does not exist)\n\n")
-    custom = _custom_page()
+        return _missing_project(project)
     render = _render_custom_project if custom else _render_project
     return _project_page(
         render, project, request_fullpath(request), files, custom
     )
+
+
+def _missing_project(normalized):
+    if not config.disable_fallback:
+        location = f"{config.fallback_url.rstrip('/')}/{normalized}/"
+        if not _redirects_to_self(location):
+            response.set_header("Cache-Control", "no-store")
+            return redirect(location)
+    return HTTPError(404, f"Not Found ({normalized} does not exist)\n\n")
 
 
 def _project_links(base, files):
@@ -981,6 +1013,102 @@ def server_static(filename):
             metrics.add("downloads")
         metrics.add("download_bytes", result.content_length)
     return result
+
+
+def _release_index(project):
+    if normalize_pkgname_for_url(project) != project:
+        raise HTTPError(404, "Unknown project")
+    snapshot = config.backend.project_releases(project)
+    if not snapshot.versions:
+        raise HTTPError(404, "Unknown project")
+    response.content_type = "application/json"
+    return snapshot
+
+
+def _render_releases(project, base, releases):
+    versions = []
+    names = {}
+    for version in sorted(releases, key=parse_version, reverse=True):
+        group = releases[version]
+        name = group.packages[0].relfn
+        entry = {"version": version, "files": len(group.packages)}
+        if any(
+            pkg.yanked is None and not pkg.relfn.endswith(".asc")
+            for pkg in group.packages
+        ):
+            names[version] = name
+        else:
+            entry["unavailable"] = True
+        if group.updated is not None:
+            entry["updated"] = _utc_timestamp(group.updated)
+        if "-" in version:
+            wheel = wheel_file_re.match(
+                os.path.basename(name).removesuffix(".asc")
+            )
+            if wheel:
+                entry["release"] = wheel["ver"]
+        versions.append(entry)
+    return dumps(
+        {
+            "latest": _latest_version(names) if names else None,
+            "versions": versions,
+        }
+    )
+
+
+@app.route("/projects/:project/releases")
+@auth("list")
+def project_releases(project):
+    releases = _release_index(project)
+    return _project_page(
+        _render_releases,
+        project,
+        "",
+        releases.versions,
+        revision=releases.revision,
+    )
+
+
+def _render_files(project, base, group):
+    files = []
+    for pkg in sorted(group.packages, key=lambda item: item.relfn_unix):
+        try:
+            digest = config.backend.digest(pkg)
+        except FileNotFoundError:
+            continue
+        href = base + quote(pkg.relfn_unix, safe="/+!")
+        if digest:
+            href += "#" + digest
+        entry = {"name": os.path.basename(pkg.relfn), "href": href}
+        if pkg.yanked is not None:
+            entry["yanked"] = pkg.yanked
+        _set_file_facts(entry, _file_stat(pkg))
+        files.append(entry)
+    return dumps({"files": files})
+
+
+@app.route("/projects/:project/releases/files")
+@app.route("/projects/:project/releases/:version/files")
+@auth("list")
+@batch_digests()
+def release_files(project, version=""):
+    backend = config.backend
+    if isinstance(getattr(backend, "backend", backend), CachingFileBackend):
+        group = _release_index(project).versions.get(version)
+    else:
+        # Do not stat every other release on an uncached file request.
+        packages = tuple(backend.find_version(project, version, ordered=False))
+        group = Release(packages) if packages else None
+        response.content_type = "application/json"
+    if not group:
+        raise HTTPError(404, "Unknown release")
+    base = urljoin(
+        request_fullpath(request),
+        ("../../../../" if version else "../../../") + "packages/",
+    )
+    return _project_page(
+        _render_files, (project, version), base, group, revision=group.revision
+    )
 
 
 @app.route("/projects/:project/json")

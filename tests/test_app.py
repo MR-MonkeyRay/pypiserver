@@ -862,6 +862,8 @@ def test_list_auth_protects_conditional_responses(tmp_path):
         "/simple/demo/",
         "/demo/json",
         "/projects/demo/json",
+        "/projects/demo/releases",
+        "/projects/demo/releases/1/files",
     ):
         client.authorization = ("Basic", ("reader", "pw"))
         first = client.get(url)
@@ -1172,6 +1174,147 @@ def test_modern_theme_renders_with_every_link(tmp_path):
         assert [(a.text, a["href"]) for a in links] == [
             (a.text, a["href"]) for a in expected
         ]
+
+
+@pytest.mark.parametrize("kind", ["cached-dir", "simple-dir"])
+def test_browser_shell_and_release_files(tmp_path, kind, monkeypatch):
+    from pypiserver import app
+
+    (tmp_path / "demo-1.0.zip").write_bytes(b"history")
+    (tmp_path / "demo-3.0rc1.zip").touch()
+    (tmp_path / "demo-2.0-3-py3-none-any.whl").write_bytes(b"wheel")
+    (tmp_path / "demo-2.0-3-py3-none-any.whl.asc").touch()
+    application = app(
+        roots=[tmp_path],
+        theme="modern",
+        backend_arg=kind,
+        disable_fallback=True,
+    )
+    client = webtest.TestApp(application)
+    backend = application._pypiserver_config.backend.backend
+    hashed = []
+    digest = backend.digest
+
+    def track(pkg):
+        hashed.append(pkg.relfn)
+        return digest(pkg)
+
+    monkeypatch.setattr(backend, "digest", track)
+    browser = {"Sec-Fetch-Dest": "document", "Accept": "text/html"}
+    url = "/simple/demo/"
+    try:
+        shell = client.get(url, headers=browser)
+        assert "Sec-Fetch-Dest" in shell.headers["Vary"]
+        assert shell.html.select_one("#links a")["href"] == "?full=1"
+        assert b"demo-1.0.zip" not in shell.body
+        client.get("/simple/absent/", headers=browser, status=404)
+        index = client.get("/projects/demo/releases")
+        assert index.json["latest"] == "2.0-3"
+        versions = index.json["versions"]
+        assert [v["version"] for v in versions] == ["3.0rc1", "2.0-3", "1.0"]
+        assert versions[1]["release"] == "2.0"
+        assert versions[1]["files"] == 2
+        assert versions[1]["updated"].endswith("Z")
+        assert not hashed
+        files = client.get("/projects/demo/releases/1.0/files").json["files"]
+        assert hashed == ["demo-1.0.zip"]
+        assert len(files) == 1 and files[0]["size"] == 7
+        assert files[0]["href"].startswith("/packages/demo-1.0.zip#")
+        client.get("/projects/demo/releases/9/files", status=404)
+        client.get("/projects/none/releases", status=404)
+        plain = client.get(url + "?full=1", headers=browser)
+        assert len(plain.html.select("a")) == 4
+        legacy = client.get(url, headers={"Accept": "text/html"})
+        assert len(legacy.html.select("#links a")) == 4
+        headers = {**browser, "Accept": "application/vnd.pypi.simple.v1+html"}
+        assert client.get(url, headers=headers).body == plain.body
+    finally:
+        if kind == "cached-dir":
+            backend.cache_manager.close()
+
+
+def test_release_cache_invalidates_changed_versions_and_full_rescan(
+    tmp_path, monkeypatch
+):
+    from io import BytesIO
+    from pypiserver import app, cache
+
+    monkeypatch.setenv("PYPISERVER_PRELOAD_METADATA", "1")
+    monkeypatch.setattr(cache._Directory, "dispatch", lambda *_: None)
+    path = tmp_path / "demo-2.zip"
+    path.write_bytes(b"old")
+    (tmp_path / "demo-1.zip").touch()
+    client = webtest.TestApp(app(roots=[tmp_path], backend_arg="cached-dir"))
+    backend = client.app._pypiserver_config.backend.backend
+    manager = backend.cache_manager
+    base = "/projects/demo/releases"
+    files = base + "/2/files"
+    try:
+        first = client.get(files)
+        headers = {"If-None-Match": first.headers["ETag"]}
+        path.write_bytes(b"replacement")
+        manager.invalidate_root_cache(tmp_path)
+        fresh = client.get(files, headers=headers)
+        assert fresh.json["files"][0]["size"] == 11
+        prior = client.get(base + "/1/files")
+        stat = os.stat
+
+        def limited(name, *args, **kwargs):
+            assert name != str(tmp_path / "demo-1.zip")
+            return stat(name, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "stat", limited)
+            backend.add_package("demo-2.zip", BytesIO(b"new"))
+            client.get("/projects.json")
+            result = client.get(
+                files, headers={"If-None-Match": fresh.headers["ETag"]}
+            )
+            assert result.json["files"][0]["size"] == 3
+            assert (
+                result.json["files"][0]["href"]
+                != first.json["files"][0]["href"]
+            )
+            client.get(
+                base + "/1/files",
+                headers={"If-None-Match": prior.headers["ETag"]},
+                status=304,
+            )
+            backend.add_package("demo-3.zip", BytesIO(b"3"))
+            assert client.get(base).json["latest"] == "3"
+            backend.remove_package(backend.find_file("demo-3.zip"))
+            assert client.get(base).json["latest"] == "2"
+            client.get(base + "/3/files", status=404)
+    finally:
+        manager.close()
+
+
+def test_release_files_under_prefix_and_without_version(root, testpriv):
+    root.join("demo.zip").write("")
+    root.join("demo-1.0+cpu.zip").write("")
+    for subpath, name in [
+        ("files", "demo.zip"),
+        ("1.0%2Bcpu/files", "demo-1.0+cpu.zip"),
+    ]:
+        entry = testpriv.get("/priv/projects/demo/releases/" + subpath).json[
+            "files"
+        ][0]
+        assert entry["href"].startswith("/priv/packages/" + name + "#")
+        assert entry["size"] == 0
+
+
+def test_release_selection_excludes_fully_yanked_versions(root, testapp):
+    for name in ("demo-1.zip", "demo-2.zip", "demo-2.tar.gz"):
+        root.join(name).write("archive")
+    base = "/projects/demo/releases"
+    root.join("demo-2.zip.yanked").write("")
+    assert testapp.get(base).json["latest"] == "2"
+    root.join("demo-2.tar.gz.yanked").write("broken")
+    assert testapp.get(base).json["latest"] == "1"
+    files = testapp.get(base + "/2/files").json["files"]
+    assert [file["yanked"] for file in files] == ["broken", ""]
+    root.join("demo-1.zip.yanked").write("retired")
+    assert testapp.get(base).json["latest"] is None
 
 
 def test_project_cache_isolates_origins_across_evictions(root, testapp):
