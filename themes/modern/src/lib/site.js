@@ -23,6 +23,12 @@ export const visit = (project) => {
 export const normal = (name) => name.trim().toLowerCase().replace(/[-_.]+/g, "-");
 /** Names that contain the words, the closest first. */
 export const search = (names, words) => {
-  const rank = (name) => (name === words ? 0 : name.startsWith(words) ? 1 : 2);
-  return names.filter((name) => name.includes(words)).sort((one, two) => rank(one) - rank(two));
+  const first = [], rest = [];
+  for (const name of names) {
+    const key = normal(name);
+    if (key === words) first.unshift(name);
+    else if (key.startsWith(words)) first.push(name);
+    else if (key.includes(words)) rest.push(name);
+  }
+  return first.concat(rest);
 };

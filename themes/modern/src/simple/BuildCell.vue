@@ -1,33 +1,30 @@
 <script setup>
 import { computed } from "vue";
-import { Check } from "@lucide/vue";
+import { weigh } from "../lib/api.js";
 import { bytes } from "../lib/format.js";
+import { t } from "../lib/i18n.js";
 import TickBox from "./TickBox.vue";
 import { chosen } from "./selection.js";
-import { useWeight } from "./useWeight.js";
 
-const props = defineProps({ file: Object, best: Boolean });
-defineEmits(["touch"]);
-const weight = useWeight(() => props.file);
-const on = computed(() => chosen.has(props.file));
+const props = defineProps({ file: Object, best: Boolean, seen: Boolean });
+defineEmits(["look"]);
+const size = computed(() => bytes(weigh(props.file).size) || "…");
 </script>
 
 <template>
-  <label class="cell" :class="{ on, best }" :title="file.name" @change="$emit('touch', file)">
-    <TickBox class="sr-only" :files="[file]" :label="`选择 ${file.name}，${file.about}`" />
-    <span v-if="best" class="best-mark">推荐</span>
-    <Check v-if="on" class="pop-in flex-none" :size="12" :stroke-width="3" aria-hidden="true" />
-    <span>{{ bytes(weight.size) || "…" }}</span>
-  </label>
+  <div class="cell" :class="{ on: chosen.has(file.url), best, seen }" :title="file.name">
+    <span v-if="best" class="best-mark tag">{{ t("best") }}</span>
+    <label class="grid w-8 place-items-center pointer-coarse:w-11"><TickBox :files="[file]" :label="t('choose', t('about', file.name, file.about))" /></label>
+    <button type="button" class="cell-look" :aria-pressed="seen" :aria-label="t('look', t('about', file.about, size))" @click="$emit('look', file)">{{ size }}</button>
+  </div>
 </template>
 
 <style>
-.cell { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.2rem; min-width: 4.5rem; height: 2.4rem; padding: 0 0.2rem; white-space: nowrap; border-radius: 0.65rem; background: var(--color-soft); font: 500 0.9rem/1.4 var(--font-figure); font-variant-numeric: tabular-nums; cursor: pointer; transition: background 140ms, color 140ms, box-shadow 140ms, scale 140ms; }
-.cell:hover { background: var(--color-secondary); color: var(--color-secondary-content); }
-.cell:active { scale: 0.95; }
-.cell.best { box-shadow: inset 0 0 0 2px var(--color-primary); }
-.cell.on { background: var(--color-primary); color: var(--color-primary-content); box-shadow: 0 6px 14px -6px var(--color-primary); }
-.cell:has(:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.best-mark { position: absolute; top: -0.6rem; left: 50%; translate: -50% 0; padding: 0 0.4rem; border-radius: 99px; background: var(--color-primary); color: var(--color-primary-content); font: 600 0.6875rem/1.1rem var(--font-sans); white-space: nowrap; }
-@media (pointer: coarse) { .cell { height: 2.75rem; } }
+/* The box ticks a file for the archive, the figure only shows its details. */
+.cell { position: relative; display: flex; min-height: 2.75rem; padding-left: 0.25rem; border-radius: 99px; background: var(--sunk); transition: background 140ms; }
+.cell:hover, .cell.on { background: var(--line); }
+.cell.seen { outline: 2px solid var(--link); outline-offset: -2px; }
+.cell-look { flex: 1; min-width: 4.6rem; padding-inline: 0.25rem 0.8rem; border-radius: 99px; text-align: right; color: var(--link); font: 600 0.875rem var(--font-wide); white-space: nowrap; }
+.cell-look:hover { text-decoration: underline; }
+.best-mark { position: absolute; top: -0.85rem; left: 50%; translate: -50% 0; pointer-events: none; }
 </style>

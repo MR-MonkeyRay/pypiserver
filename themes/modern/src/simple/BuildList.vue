@@ -1,24 +1,30 @@
 <script setup>
 /* The builds on a narrow window: one platform at a time. */
 import { computed, ref } from "vue";
+import { t } from "../lib/i18n.js";
 import FileRow from "./FileRow.vue";
 import TickBox from "./TickBox.vue";
 import { count } from "./selection.js";
 
 const props = defineProps({ builds: Object });
-const at = ref(0);
-const row = computed(() => props.builds.rows[at.value]);
+const picked = ref("");
+const row = computed(() => props.builds.rows.find((item) => item.files[0].url === picked.value) || props.builds.rows[0]);
 // The newest Python first.
-const files = computed(() => row.value.files.toReversed());
+const files = computed(() => row.value ? row.value.files.toReversed() : []);
+const option = (item) => {
+  const label = t("about", item.kind, t("files", item.files.length));
+  const held = count(item.files);
+  return held ? t("chosen", label, held) : label;
+};
 </script>
 
 <template>
-  <div class="platform mb-1 flex items-center gap-3.5">
-    <TickBox :files="row.files" :label="`选择 ${row.kind} 的 ${row.files.length} 个文件`" />
-    <select v-model="at" class="select h-11 flex-1 bg-soft" aria-label="平台">
-      <option v-for="(item, place) in builds.rows" :key="item.kind" :value="place">{{ item.kind }}，{{ item.files.length }} 个{{ count(item.files) ? `，已选 ${count(item.files)}` : "" }}</option>
+  <div v-if="row" class="platform mb-2 flex items-center">
+    <label class="-ml-3 grid size-11 place-items-center"><TickBox :files="row.files" :label="t('chooseFiles', row.files.length, row.kind)" /></label>
+    <select class="menu min-w-0 flex-1" :aria-label="t('platform')" :value="row.files[0].url" @change="picked = $event.target.value">
+      <option v-for="item in builds.rows" :key="item.files[0].url" :value="item.files[0].url">{{ option(item) }}</option>
     </select>
   </div>
-  <FileRow v-for="file in files" :key="file.name" :file="file" :badge="file === builds.best ? '推荐' : ''" brief />
-  <FileRow v-for="file in builds.others" :key="file.name" :file="file" />
+  <FileRow v-for="file in files" :key="file.url" :file="file" :badge="file === builds.best ? t('best') : ''" brief />
+  <FileRow v-for="file in builds.others" :key="file.url" :file="file" />
 </template>

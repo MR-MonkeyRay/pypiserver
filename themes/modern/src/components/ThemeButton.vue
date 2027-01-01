@@ -2,11 +2,12 @@
 import { computed } from "vue";
 import { useColorMode, usePreferredReducedMotion } from "@vueuse/core";
 import { Moon, Sun, SunMoon } from "@lucide/vue";
+import { t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
 
 const mode = useColorMode({ attribute: "data-theme", storageKey: "theme", emitAuto: true, disableTransition: false });
 const motion = usePreferredReducedMotion();
-const themes = { auto: { label: "跟随系统", icon: SunMoon }, light: { label: "浅色", icon: Sun }, dark: { label: "深色", icon: Moon } };
+const themes = { auto: { label: "themeAuto", icon: SunMoon }, light: { label: "themeLight", icon: Sun }, dark: { label: "themeDark", icon: Moon } };
 const theme = computed(() => themes[mode.value] || themes.auto);
 
 // The first press always changes what is on screen, the last one goes back to
@@ -22,7 +23,7 @@ const change = async ({ currentTarget }) => {
     mode.value = next();
     // The browser takes its picture of the new theme right after this.
     root.dataset.theme = mode.state.value;
-    say(`主题：${theme.value.label}`);
+    say(t("theme", t(theme.value.label)));
   };
   if (!document.startViewTransition || motion.value === "reduce") return swap();
   const { left, top, width, height } = currentTarget.getBoundingClientRect();
@@ -34,22 +35,7 @@ const change = async ({ currentTarget }) => {
 </script>
 
 <template>
-  <button type="button" class="theme on-field-button" :title="`主题：${theme.label}`" :aria-label="`主题：${theme.label}，点击切换`" @click="change">
+  <button type="button" class="theme btn btn-stage btn-round" :title="t('theme', t(theme.label))" :aria-label="t('themeSwitch', t(theme.label))" @click="change">
     <component :is="theme.icon" :size="21" aria-hidden="true" />
   </button>
 </template>
-
-<style>
-.on-field-button {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 99px;
-  color: #fff;
-  cursor: pointer;
-  transition: background 140ms;
-}
-.on-field-button:hover { background: rgb(190 235 240 / 0.14); }
-</style>

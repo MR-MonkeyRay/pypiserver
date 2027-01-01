@@ -1,8 +1,11 @@
 <script setup>
+/* The commands stand on the floor of the stage. */
 import { computed } from "vue";
 import { useStorage } from "@vueuse/core";
+import { t } from "../lib/i18n.js";
 import CopyButton from "./CopyButton.vue";
 
+// Label of a tool -> its command.
 const props = defineProps({ name: String, choices: Object, first: String });
 const kept = useStorage(props.name, "");
 const tools = computed(() => Object.keys(props.choices));
@@ -16,11 +19,18 @@ const words = computed(() => command.value.split(/(\s+)/));
 </script>
 
 <template>
-  <div class="dock-sheet flex min-h-17 items-center gap-x-4 gap-y-2 p-2.5 max-md:flex-wrap">
-    <div class="tabs tabs-box flex-none flex-nowrap bg-soft p-1 shadow-none" role="group" aria-label="选择工具">
-      <button v-for="item in tools" :key="item" type="button" class="tab px-4 max-md:h-10" :class="{ 'tab-active font-semibold': item === tool }" :aria-pressed="item === tool" @click="tool = item">{{ item }}</button>
+  <div class="dock floor">
+    <div class="wrap flex min-h-18 items-center gap-x-5 gap-y-1 py-3 max-md:flex-wrap">
+      <div class="flex flex-none gap-1" role="group" :aria-label="t('tools')">
+        <button v-for="item in tools" :key="item" type="button" class="tool btn btn-stage btn-small px-4" :aria-pressed="item === tool" @click="tool = item">{{ item === "upload" ? t("upload") : item }}</button>
+      </div>
+      <pre class="command min-w-0 flex-1 py-1 font-mono text-[0.9375rem] whitespace-pre-wrap wrap-anywhere max-md:order-1 max-md:basis-full max-md:text-sm" tabindex="0"><span v-for="(word, at) in words" :key="at" :class="{ 'whitespace-nowrap': word.startsWith('--') }">{{ word }}</span></pre>
+      <CopyButton class="btn-sun btn-round max-md:ml-auto" :text="command" :label="t('copyCommand')" />
     </div>
-    <pre class="command min-w-0 flex-1 px-1 py-1.5 font-mono text-sm whitespace-pre-wrap wrap-anywhere max-md:order-1 max-md:basis-full" tabindex="0"><span v-for="(word, at) in words" :key="at" :class="{ 'whitespace-nowrap': word.startsWith('--') }">{{ word }}</span></pre>
-    <CopyButton class="btn btn-square btn-primary size-12 max-md:ml-auto" :text="command" label="复制命令" />
   </div>
 </template>
+
+<style>
+.dock { position: relative; z-index: 10; view-transition-name: dock; }
+.tool[aria-pressed="true"] { background: #fff; color: var(--navy); }
+</style>

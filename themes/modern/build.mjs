@@ -82,7 +82,7 @@ const save = (name, text) => {
   } else writeFileSync(target, text);
 };
 
-const used = new Set(["tailwindcss", "daisyui", "@tailwindcss/typography"]);
+const used = new Set(["tailwindcss"]);
 const made = await Promise.all(Object.keys(pages).map(async (page) => [page, await bundle(page)]));
 for (const [page, { style, script, modules }] of made) {
   const { title, budget } = pages[page];
@@ -110,8 +110,8 @@ const licenses = [...used].sort().map((name) => {
   if (!file) problems.push(`${name}: no license file`);
   return `${name} ${version} (${license})\n\n${file ? read("node_modules", name, file).trim() : ""}\n`;
 });
-const font = "Barlow, letters and figures only (OFL-1.1)\n\nCopyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)\nSIL Open Font License 1.1: https://openfontlicense.org\n";
-save("LICENSES.txt", `welcome.html and simple.html include the following.\n\n${[font, ...licenses].join(`\n${"-".repeat(72)}\n\n`)}`);
+const fonts = ["anybody", "wdxllubrifontsc"].map((font) => read("src", "assets", `${font}_OFL.txt`));
+save("LICENSES.txt", `welcome.html and simple.html include the following.\n\n${[...fonts, ...licenses].join(`\n${"-".repeat(72)}\n\n`)}`);
 
 if (problems.length) {
   console.error(problems.join("\n"));

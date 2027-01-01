@@ -2,13 +2,17 @@
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { onClickOutside, onKeyStroke } from "@vueuse/core";
 import { Search } from "@lucide/vue";
-import { learn, loadIndex, projects } from "../lib/api.js";
+import { loadIndex, projects } from "../lib/api.js";
+import { t } from "../lib/i18n.js";
 import { normal, pageOf, recent, search, simple } from "../lib/site.js";
 import MarkedName from "./MarkedName.js";
+import WheelMark from "./WheelMark.vue";
 
 defineProps({ big: Boolean });
+const emit = defineEmits(["search"]);
 const form = useTemplateRef("form"), input = useTemplateRef("input");
-const typed = ref(""), open = ref(false), active = ref(0), index = shallowRef();
+// Nothing is active until the arrow keys choose, so that Enter lists all matches.
+const typed = ref(""), open = ref(false), active = ref(-1), index = shallowRef();
 const words = computed(() => normal(typed.value));
 const shown = computed(() => {
   const names = index.value?.names || [];
@@ -21,16 +25,17 @@ const look = async () => {
   // A server that did not answer may do so at the next try.
   index.value = answer.failed ? await loadIndex(true) : answer;
 };
-watch(shown, (names) => {
-  active.value = 0;
-  names.forEach((name) => learn(name, { urgent: true }).catch(() => {}));
-});
+watch(shown, () => { active.value = -1; });
+watch(active, (at) => {
+  if (at >= 0) document.getElementById(`hit-${at}`)?.scrollIntoView({ block: "nearest" });
+}, { flush: "post" });
+watch(words, (value) => emit("search", value));
 const move = (step) => {
   const count = shown.value.length;
-  if (visible.value && count) active.value = (active.value + step + count) % count;
+  if (visible.value && count) active.value = active.value < 0 && step < 0 ? count - 1 : (active.value + step + count) % count;
 };
 const go = (event) => {
-  const name = visible.value && shown.value[active.value];
+  const name = (visible.value && shown.value[active.value]) || shown.value.find((item) => normal(item) === words.value);
   if (name) {
     event.preventDefault();
     location.href = pageOf(name);
@@ -53,37 +58,37 @@ onKeyStroke("/", (event) => {
 
 <template>
   <form ref="form" class="finder relative w-full" :class="{ big }" :action="simple" role="search" @submit="go" @focusout="$event.relatedTarget && !form.contains($event.relatedTarget) && (open = false)">
-    <Search class="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2" :class="big ? 'left-6 text-dim max-md:left-5' : 'left-3.5 text-on-field'" :size="big ? 24 : 19" aria-hidden="true" />
-    <input ref="input" v-model="typed" name="q" type="search" placeholder="查找包" aria-label="查找包" autocomplete="off" autocapitalize="off" spellcheck="false"
-      role="combobox" aria-autocomplete="list" aria-controls="hits" :aria-expanded="visible" :aria-activedescendant="visible && shown.length ? `hit-${active}` : null"
+    <Search class="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2 text-[#0b1040]" :class="big ? 'left-7 max-md:left-5' : 'left-4'" :size="big ? 26 : 19" :stroke-width="2.4" aria-hidden="true" />
+    <input ref="input" v-model="typed" class="field" name="q" type="search" :placeholder="t('find')" :aria-label="t('find')" autocomplete="off" autocapitalize="off" spellcheck="false"
+      role="combobox" aria-autocomplete="list" aria-controls="hits" :aria-expanded="visible" :aria-activedescendant="visible && active >= 0 ? `hit-${active}` : null"
       @focus="look" @input="look" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.esc="leave">
-    <kbd class="kbd absolute top-1/2 -translate-y-1/2 border-0 max-md:hidden pointer-coarse:hidden" :class="big ? 'right-5 bg-soft text-dim' : 'right-3 bg-[#bdeaf012] text-on-field'" aria-hidden="true">/</kbd>
+    <kbd class="absolute top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full bg-[#eef0fc] font-mono text-sm text-[#4d5479] max-md:hidden pointer-coarse:hidden" :class="big ? 'right-6' : 'right-2.5'" aria-hidden="true">/</kbd>
     <Transition name="pop">
-      <div v-if="visible" class="hits absolute inset-x-0 top-full z-30 mt-2.5 origin-top rounded-box bg-base-100 p-2 text-base-content shadow-float">
-        <p v-if="!words" class="px-3.5 pt-1.5 pb-1 text-[13px] text-dim">最近看过</p>
-        <div v-if="shown.length" id="hits" role="listbox" :aria-label="words ? '匹配的项目' : '最近看过的项目'">
-          <a v-for="(name, at) in shown" :id="`hit-${at}`" :key="name" role="option" tabindex="-1" :href="pageOf(name)" :aria-selected="at === active"
-            class="flex min-h-11 items-center justify-between gap-4 rounded-field px-3.5 font-figure text-[17px] font-medium aria-selected:bg-secondary" @pointermove="active = at">
-            <span class="truncate"><MarkedName :name="name" :words="words" /></span>
-            <span class="flex-none text-[15px] text-dim tabular-nums">{{ projects.get(name)?.version }}</span>
+      <div v-if="visible" class="hits absolute inset-x-0 top-full z-30 mt-2 max-h-[min(27rem,50dvh)] overflow-y-auto bg-ground p-2 text-ink">
+        <p v-if="!words" class="px-3 pt-1.5 pb-1 text-[0.8125rem] text-dim">{{ t("seen") }}</p>
+        <div v-if="shown.length" id="hits" role="listbox" :aria-label="t(words ? 'matches' : 'seen')">
+          <a v-for="(name, at) in shown" :id="`hit-${at}`" :key="name" role="option" tabindex="-1" :href="pageOf(name)" :aria-selected="at === active" data-project-link
+            class="roll flex min-h-12 items-center gap-3 px-3 font-wide text-[1.0625rem] font-semibold aria-selected:bg-sunk" @pointermove="active = at">
+            <WheelMark :name="name" :versions="projects.get(name)?.versions" class="size-7 flex-none" />
+            <span class="min-w-0 flex-1 truncate"><MarkedName :name="name" :words="words" /></span>
+            <span class="flex-none text-[0.9375rem] font-medium text-dim">{{ projects.get(name)?.version }}</span>
           </a>
         </div>
-        <p v-else class="px-3.5 py-2 text-sm text-dim">{{ index.locked ? "需要登录，按回车继续" : index.failed ? "服务器没有响应" : "没有匹配的项目" }}</p>
+        <p v-else class="px-3 py-2 text-sm text-dim">{{ t(index.locked ? "signInToSearch" : index.failed ? "noAnswer" : "noMatch") }}</p>
       </div>
     </Transition>
   </form>
 </template>
 
 <style>
-.finder input { width: 100%; height: 2.75rem; padding: 0 3rem 0 2.6rem; border-radius: 99px; background: rgb(190 235 240 / 0.12); color: #fff; font-size: 1rem; transition: background 140ms, box-shadow 200ms; }
-.finder input:focus { background: rgb(190 235 240 / 0.2); }
-.finder input::placeholder { color: var(--color-on-field); opacity: 1; }
+.finder .field { height: 2.75rem; padding: 0 3rem 0 2.75rem; font-size: 1rem; }
 .finder:focus-within > kbd { display: none; }
-.finder.big input { height: 4.5rem; padding: 0 4.5rem 0 4.1rem; border: 1px solid var(--edge); background: var(--search); color: var(--color-base-content); font: 500 1.375rem/1 var(--font-figure); box-shadow: 0 0 0 0 rgb(143 240 217 / 0), 0 20px 50px -16px rgb(0 0 0 / 0.6); }
-.finder.big input::placeholder { color: var(--color-dim); }
-.finder.big input:focus { outline: 0; box-shadow: 0 0 0 5px rgb(143 240 217 / 0.35), 0 20px 50px -16px rgb(0 0 0 / 0.6); }
+.finder.big .field { height: 4.5rem; padding: 0 4rem 0 4.25rem; font: 600 1.375rem/1 var(--font-wide); }
+/* Square, because it is a piece of the ground. The line keeps it apart from the
+   ground of the page in the dark. */
+.hits { outline: 2px solid var(--navy); }
+:root[data-theme="dark"] .hits { outline-color: var(--edge); }
 @media (width < 48rem) {
-  .finder input { padding-right: 1rem; }
-  .finder.big input { height: 3.625rem; padding: 0 1.5rem 0 3.4rem; font-size: 1.125rem; }
+  .finder.big .field { height: 3.75rem; padding: 0 1.5rem 0 3.4rem; font-size: 1.125rem; }
 }
 </style>

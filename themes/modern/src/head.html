@@ -6,11 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <title>%TITLE%</title>
 <!-- Built from themes/modern/src with "npm run build". Licenses of the included libraries: LICENSES.txt -->
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='8' fill='%23062a33'/%3E%3Cpath d='M4 20h6v-6h6V8h6' fill='none' stroke='%238ff0d9' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-16 -16 32 32'%3E%3Ccircle r='15' fill='%23ffd60a' stroke='%230b1040' stroke-width='2'/%3E%3Cpath d='M0 0V-14A14 14 0 0 1 14 0Z' fill='%23ff5a36'/%3E%3Ccircle r='6' fill='%230b1040'/%3E%3C/svg%3E">
 <link rel="expect" href="#end" blocking="render">
 <script>
   document.documentElement.classList.add("js");
-  addEventListener("error", () => document.documentElement.classList.remove("js"));
+  for (const kind of ["error", "unhandledrejection"]) addEventListener(kind, () => document.documentElement.classList.remove("js"));
   try { const theme = localStorage.getItem("theme"); if (/^(light|dark)$/.test(theme)) document.documentElement.dataset.theme = theme; } catch {}
 </script>
 <style>%STYLE%</style>

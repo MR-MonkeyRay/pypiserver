@@ -1,145 +1,71 @@
-import { shallowReactive } from "vue";
+import { shallowRef } from "vue";
 import { day } from "./format.js";
-import { home, simple } from "./site.js";
+import { home, project } from "./site.js";
 
-const keep = (box) => ({
-  get(key) {
-    try { return JSON.parse(box().getItem(key)); } catch { return null; }
-  },
-  set(key, value) {
-    try { box().setItem(key, JSON.stringify(value)); } catch {}
-  },
+/* Background reads reuse the browser's Basic credentials without opening a
+   password dialog. Only an explicit sign-in asks for a challenge. */
+export const ask = (url, options = {}) => fetch(url, {
+  ...options,
+  headers: { ...options.headers, "X-Requested-With": "XMLHttpRequest" },
+  credentials: "same-origin",
+  mode: "same-origin",
 });
-const session = keep(() => sessionStorage);
+export const login = async (url, signal) => (await fetch(url, { method: "HEAD", mode: "same-origin", signal })).ok;
 
-/* ---------- Accounts ---------- */
-// Ask without credentials first, so that opening a page never pops up a login
-// box. Once the visitor has logged in, send them along.
-const signed = `signed in ${home}`;
-let credentials = session.get(signed) ? "same-origin" : "omit";
-const signIn = () => {
-  credentials = "same-origin";
-  session.set(signed, true);
-};
-export const ask = async (url, options = {}) => {
-  const reply = await fetch(url, { ...options, credentials });
-  if (reply.status !== 401 || credentials !== "omit") return reply;
-  // If this page itself needed a login, the visitor has one.
-  const here = await fetch(location.pathname, { method: "HEAD", credentials: "omit" });
-  if (here.status !== 401) return reply;
-  signIn();
-  return fetch(url, { ...options, credentials });
-};
-/** Let the browser ask for an account, once. */
-export const login = async (url) => {
-  const { status } = await fetch(url, { method: "HEAD", credentials: "same-origin" });
-  if (status === 401 || status === 403) return false;
-  signIn();
-  return true;
-};
+// A visitor already passed the list challenge to reach /simple/. Let the
+// browser reuse that realm for JSON paths outside /simple/ as well.
+const list = (url) => project === undefined ? ask(url) : fetch(url, { mode: "same-origin" });
+const weight = ({ size, upload_time_iso_8601: time }) => ({ size, date: time ? new Date(time) : null });
 
-/* ---------- A few requests at a time ---------- */
-let busy = 0;
-const waiting = [];
-const next = () => {
-  while (busy < 6 && waiting.length) {
-    const { job, signal, done, fail } = waiting.shift();
-    if (signal?.aborted) {
-      fail(signal.reason);
-      continue;
-    }
-    busy += 1;
-    job().then(done, fail).finally(() => {
-      busy -= 1;
-      next();
-    });
-  }
-};
-/** Run a job when its turn comes. What is on screen is urgent and goes first. */
-export const queue = (job, { signal, urgent } = {}) => new Promise((done, fail) => {
-  waiting[urgent ? "unshift" : "push"]({ job, signal, done, fail });
-  next();
-});
-
-/* ---------- Sizes and dates of files ---------- */
-/** URL -> { size, date }. Both are missing when the file cannot be read. */
-export const weights = shallowReactive(new Map());
-const weighing = new Map();
-const measure = async (url, signal) => {
-  const reply = await ask(url, { method: "HEAD", signal });
-  const date = new Date(reply.headers.get("Last-Modified"));
-  return reply.ok ? { size: Number(reply.headers.get("Content-Length")), date: isNaN(date) ? null : date } : {};
-};
-export const weigh = (url) => {
-  if (weights.has(url)) return Promise.resolve(weights.get(url));
-  if (!weighing.has(url)) {
-    const job = queue(() => measure(url)).catch(() => ({})).then((weight) => {
-      weights.set(url, weight);
-      weighing.delete(url);
-      return weight;
-    });
-    weighing.set(url, job);
-  }
-  return weighing.get(url);
-};
-
-/* ---------- The index ---------- */
+/* ---------- All projects ---------- */
+/** Name -> { version, size, day, time, versions }, once loadIndex() has answered. */
+export const projects = shallowRef(new Map());
 let index;
 /** { names }, { locked } when it needs a login, or { failed }. */
 export const loadIndex = (again) => {
   if (again) index = null;
-  // The plain page for installers is smaller than the page for browsers.
-  return index ||= ask(simple, { headers: { Accept: "application/vnd.pypi.simple.v1+html, text/html;q=0.1" } }).then(async (reply) => {
+  return index ||= list(`${home}projects.json`).then(async (reply) => {
     if (reply.status === 401 || reply.status === 403) return { locked: true };
     if (!reply.ok) return { failed: true };
-    const page = new DOMParser().parseFromString(await reply.text(), "text/html");
-    const links = (page.querySelector("#links") || page).querySelectorAll("a");
-    return { names: [...links].map((link) => link.textContent.trim()) };
+    const all = (await reply.json()).projects, names = Object.keys(all).sort();
+    const index = new Map();
+    for (const name of names) {
+      const facts = all[name], { size, date } = weight(facts);
+      index.set(name, { version: facts.version, versions: facts.versions, size, day: day(date), time: facts.upload_time_iso_8601 || "" });
+    }
+    projects.value = index;
+    return { names };
   }).catch(() => ({ failed: true }));
 };
-export const exists = (url) => queue(() => ask(url, { method: "HEAD", redirect: "manual" })).then((reply) => reply.ok, () => false);
 
-/* ---------- The latest version of each project ---------- */
-export const stable = (version) => !/\d(a|b|c|rc|alpha|beta|pre|\.?dev)\.?\d*/i.test(version);
-/** Of the files of one version, compare like with like: the wheel for any
-    platform if there is one, else the source archive. */
-export const typical = (names) =>
-  names.find((name) => /-any\.whl$/.test(name)) || names.find((name) => !/\.(whl|egg|exe|msi)$/.test(name)) || names[0];
-
-const stored = `projects ${home}`;
-const old = session.get(stored);
-const since = old && Date.now() - old.at < 3e5 ? old : { at: Date.now(), of: [] };
-/** Name -> { version, size, day, versions }. Kept for a few minutes. */
-export const projects = shallowReactive(new Map(since.of));
-addEventListener("pagehide", () => session.set(stored, { at: since.at, of: [...projects] }));
-
-const read = async (name, options) => {
-  const { signal } = options;
-  const { info, releases } = await queue(async () => {
-    const reply = await ask(`${home}${name}/json`, { signal });
-    if (!reply.ok) throw new Error(String(reply.status));
-    return reply.json();
-  }, options);
-  // Objects reorder whole-number keys, so trust their order only without those.
-  const order = Object.keys(releases).filter((version) => !/^\d+$/.test(version));
-  const version = stable(info.version) ? info.version : order.find(stable) || info.version;
-  const files = releases[version].map((file) => file.url.split("/packages/").pop());
-  // Finish one project before starting the next, so that progress shows.
-  const { size, date } = await queue(() => measure(`${home}packages/${typical(files)}`, signal), { signal, urgent: true });
-  const facts = { version, size, day: day(date), versions: Object.keys(releases).length };
-  projects.set(name, facts);
-  return facts;
+// A dependency link needs only membership, not file stats for the whole index.
+let membership;
+export const projectNames = () => {
+  if (index) return index.then(({ names }) => names && projects.value);
+  return membership ||= list(`${home}projects.json?names=1`)
+    .then(async (reply) => reply.ok ? new Set((await reply.json()).names) : null)
+    .catch(() => null);
 };
-const learning = new Map();
-export const learn = async (name, options = {}) => {
-  for (;;) {
-    if (projects.has(name)) return projects.get(name);
-    if (!learning.has(name)) learning.set(name, read(name, options).finally(() => learning.delete(name)));
-    try {
-      return await learning.get(name);
-    } catch (error) {
-      // Someone else gave up on this project, but this caller did not.
-      if (error.name !== "AbortError" || options.signal?.aborted) throw error;
+
+/* ---------- The files of this project ---------- */
+// The server may write the start of a URL differently behind a proxy.
+const place = (url) => url.slice(url.indexOf("/packages/"));
+const weights = shallowRef(new Map());
+/** { size, date } of a file. Both are missing until loadWeights() has answered,
+    and for a file that the server cannot read. */
+export const weigh = (file) => weights.value.get(place(file.url)) || {};
+export const loadWeights = async () => {
+  const path = project === "simple" || project === "packages" ? `projects/${project}` : project;
+  const reply = await list(`${home}${path}/json`);
+  if (!reply.ok) return;
+  const { releases } = await reply.json();
+  const files = new Map();
+  for (const release of Object.values(releases)) {
+    for (const file of release) {
+      const key = place(new URL(file.url, home).href);
+      // With multiple roots, downloads resolve to the first matching path.
+      if (!files.has(key)) files.set(key, weight(file));
     }
   }
+  weights.value = files;
 };
