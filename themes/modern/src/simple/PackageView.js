@@ -162,9 +162,8 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   h1.className = "pkg-h1";
   h1.textContent = project;
   const latestBadge = document.createElement("span");
-  latestBadge.className = "badge-latest mono";
-  if (!latest || latest === "其他文件") latestBadge.style.display = "none";
-  titleRow.append(h1, latestBadge, createPin(project, ctx.refreshShortcuts));
+  const latestStable = versions.find((row) => row.status === "stable")?.version;
+  titleRow.append(h1, createPin(project, ctx.refreshShortcuts));
 
   const factsRow = document.createElement("div");
   factsRow.className = "pkg-facts tabular";
@@ -214,7 +213,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   chevron.setAttribute("aria-hidden", "true");
   chevron.innerHTML = iconChevronDown(14);
 
-  for (const { version, release, files, updated } of versions) {
+  for (const { version, release, files, updated, status } of versions) {
     fileCount += files;
     const opt = document.createElement("option");
     opt.value = version;
@@ -233,11 +232,22 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     verNumber.className = "ver-number mono";
     headLeft.appendChild(verNumber);
 
-    let cardLatestBadge = null;
-    if (version === latest && version !== "其他文件") {
-      cardLatestBadge = document.createElement("span");
-      cardLatestBadge.className = "badge-latest";
-      headLeft.appendChild(cardLatestBadge);
+    const isLatest = version === latest && version !== "其他文件";
+    let badgeKey = isLatest ? "latest" : null;
+    if (status === "yanked") badgeKey = "yanked";
+    else if (status === "prerelease") badgeKey = isLatest ? "latestPrerelease" : "prerelease";
+    else if (version === latestStable) badgeKey = "latestStable";
+    let badge;
+    if (badgeKey) {
+      badge = document.createElement("span");
+      badge.className = "ver-badge";
+      if (isLatest) badge.classList.add("badge-latest");
+      if (status) badge.classList.add(`badge-${status}`);
+      headLeft.appendChild(badge);
+      if (isLatest) {
+        latestBadge.className = `${badge.className} mono`;
+        titleRow.appendChild(latestBadge);
+      }
     }
 
     const headRight = document.createElement("span");
@@ -256,7 +266,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     head.append(headLeft, headRight);
     card.appendChild(head);
     stack.appendChild(card);
-    cards.set(version, { version, release, files, opt, card, head, verNumber, cardLatestBadge, count });
+    cards.set(version, { version, release, status, files, opt, card, head, verNumber, badge, badgeKey, count });
   }
 
   const selectedVer = ref(readHash());
@@ -483,7 +493,10 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   watchEffect(() => {
     crumbAll.textContent = t("backToPackages");
-    if (latest && latest !== "其他文件") latestBadge.textContent = t("latestVersion", latest);
+    if (latestBadge.parentNode) {
+      const key = cards.get(latest).badgeKey;
+      latestBadge.textContent = key === "latest" ? t("latestVersion", latest) : `${t(key)} ${latest}`;
+    }
     versionsFactSpan.textContent = t("versions", cards.size);
     filesFactSpan.textContent = t("files", fileCount);
     if (newest) updatedFactSpan.textContent = t("updatedAt", day(newest));
@@ -493,11 +506,10 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     updateBulkLabel();
     for (const item of cards.values()) {
       const label = versionLabel(item.version);
-      if (item.cardLatestBadge || item.opt.textContent !== label) {
-        item.opt.textContent = item.cardLatestBadge ? `${label} (${t("latest")})` : label;
-      }
+      if (item.badge) item.badge.textContent = t(item.badgeKey);
+      const option = item.badge ? `${label} (${item.badge.textContent})` : label;
+      if (item.opt.textContent !== option) item.opt.textContent = option;
       if (item.verNumber.textContent !== label) item.verNumber.textContent = label;
-      if (item.cardLatestBadge) item.cardLatestBadge.textContent = t("latest");
       item.count.textContent = t("files", item.files);
       if (!item.box) continue;
       if (item.box.classList.contains("ver-files-status")) translateStatus(item.box);

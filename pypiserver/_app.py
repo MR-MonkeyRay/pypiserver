@@ -502,28 +502,42 @@ def _representative(packages, version):
     return source or first
 
 
-def _latest_version(versions):
-    if len(versions) == 1:
-        return next(iter(versions))
-    ordered = sorted(versions, key=parse_version, reverse=True)
-    for version in ordered:
-        # Wheel build tags belong in release keys, not in PEP 440 checks.
-        release = version
-        if "-" in version:
-            filename = os.path.basename(versions[version]).removesuffix(".asc")
-            if wheel := wheel_file_re.match(filename):
-                release = wheel["ver"]
-        try:
-            if not Version(release).is_prerelease:
-                return version
-        except InvalidVersion:
+def _release_version(version, name):
+    # Wheel build tags belong in release keys, not in PEP 440 checks.
+    if "-" in version:
+        filename = os.path.basename(name).removesuffix(".asc")
+        if wheel := wheel_file_re.match(filename):
+            return wheel["ver"]
+    return version
+
+
+def _release_status(release):
+    try:
+        return "prerelease" if Version(release).is_prerelease else "stable"
+    except InvalidVersion:
+        return None
+
+
+def _latest_version(candidates):
+    fallback = None
+    for version, status in candidates:
+        # Keep legacy versions eligible without labelling them stable.
+        if status != "prerelease":
             return version
-    return ordered[0]
+        if fallback is None:
+            fallback = version
+    return fallback
 
 
 def _summary_entry(packages):
     versions = {pkg.version: pkg.relfn for pkg in packages}
-    version = _latest_version(versions)
+    if len(versions) == 1:
+        version = next(iter(versions))
+    else:
+        version = _latest_version(
+            (v, _release_status(_release_version(v, versions[v])))
+            for v in sorted(versions, key=parse_version, reverse=True)
+        )
     entry = {"version": version, "versions": len(versions)}
     _set_file_facts(entry, _file_stat(_representative(packages, version)))
     return entry
@@ -1027,33 +1041,33 @@ def _release_index(project):
 
 def _render_releases(project, base, releases):
     versions = []
-    names = {}
     for version in sorted(releases, key=parse_version, reverse=True):
         group = releases[version]
-        name = group.packages[0].relfn
+        release = _release_version(version, group.packages[0].relfn)
         entry = {"version": version, "files": len(group.packages)}
-        if any(
-            pkg.yanked is None and not pkg.relfn.endswith(".asc")
-            for pkg in group.packages
-        ):
-            names[version] = name
+        if release != version:
+            entry["release"] = release
+        status = None
+        for pkg in group.packages:
+            if pkg.relfn.endswith(".asc"):
+                continue
+            if pkg.yanked is None:
+                status = _release_status(release)
+                break
+            status = "yanked"
         else:
             entry["unavailable"] = True
+        if status:
+            entry["status"] = status
         if group.updated is not None:
             entry["updated"] = _utc_timestamp(group.updated)
-        if "-" in version:
-            wheel = wheel_file_re.match(
-                os.path.basename(name).removesuffix(".asc")
-            )
-            if wheel:
-                entry["release"] = wheel["ver"]
         versions.append(entry)
-    return dumps(
-        {
-            "latest": _latest_version(names) if names else None,
-            "versions": versions,
-        }
+    latest = _latest_version(
+        (entry["version"], entry.get("status"))
+        for entry in versions
+        if not entry.get("unavailable")
     )
+    return dumps({"latest": latest, "versions": versions})
 
 
 @app.route("/projects/:project/releases")

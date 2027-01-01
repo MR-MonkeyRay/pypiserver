@@ -1306,7 +1306,7 @@ body:not([data-project=""]) .in-index {
   border-color: rgba(96, 165, 250, 0.2);
 }
 
-.badge-latest {
+.ver-badge {
   display: inline-flex;
   align-items: center;
   padding: 2px 9px;
@@ -1485,7 +1485,28 @@ body:not([data-project=""]) .in-index {
   min-width: 0;
 }
 
-.pkg-title-row .badge-latest {
+.badge-stable,
+.badge-prerelease,
+.badge-yanked,
+.file-yanked {
+  background: color-mix(in srgb, currentColor 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.badge-stable {
+  color: light-dark(#14643E, #86EFAC);
+}
+
+.badge-prerelease {
+  color: light-dark(#6B21A8, #D8B4FE);
+}
+
+.badge-yanked,
+.file-yanked {
+  color: var(--danger);
+}
+
+.pkg-title-row .ver-badge {
   white-space: normal;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -1579,7 +1600,8 @@ body:not([data-project=""]) .in-index {
 .ver-card-title {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 5px 9px;
+  flex-wrap: wrap;
   min-width: 0;
 }
 
@@ -1706,8 +1728,6 @@ body:not([data-project=""]) .in-index {
 
 .file-yanked {
   flex: none;
-  background: var(--badge2-bg);
-  color: var(--badge2-fg);
   padding: 2px 6px;
   border-radius: 6px;
   font-size: 12px;

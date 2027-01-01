@@ -1212,6 +1212,11 @@ def test_browser_shell_and_release_files(tmp_path, kind, monkeypatch):
         assert index.json["latest"] == "2.0-3"
         versions = index.json["versions"]
         assert [v["version"] for v in versions] == ["3.0rc1", "2.0-3", "1.0"]
+        assert [v["status"] for v in versions] == [
+            "prerelease",
+            "stable",
+            "stable",
+        ]
         assert versions[1]["release"] == "2.0"
         assert versions[1]["files"] == 2
         assert versions[1]["updated"].endswith("Z")
@@ -1303,14 +1308,39 @@ def test_release_files_under_prefix_and_without_version(root, testpriv):
         assert entry["size"] == 0
 
 
+def test_release_status_uses_pep440_without_wheel_build_tags(root, testapp):
+    for name in (
+        "demo-3.0rc1-1abc-py3-none-any.whl",
+        "demo-2.dev1.zip",
+        "demo-1.post1+rc1.zip",
+        "demo-1.0custom.zip",
+        "demo-0.zip.asc",
+        "demo.zip",
+    ):
+        root.join(name).write("")
+    versions = testapp.get("/projects/demo/releases").json["versions"]
+    assert {row["version"]: row.get("status") for row in versions} == {
+        "3.0rc1-1abc": "prerelease",
+        "2.dev1": "prerelease",
+        "1.post1+rc1": "stable",
+        "1.0custom": None,
+        "0": None,
+        "": None,
+    }
+
+
 def test_release_selection_excludes_fully_yanked_versions(root, testapp):
     for name in ("demo-1.zip", "demo-2.zip", "demo-2.tar.gz"):
         root.join(name).write("archive")
     base = "/projects/demo/releases"
     root.join("demo-2.zip.yanked").write("")
-    assert testapp.get(base).json["latest"] == "2"
+    partial = testapp.get(base).json
+    assert partial["latest"] == "2"
+    assert partial["versions"][0]["status"] == "stable"
     root.join("demo-2.tar.gz.yanked").write("broken")
-    assert testapp.get(base).json["latest"] == "1"
+    yanked = testapp.get(base).json
+    assert yanked["latest"] == "1"
+    assert yanked["versions"][0]["status"] == "yanked"
     files = testapp.get(base + "/2/files").json["files"]
     assert [file["yanked"] for file in files] == ["broken", ""]
     root.join("demo-1.zip.yanked").write("retired")
