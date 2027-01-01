@@ -24,8 +24,8 @@ const bounded = (stream, remaining) => stream.pipeThrough(new TransformStream({
 const collect = async (stream, max) => new Uint8Array(await new Response(bounded(stream, max)).arrayBuffer());
 
 // Zip archives keep their table of contents at the end: read only that part.
-const fromZip = async (url) => {
-  const reply = await request(url, "-65557"); // EOCD plus the longest possible comment.
+const fromZip = async (url, signal) => {
+  const reply = await request(url, "-65557", signal); // EOCD plus the longest possible comment.
   const partial = reply.status === 206, max = partial ? 65557 : 1e6;
   if (Number(reply.headers.get("Content-Length")) > max) {
     reply.body.cancel();
@@ -39,7 +39,7 @@ const fromZip = async (url) => {
     if (!(from >= 0 && size <= limit && from + size <= whole)) throw unreadable();
     if (from >= start) return tail.subarray(from - start, from - start + size);
     const range = `${from}-${from + size - 1}`;
-    const part = await request(url, range);
+    const part = await request(url, range, signal);
     if (part.headers.get("Content-Range") !== `bytes ${range}/${whole}`) {
       part.body.cancel();
       throw unreadable();
@@ -100,8 +100,7 @@ const fromZip = async (url) => {
 };
 
 // Discard skipped tar blocks and copy only fields spanning several chunks.
-const reader = (stream) => {
-  const source = stream.getReader();
+const reader = (source) => {
   let held = new Uint8Array();
   return async (size, skip = false) => {
     if (!Number.isSafeInteger(size) || size < 0 || (!skip && size > limit)) throw unreadable();
@@ -140,12 +139,12 @@ const attributes = (bytes, target) => {
 
 // Tarballs have no table of contents: stop at PKG-INFO and bound the scan
 // separately from the 8 MB limit on any field kept in memory.
-const fromTar = async (url) => {
-  const stop = new AbortController();
+const fromTar = async (url, signal) => {
+  const reply = await request(url, "0-", signal);
+  const stream = bounded(reply.body, 32e6).pipeThrough(new DecompressionStream("gzip"));
+  const source = bounded(stream, 64e6).getReader();
   try {
-    const reply = await request(url, "0-", stop.signal);
-    const stream = bounded(reply.body, 32e6).pipeThrough(new DecompressionStream("gzip"));
-    const take = reader(bounded(stream, 64e6));
+    const take = reader(source);
     const global = {};
     let pending = {};
     for (;;) {
@@ -173,7 +172,8 @@ const fromTar = async (url) => {
       await take(Math.ceil(size / 512) * 512, true);
     }
   } finally {
-    stop.abort();
+    // The metadata usually precedes the rest of the archive.
+    source.cancel().catch(() => {});
   }
 };
 
@@ -225,11 +225,13 @@ const dependency = (item) => {
 };
 
 /** What a page shows about one version. Throws "locked" or "unreadable". */
-export const describe = async (files) => {
+export const describe = async (files, signal) => {
   const zip = files.find((file) => /\.(whl|zip|egg)$/i.test(file.name));
   const tar = files.find((file) => /\.(tar\.gz|tgz)$/i.test(file.name));
   if (!zip && !tar) throw unreadable();
-  const { one, all, body } = parse(await (zip ? fromZip(zip.url) : fromTar(tar.url)));
+  const raw = await (zip ? fromZip(zip.url, signal) : fromTar(tar.url, signal));
+  signal?.throwIfAborted();
+  const { one, all, body } = parse(raw);
 
   const person = (key) => one(key) || one(`${key}-email`).replace(/<[^<>]*>|"/g, "").trim();
   const license = one("license-expression") || one("license").split("\n", 1)[0].slice(0, 60)

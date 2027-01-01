@@ -149,6 +149,20 @@ test("tar rejects an oversized declared metadata size before buffering it", asyn
   await assert.rejects(inspect("demo.tgz"), /unreadable/);
 });
 
+for (const name of ["demo.whl", "demo.tar.gz"]) test(`switching releases interrupts an in-flight ${name} read`, async (t) => {
+  const controller = new AbortController();
+  let notify;
+  const started = new Promise((resolve) => { notify = resolve; });
+  t.mock.method(globalThis, "fetch", async (_, { signal }) => {
+    notify();
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  });
+  const result = describe([{ name, url: `/packages/${name}` }], controller.signal);
+  await started;
+  controller.abort();
+  await assert.rejects(result, { name: "AbortError" });
+});
+
 test("archive authentication failures are distinct from malformed archives", async (t) => {
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 403 }));
   await assert.rejects(inspect(), /locked/);

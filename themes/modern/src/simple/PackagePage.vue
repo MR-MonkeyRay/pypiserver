@@ -1,6 +1,6 @@
 <script setup>
-import { computed, nextTick, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
-import { useEventListener, useMediaQuery } from "@vueuse/core";
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { useEventListener, useMediaQuery, useStorage } from "@vueuse/core";
 import { CalendarDays, CodeXml, Download, Files, LogIn, Scale, UserRound } from "@lucide/vue";
 import CommandDock from "../components/CommandDock.vue";
 import FitText from "../components/FitText.vue";
@@ -8,7 +8,7 @@ import ProjectFinder from "../components/ProjectFinder.vue";
 import SiteFooter from "../components/SiteFooter.vue";
 import SiteNav from "../components/SiteNav.vue";
 import { loadWeights, login, weigh } from "../lib/api.js";
-import { arrange, readVersions, stable, typical, versionLabel } from "../lib/files.js";
+import { arrange, readVersions, recommend, stable, typical, versionLabel } from "../lib/files.js";
 import { bytes, day } from "../lib/format.js";
 import { t } from "../lib/i18n.js";
 import { describe } from "../lib/metadata.js";
@@ -23,6 +23,7 @@ import SideFacts from "./SideFacts.vue";
 import TickBox from "./TickBox.vue";
 import VersionTable from "./VersionTable.vue";
 import VersionWheel from "./VersionWheel.vue";
+import WheelTarget from "./WheelTarget.vue";
 
 const props = defineProps({ links: Array });
 visit(project);
@@ -40,7 +41,8 @@ const current = computed(() => {
   return versions.value.has(wanted) ? wanted : latest.value;
 });
 const files = computed(() => versions.value.get(current.value) || []);
-const builds = computed(() => arrange(files.value));
+const target = useStorage("wheelTarget", { platform: "", arch: "", python: "" });
+const wheels = computed(() => files.value.some((file) => file.kind === "wheel"));
 // The spokes and the history table measure the same representative file.
 const story = computed(() => order.value.map((version, index) => {
   const all = versions.value.get(version);
@@ -57,34 +59,46 @@ const measure = computed(() => {
 /* ---------- What is in it ---------- */
 const read = new Map();
 const info = shallowRef(null), trouble = ref("");
+let pending;
+onBeforeUnmount(() => pending?.abort());
 const learn = async () => {
   const version = current.value;
+  pending?.abort();
   trouble.value = "";
-  info.value = null;
-  if (!read.has(version)) read.set(version, describe(files.value));
-  try {
-    const facts = await read.get(version);
-    if (version === current.value) info.value = facts;
-  } catch (error) {
+  info.value = read.get(version) || null;
+  if (info.value) {
     read.delete(version);
-    if (version !== current.value) return;
+    read.set(version, info.value);
+    return;
+  }
+  pending = new AbortController();
+  const { signal } = pending;
+  try {
+    const facts = await describe(files.value, signal);
+    if (signal.aborted) return;
+    info.value = facts;
+    // Keep only completed versions, most recently viewed last.
+    if (read.size === 8) read.delete(read.keys().next().value);
+    read.set(version, facts);
+  } catch (error) {
+    if (signal.aborted) return;
     trouble.value = error.message === "locked" ? "locked" : error.message === "unreadable" ? "unreadable" : "failed";
   }
 };
 watch(current, learn, { immediate: true });
 const beside = computed(() => !trouble.value && (!info.value || info.value.needs.length + info.value.extras.length + info.value.sites.length > 0));
 const signIn = async () => {
-  if (await login(files.value[0].url).catch(() => false)) {
+  const { signal } = pending;
+  if (await login(files.value[0].url, signal).catch(() => false) && !signal.aborted) {
     if (weight.value.size == null) loadWeights().catch(() => {});
     learn();
   }
 };
 
 /* ---------- The one file most people want ---------- */
-const single = computed(() => {
-  const [first] = files.value;
-  return files.value.length === 1 || first?.plat === "any" ? first : builds.value?.best || null;
-});
+const recommended = computed(() => recommend(files.value, target.value, info.value?.python));
+const builds = computed(() => arrange(files.value, recommended.value));
+const single = computed(() => recommended.value || (files.value.length === 1 ? files.value[0] : null));
 const weight = computed(() => (files.value.length ? weigh(single.value || files.value[0]) : {}));
 const notes = computed(() => [
   { name: t("needsPython"), icon: CodeXml, text: info.value?.python && `Python ${info.value.python}` },
@@ -161,8 +175,8 @@ const pick = (version, stay) => {
             <li v-for="note in notes" :key="note.name" class="flex max-w-full items-center gap-1.5" :title="t('about', note.name, note.text)"><component :is="note.icon" :size="16" class="flex-none" aria-hidden="true" /><span class="sr-only">{{ note.name }}: </span><span class="max-w-[34ch] truncate">{{ note.text }}</span></li>
           </ul>
           <div class="mt-6 flex max-w-full flex-wrap items-center gap-3">
-            <a v-if="single" class="get btn btn-sun min-h-14 max-w-full flex-wrap gap-y-0 px-6 py-2 text-lg max-md:min-h-12 max-md:px-4 max-md:text-base" :href="single.href" :download="single.name" :title="single.name" @click="say(t('downloading', single.name))"><Download :size="20" aria-hidden="true" />{{ t(single === builds?.best ? 'downloadBest' : 'download') }}<span v-if="weight.size != null" class="font-wide text-base">{{ bytes(weight.size) }}</span></a>
-            <button v-if="!single || builds" type="button" class="browse btn text-base" :class="single ? 'btn-stage border border-on-stage' : 'btn-sun min-h-14 px-6'" @click="browse"><Files :size="18" aria-hidden="true" />{{ t("allFiles", files.length) }}</button>
+            <a v-if="single" class="get btn btn-sun min-h-14 max-w-full flex-wrap gap-y-0 px-6 py-2 text-lg max-md:min-h-12 max-md:px-4 max-md:text-base" :href="single.href" :download="single.name" :title="single.name" @click="say(t('downloading', single.name))"><Download :size="20" aria-hidden="true" />{{ t(recommended ? 'downloadBest' : 'download') }}<span v-if="weight.size != null" class="font-wide text-base">{{ bytes(weight.size) }}</span></a>
+            <button v-if="files.length > 1" type="button" class="browse btn text-base" :class="single ? 'btn-stage border border-on-stage' : 'btn-sun min-h-14 px-6'" @click="browse"><Files :size="18" aria-hidden="true" />{{ t("allFiles", files.length) }}</button>
           </div>
         </div>
       </div>
@@ -177,9 +191,10 @@ const pick = (version, stay) => {
         <button v-for="{ key, label, count } in tabs" :id="`tab-${key}`" :key="key" type="button" role="tab" class="flex min-h-13 items-center gap-2 border-b-3 border-transparent text-lg font-semibold text-dim hover:text-ink aria-selected:border-link aria-selected:text-ink max-md:gap-1 max-md:text-base" :aria-selected="key === shown" :aria-controls="`panel-${key}`" :tabindex="key === shown ? 0 : -1" @click="tab = key">{{ label }}<span v-if="count" class="font-wide text-sm font-medium text-dim max-[26rem]:sr-only">{{ count }}</span></button>
       </div>
       <div v-show="shown === 'files'" id="panel-files" role="tabpanel" aria-labelledby="tab-files">
+        <WheelTarget v-if="wheels" v-model="target" :best="recommended" />
         <label v-if="files.length > 1" class="all mb-1 inline-flex min-h-11 items-center gap-3 text-sm text-dim"><TickBox :files="files" :label="t('chooseFiles', files.length, versionLabel(current))" />{{ t("chooseAll") }}</label>
         <component :is="narrow ? BuildList : BuildGrid" v-if="builds" :key="current" :builds="builds" />
-        <template v-else><FileRow v-for="file in files" :key="file.url" :file="file" :tickable="links.length > 1" /></template>
+        <template v-else><FileRow v-for="file in files" :key="file.url" :file="file" :badge="file === recommended ? t('best') : ''" :tickable="links.length > 1" /></template>
       </div>
       <div v-if="info?.body" v-show="shown === 'readme'" id="panel-readme" role="tabpanel" aria-labelledby="tab-readme" class="pt-2" tabindex="0"><ReadmeText v-if="opened.has('readme')" :body="info.body" :type="info.type" /></div>
       <div v-if="order.length > 1" v-show="shown === 'versions'" id="panel-versions" role="tabpanel" aria-labelledby="tab-versions"><VersionTable v-if="opened.has('versions')" :story="story" :current="current" :latest="latest" :measure="measure" @pick="pick" /></div>

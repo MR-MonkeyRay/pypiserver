@@ -20,7 +20,8 @@ const platform = (tags) => {
   }
   if (/^ios/.test(tag)) return `iOS ${t(/simulator$/.test(tag) ? "simulator" : "device")} ${machine(tag)}`;
   if (/^android/.test(tag)) return `Android ${machine(tag)}`;
-  if (/musllinux/.test(tag)) return t("detail", `Linux ${machine(tag)}`, "musl");
+  const libc = tag.match(/^(many|musl)linux_(\d+)_(\d+)_/);
+  if (libc) return t("detail", `Linux ${machine(tag)}`, `${libc[1] === "many" ? "glibc" : "musl"} ${libc[2]}.${libc[3]}+`);
   if (/linux/.test(tag)) return `Linux ${machine(tag)}`;
   return tag;
 };
@@ -98,17 +99,75 @@ export const readVersions = (links) => {
   return versions;
 };
 
-/** The system of the visitor, as far as the browser tells. */
-const system = () => {
-  const name = navigator.userAgentData?.platform || navigator.platform || "";
-  if (/^win/i.test(name)) return "Windows x86-64";
-  if (/^mac/i.test(name)) return `macOS ${t("apple")}`;
-  if (/^linux/i.test(name)) return /aarch|arm/i.test(name) ? "Linux ARM64" : "Linux x86-64";
-  return "";
+// An OS name alone tells us neither the processor nor the Linux C library.
+const matchesPlatform = (tag, { platform, arch }) => {
+  if (platform === "windows") return tag === ({ x86_64: "win_amd64", arm64: "win_arm64", x86: "win32" })[arch];
+  if (platform === "macos" && (arch === "arm64" || arch === "x86_64")) {
+    const cpu = tag.match(/^macosx_\d+_\d+_(arm64|x86_64|universal2)$/)?.[1];
+    return cpu === arch || cpu === "universal2";
+  }
+  const cpu = ({ x86_64: "x86_64", arm64: "aarch64", x86: "i686" })[arch];
+  if (!cpu) return false;
+  if (platform === "linux") {
+    if (cpu !== "aarch64" && tag.match(/^manylinux(?:1|2010)_(.+)$/)?.[1] === cpu) return true;
+    return tag.match(/^manylinux(?:2014|_2_\d+)_(.+)$/)?.[1] === cpu;
+  }
+  if (platform === "musllinux") return tag.match(/^musllinux_1_\d+_(.+)$/)?.[1] === cpu;
+  return false;
+};
+
+// A minor version cannot establish a patch-level requirement. Only recommend
+// when the entire selected series satisfies the known Requires-Python bounds.
+const allowsPython = (range, minor) => range.split(",").every((part) => {
+  const bound = part.trim().match(/^(>=|<=|==|!=|~=|>|<)\s*(\d+)(?:\.(\d+|\*))?(?:\.(\d+|\*))?$/);
+  if (!bound) return false;
+  const [, op, major, lower = "0", patch] = bound;
+  if (lower === "*") return op === "==" ? major === "3" : op === "!=" && major !== "3";
+  const delta = 3 - Number(major) || minor - Number(lower);
+  if (op === "!=") return delta !== 0;
+  if (op === "==") return !delta && patch === "*";
+  if (op === "<" || op === "<=") return delta < 0;
+  if (op === "~=" && (Number(major) !== 3 || (patch && delta))) return false;
+  return delta > 0 || (!delta && op !== ">" && !Number(patch));
+});
+
+// Only a generic Python 3 tag is useful before a minor version is chosen.
+const pythonRank = (tag, abi, minor) => {
+  if (tag === "py3" && abi === "none") return 1;
+  if (minor === null) return 0;
+  if (abi === "none") return tag === `py3${minor}` || tag === `cp3${minor}` ? 2 : 0;
+  if (!/^cp3[1-9]\d*$/.test(tag)) return 0;
+  const version = Number(tag.slice(3));
+  if (abi === "abi3") return version >= 2 && version <= minor ? 3 : 0;
+  // Before 3.8 standard CPython builds included the pymalloc flag.
+  return version === minor && abi === (minor < 8 ? `${tag}m` : tag) ? 4 : 0;
+};
+
+/** Prefer a portable wheel; compressed Python and platform tags are alternatives. */
+export const recommend = (files, target, requires = "") => {
+  const minor = /^3\.\d+$/.test(target.python) ? Number(target.python.slice(2)) : null;
+  if (minor !== null && requires && !allowsPython(requires, minor)) return null;
+  let best = null, score = 0;
+  for (const file of files) {
+    if (file.kind !== "wheel") continue;
+    const any = file.plat === "any";
+    if (any ? file.abi !== "none" : !file.plat.split(".").some((tag) => matchesPlatform(tag, target))) continue;
+    for (const tag of file.py.split(".")) {
+      const rank = pythonRank(tag, file.abi, minor);
+      if (!rank) continue;
+      if (any && tag === "py3") return file;
+      const priority = any ? 5 : rank;
+      if (priority > score) {
+        best = file;
+        score = priority;
+      }
+    }
+  }
+  return best;
 };
 
 /** Many builds of one version: platforms down, Python versions across. */
-export const arrange = (files) => {
+export const arrange = (files, best) => {
   const builds = files.filter((file) => file.kind === "wheel" && file.plat !== "any");
   if (builds.length < 4) return null;
   const rank = (file) => {
@@ -116,6 +175,7 @@ export const arrange = (files) => {
     return (kind === "pp" ? 1e5 : 0) + Number(major) * 1000 + Number(minor || 0) * 10 + (/t$/.test(file.abi) ? 1 : 0);
   };
   const rows = new Map(), columns = new Map(), free = t("noGil", "");
+  let here = "";
   for (const file of builds.toSorted((one, two) => rank(one) - rank(two))) {
     const full = file.python, column = full.replace(/^(CPython|Python) /, "").replace(free, "t");
     columns.set(column, full);
@@ -128,17 +188,15 @@ export const arrange = (files) => {
     }
     if (!rows.has(row)) rows.set(row, new Map());
     rows.get(row).set(column, file);
+    if (file === best) here = row;
   }
-  const mine = system(), here = rows.has(mine) ? mine : "";
-  const best = here && [...rows.get(here).values()].filter((file) => /^cp3\d+$/.test(file.py) && !/t$/.test(file.abi)).at(-1);
-  // The visitor's own system first, then the common ones.
-  const common = [here || "Windows", "Windows", "macOS", "Linux", ""];
-  const turn = (kind) => common.findIndex((name) => kind.startsWith(name));
+  const common = ["Windows", "macOS", "Linux", ""];
+  const turn = (kind) => kind === here ? -1 : common.findIndex((name) => kind.startsWith(name));
   const kinds = [...rows.keys()].sort((one, two) => turn(one) - turn(two) || one.localeCompare(two, language.value));
-  const usual = (kind) => (here && kind.startsWith(here)) || /^(Windows (x86-64|ARM64)|macOS .*|Linux (x86-64|ARM64))$/.test(kind);
+  const usual = (kind) => kind === kinds[0] || /^(Windows (x86-64|ARM64)|macOS .*|Linux (x86-64|ARM64)(.*glibc.)?)$/.test(kind);
   return {
-    best: best || null,
-    others: files.filter((file) => !builds.includes(file)),
+    best,
+    others: files.filter((file) => file.kind !== "wheel" || file.plat === "any"),
     columns: [...columns].map(([name, full]) => ({ name, full })),
     // Most people need one of a few systems: fold the rare ones away.
     rows: kinds.map((kind) => ({ kind, cells: rows.get(kind), files: [...rows.get(kind).values()], rare: kinds.length > 8 && !usual(kind) })),

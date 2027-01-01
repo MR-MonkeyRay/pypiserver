@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { useResizeObserver } from "@vueuse/core";
 import { t } from "../lib/i18n.js";
 import BuildCell from "./BuildCell.vue";
@@ -9,6 +9,7 @@ import { count } from "./selection.js";
 
 const props = defineProps({ builds: Object });
 const unfolded = ref(false), picked = ref("");
+watch(() => props.builds.best?.url, () => { picked.value = ""; });
 const rare = computed(() => props.builds.rows.filter((row) => row.rare));
 const rows = computed(() => (unfolded.value ? props.builds.rows : props.builds.rows.filter((row) => !row.rare)));
 const shown = computed(() => {
@@ -18,7 +19,7 @@ const shown = computed(() => {
       if (file) return file;
     }
   }
-  return props.builds.best || rows.value[0]?.files.at(-1);
+  return props.builds.best;
 });
 // A column stands for the builds in sight, never for folded ones.
 const columns = computed(() => props.builds.columns.map((column) => ({
@@ -32,7 +33,7 @@ const more = computed(() => {
 
 const box = useTemplateRef("box"), table = useTemplateRef("table");
 // File sizes and translated labels can widen the table without resizing its box.
-useResizeObserver([box, table], () => {
+const reveal = () => {
   // Keep the previewed build in sight, including behind the sticky row label.
   const cell = box.value.querySelector(".seen");
   if (!cell) return;
@@ -40,7 +41,9 @@ useResizeObserver([box, table], () => {
   const start = box.value.querySelector("th[scope=row]").getBoundingClientRect().right;
   const end = box.value.getBoundingClientRect().right;
   box.value.scrollLeft += Math.min(0, bounds.left - start) + Math.max(0, bounds.right - end + 4);
-});
+};
+useResizeObserver([box, table], reveal);
+watch(shown, reveal, { flush: "post" });
 </script>
 
 <template>
@@ -68,7 +71,9 @@ useResizeObserver([box, table], () => {
   <div v-if="rare.length && !unfolded" class="unfold mt-2 text-center">
     <button type="button" class="btn btn-soft" @click="unfolded = true">{{ more }}</button>
   </div>
-  <FileRow v-for="file in builds.others" :key="file.url" :file="file" class="mt-1" />
+  <template v-for="file in builds.others" :key="file.url">
+    <FileRow v-if="file !== shown" :file="file" :badge="file === builds.best ? t('best') : ''" class="mt-1" />
+  </template>
 </template>
 
 <style>
