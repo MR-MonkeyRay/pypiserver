@@ -4,6 +4,14 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+2.6.2 (2027-01-01)
+------------------
+
+- Group sidebar packages by initial and remember the selected sort order.
+  Show install commands on project pages instead of the home page.
+- Use the full available width on project pages. Click a version row to
+  expand it and download individual files by filename or icon. The modern
+  theme no longer offers batch ZIP downloads.
 - Load files only for expanded versions on modern project pages. Installers
   still receive the complete index. Version summaries and file lists are
   available under ``/projects/<project>/releases``.

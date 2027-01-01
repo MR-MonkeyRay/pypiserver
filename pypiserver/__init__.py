@@ -9,10 +9,10 @@ from pypiserver.backend import BackendProxy, CachingFileBackend
 from pypiserver.bottle_wrapper import Bottle
 from pypiserver.config import Config, RunConfig, strtobool
 
-__version__ = "2.6.1"
+__version__ = "2.6.2"
 version = __version__
 __version_info__ = tuple(_re.split("[.-]", __version__))
-__updated__ = "2027-01-01 06:18:26"
+__updated__ = "2027-01-01 08:37:32"
 
 __title__ = "pypiserver"
 __summary__ = "A minimal PyPI server for use with pip/easy_install."
