@@ -1,5 +1,6 @@
 import { loadIndex, projects } from "../lib/api.js";
 import { createPackageGroups } from "./PackageGroups.js";
+import { createShortcuts } from "./Shortcuts.js";
 import { language, languages, speak, t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
 import { buildSearchIndex, hist, home, loc, normal, pageOf, project, searchIndexed, simple } from "../lib/site.js";
@@ -292,7 +293,8 @@ export function createAppShell({ initialNames = [] }) {
   });
   const emptyNoteEl = document.createElement("div");
   emptyNoteEl.className = "rail-empty-note";
-  pkgSec.append(pkgSecHead, pkgListEl);
+  const shortcuts = createShortcuts(indexState, normalizedQuery);
+  pkgSec.append(shortcuts.list, pkgSecHead, pkgListEl);
 
   // Redesigned Tactile Utility Controls (Left-Aligned: Language Capsule + Morphing Sun/Moon Icon)
   const footer = document.createElement("div");
@@ -577,6 +579,7 @@ export function createAppShell({ initialNames = [] }) {
     mainPane,
     mainInner,
     mainContent,
+    refreshShortcuts: shortcuts.render,
     query,
     normalizedQuery,
     filteredEntries,

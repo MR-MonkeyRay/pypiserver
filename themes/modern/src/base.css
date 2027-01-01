@@ -553,6 +553,33 @@ body:not([data-project=""]) .in-index {
   font-weight: 600;
 }
 
+.rail-shortcuts:empty { display: none; }
+.rail-shortcuts {
+  max-height: 30%;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.rail-shortcuts summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 7px 8px;
+  color: var(--text2);
+}
+.pkg-pin {
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  padding: 7px;
+  border-radius: 7px;
+  display: inline-flex;
+  cursor: pointer;
+}
+.pkg-pin:hover { background: var(--hover); }
+.pkg-pin[aria-pressed=true] svg { fill: #FCD34D; stroke: var(--badge2-fg); }
+
 .rail-order {
   display: inline-flex;
   align-items: center;

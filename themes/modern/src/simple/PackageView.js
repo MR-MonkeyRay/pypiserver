@@ -1,6 +1,7 @@
 /* Package detail: persistent release headers, file lists only for open versions. */
 import { copyText } from "../components/clipboard.js";
 import { createCommandDock } from "../components/CommandDock.js";
+import { createPin } from "../components/Shortcuts.js";
 import FileName from "../components/FileName.js";
 import { iconCheck, iconChevronDown, iconCopy, iconDownload, iconFile } from "../components/icons.js";
 import { appendParts } from "../lib/dom.js";
@@ -89,7 +90,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const latestBadge = document.createElement("span");
   latestBadge.className = "badge-latest mono";
   if (!latest || latest === "其他文件") latestBadge.style.display = "none";
-  titleRow.append(h1, latestBadge);
+  titleRow.append(h1, latestBadge, createPin(project, ctx.refreshShortcuts));
 
   const factsRow = document.createElement("div");
   factsRow.className = "pkg-facts tabular";
