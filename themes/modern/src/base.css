@@ -549,6 +549,19 @@ body:not([data-project=""]) .in-index {
   cursor: pointer;
 }
 
+.rail-fold, .group-more {
+  padding: 5px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--accent);
+}
+.rail-fold svg { display: block; }
+.rail-fold[data-open=true] svg { transform: rotate(180deg); }
+.group-more { width: 100%; font-size: 12px; }
+.rail-sec-head { flex-wrap: wrap; gap: 4px; }
+.rail-fold:hover, .group-more:hover,
 .rail-order:hover,
 .rail-pkg-list summary:hover {
   background: var(--hover);

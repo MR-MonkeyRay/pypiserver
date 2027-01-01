@@ -1,11 +1,10 @@
 import { loadIndex, projects } from "../lib/api.js";
-import { appendParts } from "../lib/dom.js";
+import { createPackageGroups } from "./PackageGroups.js";
 import { language, languages, speak, t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
-import { buildSearchIndex, groupByInitial, hist, home, loc, normal, pageOf, project, searchIndexed, simple } from "../lib/site.js";
+import { buildSearchIndex, hist, home, loc, normal, pageOf, project, searchIndexed, simple } from "../lib/site.js";
 import { ref, shallowRef, watchEffect } from "../lib/state.js";
 import { effectiveTheme, toggleAdaptiveTheme } from "../lib/theme.js";
-import MarkedName from "./MarkedName.js";
 import { createSiteFooter } from "./SiteFooter.js";
 import {
   iconCheck,
@@ -237,7 +236,11 @@ export function createAppShell({ initialNames = [] }) {
     } catch {}
     say(t(descending.value ? "sortedDown" : "sortedUp", t("project")));
   });
-  pkgSecHead.append(pkgSecLabel, pkgSecCount, orderBtn);
+  const toggleAll = document.createElement("button");
+  toggleAll.type = "button";
+  toggleAll.className = "rail-fold";
+  toggleAll.innerHTML = iconChevronDown(15);
+  pkgSecHead.append(pkgSecLabel, pkgSecCount, orderBtn, toggleAll);
 
   const pkgListEl = document.createElement("nav");
   pkgListEl.className = "rail-pkg-list";
@@ -530,56 +533,9 @@ export function createAppShell({ initialNames = [] }) {
     orderBtn.setAttribute("aria-label", `${orderBtn.textContent.trim()}: ${orderBtn.title}`);
   });
 
-  // Keep the table's relevance ranking independent of alphabetical navigation.
-  const closedGroups = new Set();
-  watchEffect(() => {
-    const entries = filteredEntries.value;
-    const reverse = descending.value;
-    if (!entries.length) {
-      pkgListEl.replaceChildren(emptyNoteEl);
-      return;
-    }
-    const words = normal(searchInput.value);
-    const groups = groupByInitial(entries, reverse);
-    const frag = document.createDocumentFragment();
-    let activeLink;
-    for (const [letter, members] of groups) {
-      const group = document.createElement("details");
-      group.open = Boolean(words) || !closedGroups.has(letter);
-      group.addEventListener("toggle", () => {
-        if (words || !group.isConnected) return;
-        if (group.open) closedGroups.delete(letter);
-        else closedGroups.add(letter);
-      });
-      const heading = document.createElement("summary");
-      const count = document.createElement("span");
-      count.className = "rail-group-count tabular";
-      count.textContent = members.length;
-      heading.innerHTML = iconChevronDown(12);
-      heading.append(letter, count);
-      group.appendChild(heading);
-      for (const { name, key } of members) {
-        const a = document.createElement("a");
-        a.className = "rail-pkg-link";
-        if (project === name) {
-          a.classList.add("active");
-          a.setAttribute("aria-current", "page");
-          activeLink = a;
-        }
-        a.href = pageOf(name);
-        a.title = name;
-        const nameSpan = document.createElement("span");
-        nameSpan.className = "rail-pkg-name";
-        appendParts(nameSpan, MarkedName({ name, key, words }));
-        a.appendChild(nameSpan);
-        group.appendChild(a);
-      }
-      frag.appendChild(group);
-    }
-    pkgListEl.replaceChildren(frag);
-    pkgListEl.scrollTop = 0;
-    if (activeLink && !words) activeLink.scrollIntoView({ block: "nearest" });
-  });
+  const groups = createPackageGroups(pkgListEl, toggleAll);
+  watchEffect(() => groups.render(filteredEntries.value, normal(searchInput.value), descending.value, emptyNoteEl));
+  watchEffect(groups.translate);
 
   return {
     shell,
