@@ -212,10 +212,10 @@ usage: pypi-server run [-h] [-v] [--log-file FILE] [--log-stream STREAM]
                        [-P PASSWORD_FILE] [--disable-fallback]
                        [--fallback-url FALLBACK_URL]
                        [--health-endpoint HEALTH_ENDPOINT] [--server METHOD]
-                       [-o] [--auto-subdir] [--welcome HTML_FILE]
-                       [--simple-template HTML_FILE] [--cache-control AGE]
-                       [--log-req-frmt FORMAT] [--log-res-frmt FORMAT]
-                       [--log-err-frmt FORMAT]
+                       [-o] [--auto-subdir] [--theme {modern}]
+                       [--welcome HTML_FILE] [--simple-template HTML_FILE]
+                       [--cache-control AGE] [--log-req-frmt FORMAT]
+                       [--log-res-frmt FORMAT] [--log-err-frmt FORMAT]
                        [--server-base-url SERVER_BASE_URL]
                        [package_directory ...]
 
@@ -292,6 +292,9 @@ options:
                         upload.
   --auto-subdir         Store uploads in subdirectories by normalized project
                         name.
+  --theme {modern}      Use a built-in theme for the home page and /simple/
+                        pages. --welcome and --simple-template each override
+                        the corresponding theme page.
   --welcome HTML_FILE   Use the contents of HTML_FILE as a custom welcome
                         message on the home page.
   --simple-template HTML_FILE
@@ -761,7 +764,7 @@ request instead of caching an incomplete list. The next lookup retries the scan.
 
 For large internal repositories, point installers at `/simple/` so they request
 only the projects they need. Send the previous `ETag` in `If-None-Match` on
-`/simple/<project>/` and `/<project>/json`, or on `/simple/` with `cached-dir`.
+`/simple/<project>/`, `/<project>/json`, `/simple/` and `/projects.json`.
 The server checks access before returning `304 Not Modified`. Project pages
 still check enabled file hashes so a replacement can change the download links.
 Each application keeps up to 128 recent project responses per worker, with an
@@ -1415,19 +1418,29 @@ Try **curl <http://localhost:8080/action/health>**
 pypi-server run --welcome home.html --simple-template simple.html ./packages
 ```
 
-The [`themes/modern`](themes/modern) pages support English, Simplified Chinese
-and Traditional Chinese. Use the language and theme buttons in the header to
-override your browser preferences. Search for a package, browse the sortable
-project list or pick a wheel on the home page to open a project:
+The Python package and Docker image include the optional `modern` theme. The
+standard pages remain the default. Enable the theme with:
 
 ```shell
-pypi-server run --welcome themes/modern/welcome.html \
-  --simple-template themes/modern/simple.html ./packages
+pypi-server run --theme modern ./packages
 ```
+
+In Docker Compose, use `command: ["run", "--theme", "modern", "/data/packages"]`.
+In Python, use `pypiserver.app(theme="modern")`. Explicit `--welcome` or
+`--simple-template` files override the corresponding page only.
+
+The [`themes/modern`](themes/modern) pages support English, Simplified Chinese
+and Traditional Chinese. Use the language and theme buttons in the header to
+override your browser preferences.
 
 Press `/` to search. Enter shows matching projects; select a suggestion with the
 arrow keys to open it directly. On the project page, use the version menu or
 rotate the wheel to compare releases. The version table lists file sizes.
+
+Choose a platform, CPU architecture and CPython version on the Files tab to
+highlight a matching wheel. The browser remembers your choices and prefers
+portable wheels. It does not detect your Python installation or verify system
+library versions. Use pip to resolve the exact requirements for your machine.
 
 These pages load nothing from other servers. `GET /projects.json` returns a
 summary of all projects and requires the same `list` permission as `/simple/`.
@@ -1436,6 +1449,11 @@ file's size and modification time. For projects named `simple` or `packages`,
 use `GET /projects/<project>/json` to avoid the existing routes. The
 browser uses range requests to read package descriptions and dependencies.
 Partial responses (206) count toward `download_bytes`, not `downloads`.
+
+With `cached-dir`, each worker reuses the project summary until notified of a
+change. It refreshes affected projects on the next request and rebuilds the
+summary after a full rescan. Use `simple-dir` for filesystems without reliable
+change notifications.
 
 Select files, versions, platforms or Python versions to download as a ZIP.
 The browser builds the archive in memory. It offers individual downloads

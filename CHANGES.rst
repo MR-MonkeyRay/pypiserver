@@ -11,6 +11,11 @@ Changelog
   under ``/simple/``. The server still writes the package links and refuses to
   start with a template that would hide them from installers. Installers that name
   the index media types in ``Accept`` still get the short default page.
+- Enable the bundled pages with ``pypi-server run --theme modern`` in Python
+  installations and Docker. Select a platform, architecture and CPython version
+  to highlight suitable wheels. Switching versions cancels outdated reads.
+- Reuse project summaries with ``cached-dir`` and refresh changed projects
+  after uploads, replacements and removals.
 - Add standalone pages in ``themes/modern`` in English, Simplified Chinese and
   Traditional Chinese. Search and sort projects, compare release sizes on the
   version wheel, read package descriptions and download selected files as a ZIP.
