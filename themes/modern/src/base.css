@@ -323,8 +323,18 @@ body:not([data-project=""]) .in-index {
   background: var(--bg);
 }
 
-:root[data-theme="light"] .app-shell { --accent: var(--brand-light, #1E5AA8); }
-:root[data-theme="dark"] .app-shell { --accent: var(--brand-dark, #60A5FA); }
+:root[data-theme="light"] .brand-light { --accent: var(--brand-light); }
+:root[data-theme="dark"] .brand-dark { --accent: var(--brand-dark); }
+:root[data-theme="light"] .brand-light,
+:root[data-theme="dark"] .brand-dark {
+  --accent-ring: color-mix(in srgb, var(--accent) 22%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --accent-soft-ink: color-mix(in srgb, var(--accent) 72%, var(--text));
+  --btn-bg: var(--accent);
+  --btn-fg: var(--bg);
+  --code-accent: var(--accent-soft-ink);
+  --code-tab-on-fg: var(--accent-soft-ink);
+}
 .brand-mark.custom-logo { background: none; box-shadow: none; }
 .brand-mark img { object-fit: contain; }
 

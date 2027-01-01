@@ -118,7 +118,10 @@ export function createAppShell({ initialNames = [] }) {
 
   const { logo, accent, darkAccent } = globalThis.PYPISERVER_CONFIG || {};
   for (const [key, color] of [["--brand-light", accent], ["--brand-dark", darkAccent]]) {
-    if (/^#[0-9a-f]{6}$/i.test(color)) shell.style.setProperty(key, color);
+    if (/^#[0-9a-f]{6}$/i.test(color)) {
+      shell.style.setProperty(key, color);
+      shell.classList.add(key.slice(2));
+    }
   }
   const brandIcon = (size) => {
     const mark = document.createElement("span");
