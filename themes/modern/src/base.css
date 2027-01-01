@@ -1158,6 +1158,7 @@ body:not([data-project=""]) .in-index {
 
 /* Directory Section Header & Table */
 .sec-toolbar {
+  scroll-margin-top: 54px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1211,6 +1212,49 @@ body:not([data-project=""]) .in-index {
   display: none;
   align-items: center;
   gap: 6px;
+}
+
+.directory-controls,
+.directory-pages:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.directory-controls {
+  gap: 12px;
+}
+
+.table-card + .directory-pages {
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.directory-pages .btn-ghost {
+  padding: 0 7px;
+}
+
+.directory-pages .btn-ghost:disabled {
+  opacity: 0.45;
+  background: var(--surface);
+  cursor: default;
+}
+
+.directory-pages button:first-child svg {
+  transform: rotate(90deg);
+}
+
+.directory-pages button:last-child svg {
+  transform: rotate(-90deg);
+}
+
+@media (max-width: 980px) {
+  .mobile-sort {
+    display: inline-flex;
+  }
 }
 
 .ctrl-select,
@@ -2044,10 +2088,6 @@ body:not([data-project=""]) .in-index {
 @media (max-width: 600px) {
   .hide-sm {
     display: none;
-  }
-
-  .mobile-sort {
-    display: inline-flex;
   }
 
   .reg-table th,

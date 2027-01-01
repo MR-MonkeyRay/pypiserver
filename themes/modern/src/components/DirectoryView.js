@@ -1,14 +1,17 @@
 /* Directory workspace shared by Home (/) and Simple Index (/simple/).
    Shares pre-indexed search results from AppShell
    and keeps <table>/<thead> persistent so sorting preserves keyboard focus. */
+import { directoryRows } from "../lib/directory.js";
 import { appendParts } from "../lib/dom.js";
 import { bytes } from "../lib/format.js";
-import { t } from "../lib/i18n.js";
+import { language, t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
 import { loc, pageOf, simple } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
 import MarkedName from "./MarkedName.js";
-import { iconLock, iconRetry, iconSort } from "./icons.js";
+import { iconChevronDown, iconLock, iconRetry, iconSort } from "./icons.js";
+
+const PAGE_SIZE = 100;
 
 const COLUMNS = [
   { key: "name", label: "project", sortable: true, firstWay: 1, alignRight: false },
@@ -29,6 +32,24 @@ export function mountDirectoryView(ctx) {
     clearQuery,
   } = ctx;
   const sortBy = ref({ key: "name", way: 1 });
+  try {
+    const saved = JSON.parse(localStorage.getItem("pypi_directory_sort"));
+    if (COLUMNS.some((c) => c.sortable && c.key === saved?.key) && [1, -1].includes(saved.way)) {
+      sortBy.value = saved;
+    }
+  } catch {}
+
+  const setSort = (col, way = col.firstWay) => {
+    sortBy.value = { key: col.key, way };
+    try {
+      localStorage.setItem("pypi_directory_sort", JSON.stringify(sortBy.value));
+    } catch {}
+    say(t(way > 0 ? "sortedUp" : "sortedDown", t(col.label)));
+  };
+  const toggleSort = (col) => {
+    const cur = sortBy.value;
+    setSort(col, cur.key === col.key ? -cur.way : col.firstWay);
+  };
 
   const toolbar = document.createElement("div");
   toolbar.className = "sec-toolbar";
@@ -44,6 +65,8 @@ export function mountDirectoryView(ctx) {
   clearFilterBtn.addEventListener("click", clearQuery);
   titleGroup.append(titleEl, countPill, clearFilterBtn);
 
+  const controls = document.createElement("div");
+  controls.className = "directory-controls";
   const mobileSort = document.createElement("div");
   mobileSort.className = "mobile-sort";
   const sortSelect = document.createElement("select");
@@ -56,17 +79,18 @@ export function mountDirectoryView(ctx) {
   });
   sortSelect.addEventListener("change", () => {
     const col = COLUMNS.find((c) => c.key === sortSelect.value);
-    if (col) sortBy.value = { key: col.key, way: col.firstWay };
+    setSort(col);
   });
 
   const sortDirBtn = document.createElement("button");
   sortDirBtn.type = "button";
   sortDirBtn.className = "btn-ghost";
   sortDirBtn.addEventListener("click", () => {
-    sortBy.value = { key: sortBy.value.key, way: -sortBy.value.way };
+    toggleSort(COLUMNS.find((c) => c.key === sortBy.value.key));
   });
   mobileSort.append(sortSelect, sortDirBtn);
-  toolbar.append(titleGroup, mobileSort);
+  controls.append(mobileSort);
+  toolbar.append(titleGroup, controls);
 
   const bodyArea = document.createElement("div");
   bodyArea.addEventListener("click", (e) => {
@@ -74,13 +98,6 @@ export function mountDirectoryView(ctx) {
     const tr = e.target.closest("tr[data-pkg]");
     if (tr) loc().href = pageOf(tr.dataset.pkg);
   });
-
-  const toggleSort = (col) => {
-    const cur = sortBy.value;
-    const way = cur.key === col.key ? -cur.way : col.firstWay;
-    sortBy.value = { key: col.key, way };
-    say(t(way > 0 ? "sortedUp" : "sortedDown", t(col.label)));
-  };
 
   // Persistent table shell preserves focus on sort header buttons
   const tableWrap = document.createElement("div");
@@ -116,27 +133,56 @@ export function mountDirectoryView(ctx) {
   table.append(thead, tbody);
   tableWrap.appendChild(table);
 
+  let offset = 0;
+  const pagers = [controls, bodyArea].map((parent) => {
+    const nav = document.createElement("nav");
+    nav.className = "directory-pages tabular";
+    const range = document.createElement("span");
+    const step = (delta) => {
+      const button = document.createElement("button");
+      button.className = "btn-ghost";
+      button.type = "button";
+      button.innerHTML = iconChevronDown(14);
+      button.addEventListener("click", () => {
+        offset += delta * PAGE_SIZE;
+        renderPage();
+        toolbar.scrollIntoView({ block: "start" });
+        tbody.querySelector("a").focus({ preventScroll: true });
+        say(range.textContent);
+      });
+      return button;
+    };
+    const prev = step(-1);
+    const next = step(1);
+    nav.append(prev, range, next);
+    parent.appendChild(nav);
+    return { nav, prev, range, next };
+  });
+
   mainContent.append(toolbar, bodyArea);
 
-  // Effect 1: Toolbar, mobile sort, and persistent table header labels/icons
+  // Search and paging leave header controls and their focus intact.
   watchEffect(() => {
-    const totalCount = indexState.value.names.length;
-    const matchedCount = filteredEntries.value.length;
-    const words = normalizedQuery.value;
     const { key, way } = sortBy.value;
 
     titleEl.textContent = t("pkgList");
-    countPill.textContent = words ? `${matchedCount} / ${totalCount}` : String(totalCount);
     clearFilterBtn.textContent = t("clearFilter");
-    clearFilterBtn.style.display = words ? "" : "none";
 
     sortSelect.setAttribute("aria-label", t("sort"));
     for (const { col, opt } of sortOptions) {
       opt.textContent = t(col.label);
       opt.selected = col.key === key;
     }
-    sortDirBtn.setAttribute("aria-label", t("sort"));
+    sortDirBtn.title = t(way > 0 ? "orderDesc" : "orderAsc");
+    sortDirBtn.setAttribute("aria-label", sortDirBtn.title);
     sortDirBtn.innerHTML = iconSort(way, 13);
+    for (const { nav, prev, next } of pagers) {
+      nav.setAttribute("aria-label", t("pkgList"));
+      prev.title = t("previousPage");
+      next.title = t("nextPage");
+      prev.setAttribute("aria-label", prev.title);
+      next.setAttribute("aria-label", next.title);
+    }
 
     table.setAttribute("aria-label", t("pkgList"));
     for (const hRef of headerRefs) {
@@ -154,14 +200,33 @@ export function mountDirectoryView(ctx) {
     }
   });
 
-  // Effect 2: Empty/auth state cards vs table tbody rows
+  let state, entries, order, words, rowAt, cardLocale, map;
   watchEffect(() => {
     const st = indexState.value;
-    const map = projects.value;
     const allCount = st.names.length;
-    const words = normalizedQuery.value;
+    const query = normalizedQuery.value;
     const baseEntries = filteredEntries.value;
-    const { key, way } = sortBy.value;
+    const sort = sortBy.value;
+    // The API publishes metadata before the corresponding names arrive in the shell.
+    const facts = st.loading ? null : projects.value;
+    // Both source and derived search results notify synchronously. Refresh a card
+    // on language change, but leave the table's links and focus alone.
+    const unchanged = state === st && entries === baseEntries && order === sort && map === facts;
+    if (unchanged && (rowAt || cardLocale === language.value)) return;
+    const reset = query !== words || sort !== order;
+    if (reset && order) toolbar.scrollIntoView({ block: "nearest" });
+    offset = reset || offset >= baseEntries.length ? 0 : offset;
+    state = st;
+    map = facts;
+    entries = baseEntries;
+    order = sort;
+    words = query;
+    cardLocale = language.value;
+    rowAt = null;
+
+    countPill.textContent = words ? `${entries.length} / ${allCount}` : String(allCount);
+    clearFilterBtn.style.display = words ? "" : "none";
+    for (const { nav } of pagers) nav.hidden = entries.length <= PAGE_SIZE;
 
     if (st.locked) {
       toolbar.style.display = "none";
@@ -227,30 +292,33 @@ export function mountDirectoryView(ctx) {
       return;
     }
 
-    const ordered = baseEntries.slice();
-    if (key !== "name") {
-      ordered.sort((a, b) => {
-        const va = map.get(a.name)?.[key] ?? "";
-        const vb = map.get(b.name)?.[key] ?? "";
-        if (va === vb) return a.name.localeCompare(b.name);
-        if (va === "") return 1;
-        if (vb === "") return -1;
-        return va < vb ? -way : way;
-      });
-    } else if (way < 0) {
-      ordered.reverse();
+    rowAt = directoryRows(entries, map, order);
+    renderPage();
+    if (bodyArea.firstChild !== tableWrap) {
+      bodyArea.replaceChildren(tableWrap, pagers[1].nav);
     }
+  });
 
+  function renderPage() {
+    const focused = tbody.contains(document.activeElement) ? document.activeElement.closest("tr").dataset.pkg : null;
+    let restoreFocus;
+    const end = Math.min(offset + PAGE_SIZE, entries.length);
+    for (const { prev, range, next } of pagers) {
+      prev.disabled = !offset;
+      next.disabled = end === entries.length;
+      range.textContent = `${offset + 1}–${end} / ${entries.length}`;
+    }
     const frag = document.createDocumentFragment();
-    for (let i = 0; i < ordered.length; i += 1) {
-      const { name: pkgName, key: normKey } = ordered[i];
-      const facts = map.get(pkgName);
+    for (let i = offset; i < end; i += 1) {
+      const { name: pkgName, key: normKey } = rowAt(i);
+      const facts = map?.get(pkgName);
       const tr = document.createElement("tr");
       tr.dataset.pkg = pkgName;
 
       const tdName = document.createElement("td");
       const a = document.createElement("a");
       a.className = "pkg-name-link";
+      if (pkgName === focused) restoreFocus = a;
       a.href = pageOf(pkgName);
       a.setAttribute("data-project-link", "");
       appendParts(a, MarkedName({ name: pkgName, key: normKey, words }));
@@ -276,16 +344,13 @@ export function mountDirectoryView(ctx) {
       tdSize.textContent = facts?.size != null ? bytes(facts.size) : "—";
 
       const tdDate = document.createElement("td");
-      tdDate.className = "r mono cell-muted hide-sm";
+      tdDate.className = "r tabular cell-muted hide-sm";
       tdDate.textContent = facts?.day || "—";
-
       tr.append(tdName, tdVer, tdCount, tdSize, tdDate);
       frag.appendChild(tr);
     }
 
     tbody.replaceChildren(frag);
-    if (bodyArea.firstChild !== tableWrap) {
-      bodyArea.replaceChildren(tableWrap);
-    }
-  });
+    restoreFocus?.focus({ preventScroll: true });
+  }
 }

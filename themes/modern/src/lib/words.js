@@ -40,6 +40,8 @@ export default {
   empty: ["当前仓库暂无软件包", "目前套件庫暫無套件", "No packages in this repository yet"],
   sort: ["排序", "排序", "Sort"],
   orderAsc: ["切换到正序", "切換為升冪", "Sort ascending"],
+  previousPage: ["上一页", "上一頁", "Previous page"],
+  nextPage: ["下一页", "下一頁", "Next page"],
   orderDesc: ["切换到倒序", "切換為降冪", "Sort descending"],
   morePackages: ["显示更多", "顯示更多", "Show more"],
   previousPackages: ["显示前面的包", "顯示先前的套件", "Show previous"],
