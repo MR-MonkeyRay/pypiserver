@@ -11,10 +11,12 @@ Changelog
   under ``/simple/``. The server still writes the package links and refuses to
   start with a template that would hide them from installers. Installers that name
   the index media types in ``Accept`` still get the short default page.
-- Add ready-made pages in ``themes/modern`` with search, light and dark themes, a
-  sortable project table, package details, a package size chart and downloads of
-  one file or of many files as one ZIP archive. They are built with Vue, Tailwind
-  CSS and daisyUI, and need neither Node.js nor other servers at run time.
+- Add standalone pages in ``themes/modern`` in English, Simplified Chinese and
+  Traditional Chinese. Search and sort projects, compare release sizes on the
+  version wheel, read package descriptions and download selected files as a ZIP.
+- Add ``/projects.json`` for project summaries and include file sizes and
+  modification times in ``/<project>/json``. Range responses now contribute to
+  ``download_bytes`` but not to the number of downloads.
 - Do not create a Gunicorn control socket in the container, whose home directory
   may not be writable.
 

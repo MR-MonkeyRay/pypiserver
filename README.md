@@ -853,7 +853,8 @@ at INFO level on the first request and at most once per minute per worker.
 The snapshot includes the PID and cumulative counters since worker startup.
 It reports HTTP status counts, total time to response headers (`request_seconds`),
 requests over 100 ms and 1 s, project page hits and misses, index and digest
-activity, SQLite contention, successful uploads and their duration, and
+activity, SQLite contention, successful uploads and their duration,
+`downloads` (package GET responses with status 200), and
 `download_bytes` (advertised GET response bytes, including ranges, not a
 receipt from the client). Package and project counts are sampled when the
 home page and project index compute them. Unobserved counters may be absent.
@@ -1414,35 +1415,43 @@ Try **curl <http://localhost:8080/action/health>**
 pypi-server run --welcome home.html --simple-template simple.html ./packages
 ```
 
-The [`themes/modern`](themes/modern) directory has a ready-made pair of pages in
-Chinese, with search, a light and a dark theme, a sortable project table, package
-details, project descriptions, a chart of how the size of a package changed, and
-downloads:
+The [`themes/modern`](themes/modern) pages support English, Simplified Chinese
+and Traditional Chinese. Use the language and theme buttons in the header to
+override your browser preferences. Search for a package, browse the sortable
+project list or pick a wheel on the home page to open a project:
 
 ```shell
 pypi-server run --welcome themes/modern/welcome.html \
   --simple-template themes/modern/simple.html ./packages
 ```
 
-These pages load nothing from other servers. The browser asks this server for
-what it shows: `/<project>/json` and `HEAD` requests for versions, sizes and
-dates, and one partial download per opened package for its summary, license and
-dependencies. Expect these in your access log; only the last one counts in the
-download metrics. Dates are the modification times of the files on the server.
+Press `/` to search. Enter shows matching projects; select a suggestion with the
+arrow keys to open it directly. On the project page, use the version menu or
+rotate the wheel to compare releases. The version table lists file sizes.
 
-On a package page, tick files, whole versions, or a platform or Python version in
-the table of builds, then download them together as one ZIP archive. The browser
-puts the archive together in memory, so more than 1.5 GB arrives file by file.
+These pages load nothing from other servers. `GET /projects.json` returns a
+summary of all projects and requires the same `list` permission as `/simple/`.
+Use `?names=1` for just the project names. `GET /<project>/json` includes each
+file's size and modification time. For projects named `simple` or `packages`,
+use `GET /projects/<project>/json` to avoid the existing routes. The
+browser uses range requests to read package descriptions and dependencies.
+Partial responses (206) count toward `download_bytes`, not `downloads`.
+
+Select files, versions, platforms or Python versions to download as a ZIP.
+The browser builds the archive in memory. It offers individual downloads
+instead if sizes are unknown or the selection exceeds 1.5 GB or 200 files.
 
 The two pages are built from [`themes/modern/src`](themes/modern/src) with Vue,
-Tailwind CSS, daisyUI and a few other libraries, listed with their licenses in
+Tailwind CSS and a few other libraries, listed with their licenses in
 [`LICENSES.txt`](themes/modern/LICENSES.txt). The server only needs the built
 pages. To change them, edit the sources and build again with Node.js 22 or later:
 
 ```shell
 cd themes/modern
 npm ci
+npm test
 npm run build
+npm run check
 ```
 
 To write your own, start from something like this `simple.html`:
