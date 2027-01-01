@@ -1,13 +1,12 @@
 /* Directory workspace shared by Home (/) and Simple Index (/simple/).
-   Uses --extra-index-url for pip and uv, shares pre-indexed search results from AppShell,
+   Shares pre-indexed search results from AppShell
    and keeps <table>/<thead> persistent so sorting preserves keyboard focus. */
 import { appendParts } from "../lib/dom.js";
 import { bytes } from "../lib/format.js";
 import { t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
-import { host, loc, pageOf, simple, untrusted } from "../lib/site.js";
+import { loc, pageOf, simple } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
-import { createCommandDock } from "./CommandDock.js";
 import MarkedName from "./MarkedName.js";
 import { iconLock, iconRetry, iconSort } from "./icons.js";
 
@@ -30,14 +29,6 @@ export function mountDirectoryView(ctx) {
     clearQuery,
   } = ctx;
   const sortBy = ref({ key: "name", way: 1 });
-
-  const dock = createCommandDock({
-    storageKey: "pypi_setup_tool",
-    getChoices: () => ({
-      pip: `pip install --extra-index-url ${simple}${untrusted ? ` --trusted-host ${host}` : ""} <package>`,
-      uv: `uv pip install --extra-index-url ${simple}${untrusted ? ` --allow-insecure-host ${host}` : ""} <package>`,
-    }),
-  });
 
   const toolbar = document.createElement("div");
   toolbar.className = "sec-toolbar";
@@ -125,7 +116,7 @@ export function mountDirectoryView(ctx) {
   table.append(thead, tbody);
   tableWrap.appendChild(table);
 
-  mainContent.append(dock, toolbar, bodyArea);
+  mainContent.append(toolbar, bodyArea);
 
   // Effect 1: Toolbar, mobile sort, and persistent table header labels/icons
   watchEffect(() => {

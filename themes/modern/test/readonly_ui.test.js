@@ -14,7 +14,7 @@ test("compiled templates use --extra-index-url, WCAG AA tokens, selectable langu
     assert.ok(html.includes("#FCD34D") || html.includes("#fcd34d"), `${name} missing Palette 08 warm amber-gold`);
     assert.ok(html.includes("#5E6E84") || html.includes("#5e6e84"), `${name} missing WCAG AA light --code-muted`);
     assert.ok(html.includes("#7C8CA3") || html.includes("#7c8ca3"), `${name} missing WCAG AA dark --code-muted`);
-    assert.ok(html.includes("--extra-index-url"), `${name} must use --extra-index-url`);
+    assert.equal(html.includes("--extra-index-url"), name === "simple.html");
     assert.ok(html.includes("site-footer"), `${name} missing bottom site-footer`);
     assert.ok(html.includes("lang-menu"), `${name} missing selectable language menu`);
     assert.ok(html.includes("util-icon-btn"), `${name} missing morphing adaptive theme button`);
@@ -44,6 +44,16 @@ test("pre-indexed searchIndexed and linear-scan MarkedName match canonical searc
 
   const [before, mark, after] = MarkedName({ name: "my..A__B-c", key: normal("my..A__B-c"), words: w });
   assert.deepEqual([before, mark.children, after], ["my..", "A__B", "-c"]);
+});
+
+test("rail sorts initials and package names without reordering ranked search results", async () => {
+  const { buildSearchIndex, groupByInitial, searchIndexed } = await import("../src/lib/site.js");
+  const entries = searchIndexed(buildSearchIndex(["alpine", "App", "api", "beta", "3alpha", "2alpha"]), "a");
+  const names = entries.map(e => e.name);
+  const grouped = (desc) => groupByInitial(entries, desc).map(([letter, group]) => [letter, group.map(e => e.name)]);
+  assert.deepEqual(grouped(false), [["0–9", ["2alpha", "3alpha"]], ["A", ["alpine", "api", "App"]], ["B", ["beta"]]]);
+  assert.deepEqual(grouped(true), [["B", ["beta"]], ["A", ["App", "api", "alpine"]], ["0–9", ["3alpha", "2alpha"]]]);
+  assert.deepEqual(entries.map(e => e.name), names);
 });
 
 test("dynamic copyright formatting supports neutral default, custom owner names, and pre-formatted strings", async () => {

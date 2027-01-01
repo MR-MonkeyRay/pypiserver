@@ -2,7 +2,7 @@ import { loadIndex, projects } from "../lib/api.js";
 import { appendParts } from "../lib/dom.js";
 import { language, languages, speak, t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
-import { buildSearchIndex, hist, home, loc, normal, pageOf, project, searchIndexed, simple } from "../lib/site.js";
+import { buildSearchIndex, groupByInitial, hist, home, loc, normal, pageOf, project, searchIndexed, simple } from "../lib/site.js";
 import { ref, shallowRef, watchEffect } from "../lib/state.js";
 import { effectiveTheme, toggleAdaptiveTheme } from "../lib/theme.js";
 import MarkedName from "./MarkedName.js";
@@ -14,6 +14,7 @@ import {
   iconMenu,
   iconMoon,
   iconSearch,
+  iconSort,
   iconSun,
   iconTranslate,
   iconX,
@@ -33,11 +34,11 @@ export function createAppShell({ initialNames = [] }) {
     names: initialNames,
     indexed: buildSearchIndex(initialNames),
   });
-  const filteredEntries = shallowRef(
-    normalizedQuery.value
-      ? searchIndexed(indexState.value.indexed, normalizedQuery.value)
-      : indexState.value.indexed
-  );
+  const filteredEntries = shallowRef([]);
+  const descending = ref(false);
+  try {
+    descending.value = localStorage.getItem("pypi_rail_order") === "desc";
+  } catch {}
 
   const refreshIndex = async (again = false) => {
     indexState.value = { ...indexState.value, loading: true, failed: false };
@@ -209,9 +210,19 @@ export function createAppShell({ initialNames = [] }) {
   const pkgSecLabel = document.createElement("span");
   const pkgSecCount = document.createElement("span");
   pkgSecCount.className = "rail-sec-count mono";
-  pkgSecHead.append(pkgSecLabel, pkgSecCount);
+  const orderBtn = document.createElement("button");
+  orderBtn.type = "button";
+  orderBtn.className = "rail-order";
+  orderBtn.addEventListener("click", () => {
+    descending.value = !descending.value;
+    try {
+      localStorage.setItem("pypi_rail_order", descending.value ? "desc" : "asc");
+    } catch {}
+    say(t(descending.value ? "sortedDown" : "sortedUp", t("project")));
+  });
+  pkgSecHead.append(pkgSecLabel, pkgSecCount, orderBtn);
 
-  const pkgListEl = document.createElement("div");
+  const pkgListEl = document.createElement("nav");
   pkgListEl.className = "rail-pkg-list";
   const emptyNoteEl = document.createElement("div");
   emptyNoteEl.className = "rail-empty-note";
@@ -431,42 +442,74 @@ export function createAppShell({ initialNames = [] }) {
     const hasWords = Boolean(normalizedQuery.value);
 
     pkgSecLabel.textContent = t("pkgList");
+    pkgListEl.setAttribute("aria-label", t("pkgList"));
     pkgSecCount.textContent = hasWords
       ? `${matchedCount}/${totalCount}`
       : (totalCount || !st.loading ? String(totalCount) : "…");
     mobileMenuText.textContent = `${t("menu")} (${totalCount})`;
 
+    emptyNoteEl.hidden = st.loading;
     emptyNoteEl.textContent = st.locked
       ? t("signInToSee")
       : (totalCount ? t("noMatch") : t("empty"));
   });
 
-  // Effect 6: Sidebar package list DOM (runs ONLY when index or normalized search changes!)
   watchEffect(() => {
-    const st = indexState.value;
-    const entries = filteredEntries.value;
-    const words = normalizedQuery.value;
+    const reverse = descending.value;
+    orderBtn.innerHTML = `${reverse ? "Z–A" : "A–Z"} ${iconSort(reverse ? -1 : 1, 13)}`;
+    orderBtn.title = t(reverse ? "orderAsc" : "orderDesc");
+    orderBtn.setAttribute("aria-label", `${orderBtn.textContent.trim()}: ${orderBtn.title}`);
+  });
 
-    if (entries.length > 0) {
-      const frag = document.createDocumentFragment();
-      for (let i = 0; i < entries.length; i += 1) {
-        const { name: pkgName, key } = entries[i];
+  // Keep the table's relevance ranking independent of alphabetical navigation.
+  const closedGroups = new Set();
+  watchEffect(() => {
+    const entries = filteredEntries.value;
+    const reverse = descending.value;
+    if (!entries.length) {
+      pkgListEl.replaceChildren(emptyNoteEl);
+      return;
+    }
+    const words = normal(searchInput.value);
+    const groups = groupByInitial(entries, reverse);
+    const frag = document.createDocumentFragment();
+    let activeLink;
+    for (const [letter, members] of groups) {
+      const group = document.createElement("details");
+      group.open = Boolean(words) || !closedGroups.has(letter);
+      group.addEventListener("toggle", () => {
+        if (words || !group.isConnected) return;
+        if (group.open) closedGroups.delete(letter);
+        else closedGroups.add(letter);
+      });
+      const heading = document.createElement("summary");
+      const count = document.createElement("span");
+      count.className = "rail-group-count tabular";
+      count.textContent = members.length;
+      heading.innerHTML = iconChevronDown(12);
+      heading.append(letter, count);
+      group.appendChild(heading);
+      for (const { name, key } of members) {
         const a = document.createElement("a");
-        a.className = project === pkgName ? "rail-pkg-link active" : "rail-pkg-link";
-        a.href = pageOf(pkgName);
-        a.title = pkgName;
+        a.className = "rail-pkg-link";
+        if (project === name) {
+          a.classList.add("active");
+          a.setAttribute("aria-current", "page");
+          activeLink = a;
+        }
+        a.href = pageOf(name);
+        a.title = name;
         const nameSpan = document.createElement("span");
         nameSpan.className = "rail-pkg-name";
-        appendParts(nameSpan, MarkedName({ name: pkgName, key, words }));
+        appendParts(nameSpan, MarkedName({ name, key, words }));
         a.appendChild(nameSpan);
-        frag.appendChild(a);
+        group.appendChild(a);
       }
-      pkgListEl.replaceChildren(frag);
-    } else if (!st.loading) {
-      pkgListEl.replaceChildren(emptyNoteEl);
-    } else {
-      pkgListEl.textContent = "";
+      frag.appendChild(group);
     }
+    pkgListEl.replaceChildren(frag);
+    pkgListEl.scrollTop = 0;
+    if (activeLink && !words) activeLink.scrollIntoView({ block: "nearest" });
   });
 
   return {

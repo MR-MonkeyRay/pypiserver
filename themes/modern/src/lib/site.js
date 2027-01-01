@@ -27,6 +27,21 @@ export const normal = (value) => value.trim().toLowerCase().replace(/[-_.]+/g, "
 
 export const buildSearchIndex = (names) => names.map((name) => ({ name, key: normal(name) }));
 
+export function groupByInitial(entries, descending) {
+  const groups = new Map();
+  for (const entry of entries) {
+    const first = entry.key[0];
+    const initial = /[0-9]/.test(first) ? "0–9" : first.toUpperCase();
+    if (!groups.has(initial)) groups.set(initial, []);
+    groups.get(initial).push(entry);
+  }
+  const direction = descending ? -1 : 1;
+  for (const members of groups.values()) {
+    members.sort((a, b) => a.key < b.key ? -direction : a.key > b.key ? direction : 0);
+  }
+  return [...groups].sort(([a], [b]) => a < b ? -direction : direction);
+}
+
 export const searchIndexed = (indexed, words) => {
   if (!words) return indexed;
   const exact = [], prefix = [], sub = [];

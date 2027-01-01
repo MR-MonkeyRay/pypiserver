@@ -1473,12 +1473,15 @@ in Python. In Docker Compose, use
 `command: ["run", "--theme", "modern", "/data/packages"]`. Explicit `--welcome`
 or `--simple-template` files override the corresponding page only.
 
-The [`themes/modern`](themes/modern) workspace features a persistent left
-package sidebar, `--extra-index-url` install snippets for `pip` and `uv`,
-selectable Simplified Chinese, Traditional Chinese, and English localization,
-and an adaptive light/dark theme toggle. Press `/` to filter packages, or
-select multiple release files on a project page to bundle and download them as
-a single ZIP archive (up to 1.5 GB or 200 files).
+The [`themes/modern`](themes/modern) sidebar groups packages by initial. Click
+an initial to fold its group, use the A–Z button to reverse the order, or
+press `/` to filter packages. The browser remembers the sidebar order. Choose
+between Simplified Chinese, Traditional Chinese and English, and switch between
+light and dark themes.
+
+Open a package to see `pip` and `uv` commands using `--extra-index-url`. Only
+the latest release is expanded by default. Click a version row to show or hide
+its files. Click a filename or its download icon to save the file.
 
 These pages load nothing from external servers. `GET /projects.json` returns a
 summary of all projects and requires the same `list` permission as `/simple/`.
