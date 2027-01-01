@@ -109,6 +109,7 @@ export function createAppShell({ initialNames = [] }) {
   divider.onlostpointercapture = () => resize(width, true);
   divider.ondblclick = () => resize(244, true);
   divider.onkeydown = (e) => {
+    if (e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return;
     const target = { ArrowLeft: width - 10, ArrowRight: width + 10, Home: 200, End: 360, Enter: 244 }[e.key];
     if (target == null) return;
     e.preventDefault();
@@ -222,7 +223,7 @@ export function createAppShell({ initialNames = [] }) {
       event.stopPropagation();
       clearBtn.click();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      const groups = pkgListEl.querySelectorAll("details[open]");
+      const groups = pkgSec.querySelectorAll("details[open]");
       if (!groups.length) return;
       event.preventDefault();
       const down = event.key === "ArrowDown";
@@ -280,7 +281,7 @@ export function createAppShell({ initialNames = [] }) {
 
   const pkgListEl = document.createElement("nav");
   pkgListEl.className = "rail-pkg-list";
-  pkgListEl.addEventListener("keydown", (event) => {
+  pkgSec.addEventListener("keydown", (event) => {
     if (!event.target.matches(".rail-pkg-link, .group-more")) return;
     if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Escape" && searchInput.value) {
@@ -294,8 +295,9 @@ export function createAppShell({ initialNames = [] }) {
     const step = down ? "nextElementSibling" : "previousElementSibling";
     let target = event.target[step];
     if (!target) {
-      let group = event.target.closest("details")[step];
-      while (group && !group.open) group = group[step];
+      const groups = Array.from(pkgSec.querySelectorAll("details[open]"));
+      const index = groups.indexOf(event.target.closest("details"));
+      const group = groups[index + (down ? 1 : -1)];
       target = group?.lastElementChild[down ? "firstElementChild" : "lastElementChild"];
     }
     (target || searchInput).focus();

@@ -19,13 +19,18 @@ export function createShortcuts(indexState, query) {
   const list = document.createElement("div");
   list.className = "rail-shortcuts";
   let recorded = false;
+  const opened = { favorites: true, recent: false };
   const append = (items, recent) => {
     if (!items.length) return;
     const label = document.createElement("summary");
-    label.textContent = t(recent ? "recent" : "favorites");
+    const type = recent ? "recent" : "favorites";
+    label.textContent = t(type);
     const group = document.createElement("details");
-    group.open = !recent;
-    group.appendChild(label);
+    group.dataset.section = type;
+    group.open = opened[type];
+    group.ontoggle = () => { if (group.isConnected) opened[type] = group.open; };
+    const body = document.createElement("div");
+    group.append(label, body);
     for (const name of items) {
       const link = document.createElement("a");
       link.href = pageOf(name);
@@ -34,7 +39,7 @@ export function createShortcuts(indexState, query) {
       text.className = "rail-pkg-name";
       text.textContent = link.title = name;
       link.append(text);
-      group.append(link);
+      body.append(link);
     }
     if (recent) {
       const clear = document.createElement("button");
@@ -47,29 +52,36 @@ export function createShortcuts(indexState, query) {
         render();
         document.querySelector(".rail-search-input").focus();
       };
-      group.appendChild(clear);
+      body.appendChild(clear);
     }
     list.appendChild(group);
   };
   const render = () => {
     const { names } = indexState.value;
+    const focus = document.activeElement;
+    const section = list.contains(focus) && focus.closest("details")?.dataset.section;
     list.replaceChildren();
-    if (!names.length) return;
+    if (!names.length || query.value) return;
     let recent = pinned(recentKey).filter(name => names.includes(name));
     if (!recorded && project && names.includes(project)) {
       recorded = true;
       recent = [project, ...recent.filter(name => name !== project)].slice(0, 10);
       try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch {}
     }
-    if (query.value) return;
     append(pinned().filter(name => names.includes(name)), false);
     append(recent, true);
+    if (section) {
+      const group = list.querySelector(`[data-section="${section}"]`);
+      const target = group && Array.from(group.querySelectorAll("a, button, summary"))
+        .find(el => el.tagName === focus.tagName && el.href === focus.href);
+      (target || group?.firstElementChild || document.querySelector(".rail-search-input")).focus({ preventScroll: true });
+    }
   };
-  watchEffect(render);
+  const refresh = watchEffect(render);
   window.addEventListener("storage", (event) => {
-    if (!event.key || event.key === key || event.key === recentKey) render();
+    if (!event.key || event.key === key || event.key === recentKey) refresh();
   });
-  return { list, render };
+  return { list, render: refresh };
 }
 
 export function createPin(name, refresh) {
@@ -84,7 +96,7 @@ export function createPin(name, refresh) {
     button.setAttribute("aria-label", button.title);
   };
   watchEffect(render);
-  window.addEventListener("storage", (event) => { if (event.key === key) render(); });
+  window.addEventListener("storage", (event) => { if (!event.key || event.key === key) render(); });
   button.onclick = () => {
     const names = new Set(pinned());
     if (names.has(name)) names.delete(name);
