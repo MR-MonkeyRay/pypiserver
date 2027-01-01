@@ -4,6 +4,10 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+2.6.3 (2027-01-01)
+------------------
+
+- Align the home page and project pages at the same responsive width.
 - Page large package directories, remember sidebar groups and sorting, and
   add keyboard navigation, favorites and recent packages to the modern theme.
 - Search releases, filter files by wheel tags and copy version links.
