@@ -4,6 +4,10 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+- Load files only for expanded versions on modern project pages. Installers
+  still receive the complete index. Version summaries and file lists are
+  available under ``/projects/<project>/releases``.
+
 2.6.1 (2027-01-01)
 ------------------
 

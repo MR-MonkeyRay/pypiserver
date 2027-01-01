@@ -1483,6 +1483,16 @@ Open a package to see `pip` and `uv` commands using `--extra-index-url`. Only
 the latest release is expanded by default. Click a version row to show or hide
 its files. Click a filename or its download icon to save the file.
 
+The modern project page loads a version summary first, then requests files
+only for expanded versions. Collapse a version to release its rows. Without
+JavaScript, follow **All files** for the full index. Installers receive all
+package links as usual.
+
+`GET /projects/<project>/releases` lists versions, file counts and update
+times. `GET /projects/<project>/releases/<version>/files` returns file names,
+download links, sizes and dates for one version. Both endpoints require the
+same `list` permission as `/simple/` and support `If-None-Match`.
+
 These pages load nothing from external servers. `GET /projects.json` returns a
 summary of all projects and requires the same `list` permission as `/simple/`.
 Use `?names=1` for just the project names. `GET /<project>/json` includes each
