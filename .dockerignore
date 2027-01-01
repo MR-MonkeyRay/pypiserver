@@ -1,6 +1,9 @@
 *
 !pyproject.toml
 !pypiserver
+!themes/modern/welcome.html
+!themes/modern/simple.html
+!themes/modern/LICENSES.txt
 !docker/gunicorn.conf.py
 !docker/entrypoint.sh
 !README.md

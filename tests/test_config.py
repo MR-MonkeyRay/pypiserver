@@ -731,6 +731,11 @@ class ConfigErrorCase(t.NamedTuple):
 
 _CONFIG_ERROR_CASES = (
     ConfigErrorCase(
+        case="Run: unknown theme",
+        args=["run", "--theme", "unknown"],
+        exp_txt="--theme: invalid choice",
+    ),
+    ConfigErrorCase(
         case="Organize requires an explicit directory",
         args=["organize", "--execute"],
         exp_txt="package_directory",
@@ -809,6 +814,34 @@ def test_config_error(
     # any was specified in the test case.
     if exp_txt is not None:
         assert exp_txt in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "options, welcome, simple",
+    [
+        (["--theme", "modern"], None, None),
+        (
+            ["--welcome", TEST_WELCOME_FILE, "--theme", "modern"],
+            TEST_WELCOME_FILE,
+            None,
+        ),
+        (
+            ["--theme", "modern", "--simple-template", TEST_SIMPLE_TEMPLATE],
+            None,
+            TEST_SIMPLE_TEMPLATE,
+        ),
+    ],
+)
+def test_theme_pages(options, welcome, simple, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    theme = FILE_DIR.parent / "themes" / "modern"
+    conf = Config.from_args(["run", *options])
+    assert conf.welcome_msg == pathlib.Path(
+        welcome or theme / "welcome.html"
+    ).read_text(encoding="utf-8")
+    assert conf.simple_template == pathlib.Path(
+        simple or theme / "simple.html"
+    ).read_text(encoding="utf-8")
 
 
 def test_argv_conf():

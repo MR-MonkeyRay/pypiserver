@@ -121,8 +121,10 @@ def backwards_compat_kwargs(kwargs: dict, warn: bool = True) -> dict:
 def app(**kwargs: t.Any) -> Bottle:
     """Construct a bottle app running pypiserver.
 
-    :param kwds: Any overrides for defaults. Any property of RunConfig
+    :param kwargs: Any overrides for defaults. Any property of RunConfig
         (or its base), defined in `pypiserver.config`, may be overridden.
+        Use ``theme="modern"`` for the built-in theme. ``welcome_msg`` and
+        ``simple_template`` override its pages independently.
     """
     config = Config.default_with_overrides(**backwards_compat_kwargs(kwargs))
     return setup_routes_from_config(app_from_config(config), config)

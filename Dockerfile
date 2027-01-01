@@ -24,6 +24,7 @@ RUN apk add --no-cache --virtual .build-deps \
 # - do this separately from deps so that when developing, every change does not
 #   require reinstalling deps
 COPY pypiserver pypiserver
+COPY themes/modern themes/modern
 COPY README.md .
 RUN python -m pip install --no-warn-script-location --prefix=/install .
 

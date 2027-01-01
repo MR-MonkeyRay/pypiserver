@@ -9,6 +9,7 @@ import typing as t
 
 # Third party imports
 import pytest
+import webtest
 
 # Local imports
 import pypiserver
@@ -43,6 +44,38 @@ def test_paste_app_factory(conf_options: dict) -> None:
 
 def test_app_factory() -> None:
     assert pypiserver.app() is not pypiserver.app()
+
+
+def test_app_theme(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "demo-1.zip").write_bytes(b"demo")
+    client = webtest.TestApp(
+        pypiserver.app(
+            roots=[tmp_path], backend_arg="simple-dir", theme="modern"
+        )
+    )
+    client.get("/").mustcontain('data-simple="/simple/"', 'data-files="1"')
+    client.get("/simple/demo/").mustcontain(
+        'data-project="demo"', "demo-1.zip"
+    )
+
+
+def test_app_theme_overrides(tmp_path: pathlib.Path) -> None:
+    client = webtest.TestApp(
+        pypiserver.app(
+            roots=[tmp_path],
+            backend_arg="simple-dir",
+            theme="modern",
+            welcome_msg="Custom home",
+            simple_template="Custom index {{LINKS}}",
+        )
+    )
+    assert client.get("/").text.strip() == "Custom home"
+    assert client.get("/simple/").text.strip() == "Custom index"
+
+
+def test_app_unknown_theme() -> None:
+    with pytest.raises(ValueError, match="Unknown theme 'unknown'"):
+        pypiserver.app(theme="unknown")
 
 
 @pytest.mark.parametrize(

@@ -188,6 +188,21 @@ def html_file_arg(arg: t.Optional[str]) -> str:
     return msg
 
 
+_THEMES = ("modern",)
+
+
+def _theme_page(theme: str, filename: str) -> str:
+    resource = f"themes/{theme}/{filename}"
+    try:
+        return get_resource_bytes("pypiserver", resource).decode("utf-8")
+    except FileNotFoundError:
+        # In a source checkout the built pages live beside the package.
+        root = pathlib.Path(__file__).resolve().parents[1]
+        if not (root / "pyproject.toml").is_file():
+            raise
+        return (root / resource).read_text(encoding="utf-8")
+
+
 class _LinkFinder(HTMLParser):
     """Check whether a parser reaches a given link in a page."""
 
@@ -509,13 +524,17 @@ def get_parser() -> argparse.ArgumentParser:
         help="Store uploads in subdirectories by normalized project name.",
     )
     run_parser.add_argument(
+        "--theme",
+        choices=_THEMES,
+        help=(
+            "Use a built-in theme for the home page and /simple/ pages. "
+            "--welcome and --simple-template each override the corresponding "
+            "theme page."
+        ),
+    )
+    run_parser.add_argument(
         "--welcome",
         metavar="HTML_FILE",
-        # we want to run our `html_file_arg` function to get our default value
-        # if the value isn't provided, but if we specify `None` as a default
-        # or let argparse handle the default logic, it will not call that
-        # function with the None value. So, we set it to a custom value.
-        default="pypiserver/welcome.html",
         type=html_file_arg,
         help=(
             "Use the contents of HTML_FILE as a custom welcome message "
@@ -799,7 +818,7 @@ class RunConfig(_ConfigCommon):
         health_endpoint: str,
         server_method: str,
         overwrite: bool,
-        welcome_msg: str,
+        welcome_msg: t.Optional[str],
         cache_control: t.Optional[int],
         log_req_frmt: str,
         log_res_frmt: str,
@@ -808,9 +827,20 @@ class RunConfig(_ConfigCommon):
         auther: t.Optional[t.Callable[[str, str], bool]] = None,
         auto_subdir: bool = False,
         simple_template: t.Optional[str] = None,
+        theme: t.Optional[str] = None,
         **kwargs: t.Any,
     ) -> None:
         """Construct a RuntimeConfig."""
+        if theme is not None:
+            if theme not in _THEMES:
+                raise ValueError(
+                    f"Unknown theme {theme!r}. Choose from: {', '.join(_THEMES)}."
+                )
+            if welcome_msg is None:
+                welcome_msg = _theme_page(theme, "welcome.html")
+            if simple_template is None:
+                simple_template = _theme_page(theme, "simple.html")
+        self.theme = theme
         self.auto_subdir = auto_subdir
         super().__init__(**kwargs)
         self.port = port
@@ -822,7 +852,9 @@ class RunConfig(_ConfigCommon):
         self.health_endpoint = health_endpoint
         self.server_method = server_method
         self.overwrite = overwrite
-        self.welcome_msg = welcome_msg
+        self.welcome_msg = (
+            html_file_arg(None) if welcome_msg is None else welcome_msg
+        )
         self.simple_template = check_simple_template(simple_template)
         self.cache_control = cache_control
         self.log_req_frmt = log_req_frmt
@@ -850,6 +882,7 @@ class RunConfig(_ConfigCommon):
             "server_method": namespace.server,
             "overwrite": namespace.overwrite,
             "auto_subdir": namespace.auto_subdir,
+            "theme": namespace.theme,
             "welcome_msg": namespace.welcome,
             "simple_template": namespace.simple_template,
             "cache_control": namespace.cache_control,
@@ -975,9 +1008,11 @@ class Config:
         Overrides must be valid arguments to the `__init__()` function
         of `RunConfig`.
         """
-        default_config = cls.from_args(["run"])
-        assert isinstance(default_config, RunConfig)
-        return default_config.with_updates(**overrides)
+        # Apply overrides before resolving template defaults for the theme.
+        namespace = get_parser().parse_args(["run"])
+        defaults = RunConfig.kwargs_from_namespace(namespace)
+        defaults.update(overrides)
+        return RunConfig(**defaults)
 
     @classmethod
     def from_args(
