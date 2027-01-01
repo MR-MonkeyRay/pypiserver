@@ -498,6 +498,7 @@ export function createAppShell({ initialNames = [] }) {
     if (isOpen) {
       rail.setAttribute("role", "dialog");
       rail.setAttribute("aria-modal", "true");
+      rail.scrollTop = 0;
       searchInput.focus({ preventScroll: true });
     } else {
       rail.removeAttribute("role");
