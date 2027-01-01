@@ -29,6 +29,7 @@ import contextlib
 import hashlib
 import io
 import logging
+import os
 import pathlib
 import re
 import sys
@@ -533,6 +534,15 @@ def get_parser() -> argparse.ArgumentParser:
         ),
     )
     run_parser.add_argument(
+        "--copyright",
+        metavar="TEXT",
+        default=None,
+        help=(
+            "Custom copyright owner or text displayed in the theme footer "
+            "(defaults to PYPISERVER_COPYRIGHT environment variable)."
+        ),
+    )
+    run_parser.add_argument(
         "--welcome",
         metavar="HTML_FILE",
         type=html_file_arg,
@@ -828,6 +838,7 @@ class RunConfig(_ConfigCommon):
         auto_subdir: bool = False,
         simple_template: t.Optional[str] = None,
         theme: t.Optional[str] = None,
+        copyright: t.Optional[str] = None,
         **kwargs: t.Any,
     ) -> None:
         """Construct a RuntimeConfig."""
@@ -841,6 +852,11 @@ class RunConfig(_ConfigCommon):
             if simple_template is None:
                 simple_template = _theme_page(theme, "simple.html")
         self.theme = theme
+        self.copyright = (
+            os.environ.get("PYPISERVER_COPYRIGHT", "")
+            if copyright is None
+            else copyright
+        )
         self.auto_subdir = auto_subdir
         super().__init__(**kwargs)
         self.port = port
@@ -883,6 +899,7 @@ class RunConfig(_ConfigCommon):
             "overwrite": namespace.overwrite,
             "auto_subdir": namespace.auto_subdir,
             "theme": namespace.theme,
+            "copyright": namespace.copyright,
             "welcome_msg": namespace.welcome,
             "simple_template": namespace.simple_template,
             "cache_control": namespace.cache_control,

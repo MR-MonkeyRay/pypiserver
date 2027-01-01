@@ -917,3 +917,24 @@ def test_auther_bad_htpasswd_hash(tmp_path: pathlib.Path, caplog) -> None:
     # Users with valid hashes keep working.
     assert conf.auther(HTPASS_TEST_USER, HTPASS_TEST_PASS) is True
     assert not conf.auther(HTPASS_TEST_USER, "wrong")
+
+
+def test_copyright_config_and_env(monkeypatch):
+    monkeypatch.delenv("PYPISERVER_COPYRIGHT", raising=False)
+    assert Config.from_args(["run", "--theme", "modern"]).copyright == ""
+    monkeypatch.setenv("PYPISERVER_COPYRIGHT", "Env Owner")
+    assert (
+        Config.from_args(["run", "--theme", "modern"]).copyright == "Env Owner"
+    )
+    assert (
+        Config.from_args(
+            ["run", "--theme", "modern", "--copyright", "CLI Owner"]
+        ).copyright
+        == "CLI Owner"
+    )
+    assert (
+        Config.from_args(
+            ["run", "--theme", "modern", "--copyright", ""]
+        ).copyright
+        == ""
+    )

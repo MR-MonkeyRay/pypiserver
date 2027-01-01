@@ -1155,7 +1155,17 @@ def test_modern_theme_renders_with_every_link(tmp_path):
     )
     home = themed.get("/", headers={"X-Forwarded-Host": "repo.test/prefix"})
     assert home.html.body["data-simple"] == "/prefix/simple/"
+    assert home.html.body["data-copyright"] == ""
     assert "{{" not in home.html.body.main.text
+
+    branded = webtest.TestApp(
+        app(**options, theme="modern", copyright="Acme <Infra>")
+    )
+    assert branded.get("/").html.body["data-copyright"] == "Acme <Infra>"
+    assert (
+        branded.get("/simple/demo/").html.body["data-copyright"]
+        == "Acme <Infra>"
+    )
     for url in ("/simple/", "/simple/demo/"):
         links = themed.get(url).html.select("#links a")
         expected = default.get(url).html("a")

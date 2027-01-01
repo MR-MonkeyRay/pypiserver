@@ -78,6 +78,38 @@ def test_app_unknown_theme() -> None:
         pypiserver.app(theme="unknown")
 
 
+def test_app_theme_copyright_and_escaping(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "demo-1.zip").write_bytes(b"demo")
+    monkeypatch.setenv("PYPISERVER_COPYRIGHT", "Env Owner")
+    payload = 'Acme "Co" & <Infra>'
+    client = webtest.TestApp(
+        pypiserver.app(
+            roots=[tmp_path],
+            backend_arg="simple-dir",
+            theme="modern",
+            copyright=payload,
+        )
+    )
+    home = client.get("/")
+    simple = client.get("/simple/demo/", headers={"Accept": "text/html"})
+    assert home.html.body["data-copyright"] == payload
+    assert simple.html.body["data-copyright"] == payload
+    assert simple.html.body["data-version"] == pypiserver.__version__
+
+    other = webtest.TestApp(
+        pypiserver.app(
+            roots=[tmp_path],
+            backend_arg="simple-dir",
+            theme="modern",
+            copyright="Other",
+        )
+    )
+    other_simple = other.get("/simple/demo/", headers={"Accept": "text/html"})
+    assert simple.headers["ETag"] != other_simple.headers["ETag"]
+
+
 @pytest.mark.parametrize(
     "incoming, updated",
     (

@@ -170,6 +170,7 @@ def root():
         NUMPKGS=count,
         PACKAGES=fp.rstrip("/") + "/packages/",
         SIMPLE=fp.rstrip("/") + "/simple/",
+        COPYRIGHT=getattr(config, "copyright", ""),
     )
     return _conditional(_representation(body), public=True, forwarded=True)
 
@@ -616,6 +617,15 @@ def projects_json():
     return _conditional(_representation(dumps({"projects": result})))
 
 
+@lru_cache(maxsize=4)
+def _stamped_simple_template(template_text, version, copyright_text):
+    escaped_ver = html_escape(version)
+    escaped_copy = html_escape(copyright_text)
+    return template_text.replace(
+        'data-version=""', f'data-version="{escaped_ver}"', 1
+    ).replace('data-copyright=""', f'data-copyright="{escaped_copy}"', 1)
+
+
 def _custom_page():
     """Select the template before looking up a cached representation."""
     if config.simple_template is None:
@@ -626,7 +636,11 @@ def _custom_page():
     accept = request.headers.get("Accept", "").lower()
     if "application/vnd.pypi.simple" in accept:
         return None
-    return config.simple_template
+    return _stamped_simple_template(
+        config.simple_template,
+        __version__,
+        getattr(config, "copyright", ""),
+    )
 
 
 def _conditional(page, *, public=False, forwarded=False):
