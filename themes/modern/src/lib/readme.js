@@ -2,25 +2,27 @@
    package, so nothing in it may run, load or point at this server. */
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
+import { t } from "./i18n.js";
 
 // Headings go below the name of the project.
 const marked = new Marked({ gfm: true, walkTokens: (token) => {
   if (token.type === "heading") token.depth = Math.min(6, token.depth + 1);
 } });
 
-const label = { note: "注意", warning: "警告", important: "重要", tip: "提示", caution: "小心", danger: "危险", hint: "提示", attention: "注意" };
+const label = (kind) => t(({ hint: "tip", attention: "note" })[kind] || kind);
 const inset = (text) => text.replace(/^(?: {2,4}|\t)/gm, "").trim();
 /** reStructuredText, the older format: turn its common parts into Markdown. */
-const fromRst = (source) => source
+export const fromRst = (source) => source
   .replace(/^\.\. code(?:-block)?::.*\n(?:[ \t]+:.*\n)*/gm, "::\n")
-  .replace(/^\.\. (note|warning|important|tip|caution|danger|hint|attention)::[ \t]*(.*(?:\n(?:[ \t]+.*|[ \t]*(?=\n[ \t]+\S)))*)/gim,
-    (_, kind, text) => `> **${label[kind.toLowerCase()]}** ${inset(text).replace(/\n/g, "\n> ")}\n`)
-  .replace(/^\.\. .*(?:\n[ \t]+.*)*\n?/gm, "")
+  .replace(/^\.\. (note|warning|important|tip|caution|danger|hint|attention)::[ \t]*(.*(?:\n(?:[ \t].*|(?=\n[ \t]+\S)))*)/gim,
+    (_, kind, text) => `> **${label(kind.toLowerCase())}** ${inset(text).replace(/\n/g, "\n> ")}\n`)
+  .replace(/^\.\. .*(?:\n[ \t].*)*\n?/gm, "")
   .replace(/^(?:([=\-~^"'*+#`])\1{2,}\n)?[ \t]*(\S.*)\n([=\-~^"'*+#`])\3{2,}[ \t]*$/gm, "## $2")
-  .replace(/::[ \t]*\n\s*\n((?:[ \t]+.*\n|[ \t]*\n)+)/g, (_, code) => `:\n\n\`\`\`\n${code.replace(/^( {2,4}|\t)/gm, "").trimEnd()}\n\`\`\`\n`)
+  .replace(/::[ \t]*\n[ \t]*\n((?:[ \t].*(?:\n|$)|\n)+)/g, (_, code) => `:\n\n\`\`\`\n${code.replace(/^( {2,4}|\t)/gm, "").trimEnd()}\n\`\`\`\n`)
   .replace(/^:$/gm, "")
-  .replace(/`([^`<]+?)\s*<([^>`]+)>`__?/g, "[$1]($2)")
-  .replace(/:[a-z:]+:`([^`]+)`/g, "`$1`")
+  .replace(/`([^`<\s][^`<]*)<([^>`\n]+)>`__?/g, (_, title, url) => `[${title.trimEnd()}](${url})`)
+  // Consume even unterminated role chains once, not again at every colon.
+  .replace(/:(?:[a-z]+:)+(?:`([^`\n]+)`)?/g, (raw, role) => role ? `\`${role}\`` : raw)
   .replace(/\|[\w -]+\|/g, "");
 
 const allowed = {
@@ -40,7 +42,7 @@ export const render = (body, type) => {
   const page = DOMPurify.sanitize(marked.parse(markdown ? body : fromRst(body)), allowed);
   for (const link of page.querySelectorAll("a")) {
     // Anchors and relative links would lead to pages that are not here.
-    if (/^https?:\/\//i.test(link.getAttribute("href") || "")) link.rel = "noreferrer";
+    if (/^https?:\/\//i.test(link.getAttribute("href") || "")) link.rel = "noopener noreferrer";
     else link.removeAttribute("href");
   }
   // Pictures are left out, and so is what held nothing else.
