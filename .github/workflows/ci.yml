@@ -76,7 +76,9 @@ jobs:
     needs: [check, test-python, test-docker, test-theme]
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    concurrency: release-${{ github.ref }}
+    concurrency:
+      group: release-images
+      queue: max
     permissions:
       contents: write
       packages: write

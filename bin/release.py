@@ -1,4 +1,4 @@
-"""Publish missing release assets and an exact-version multi-platform image."""
+"""Publish missing release assets and promote the newest stable image."""
 
 import os
 import re
@@ -10,22 +10,28 @@ from urllib.parse import urljoin
 
 import httpx
 
+RELEASE_TAG = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)")
 
-def image_exists(registry, repo, tag, auth):
+
+def _registry_token(registry, repo, auth):
     if registry == "ghcr.io":
         endpoint, service = "/token", registry
     else:
         endpoint, service = "/service/token", "cnb-registry"
-    token = httpx.get(
+    response = httpx.get(
         f"https://{registry}{endpoint}",
         auth=auth,
         params={"service": service, "scope": f"repository:{repo}:pull,push"},
         timeout=30,
     ).raise_for_status()
+    return "Bearer " + response.json()["token"]
+
+
+def image_exists(registry, repo, tag, auth):
     manifest = httpx.get(
         f"https://{registry}/v2/{repo}/manifests/{tag}",
         headers={
-            "Authorization": f"Bearer {token.json()['token']}",
+            "Authorization": _registry_token(registry, repo, auth),
             "Accept": (
                 "application/vnd.oci.image.index.v1+json, "
                 "application/vnd.oci.image.manifest.v1+json, "
@@ -43,6 +49,39 @@ def image_exists(registry, repo, tag, auth):
             return False
     manifest.raise_for_status()
     return True
+
+
+def _promote_latest(registry, repo, tag, auth):
+    # A retry may run long after a newer release. Compare numeric components,
+    # not tag strings (v2.10.0 is newer than v2.9.0).
+    current = tuple(map(int, RELEASE_TAG.fullmatch(tag).groups()))
+    url = httpx.URL(f"https://{registry}/v2/{repo}/tags/list")
+    headers = {"Authorization": _registry_token(registry, repo, auth)}
+    while True:
+        page = httpx.get(url, headers=headers, timeout=30).raise_for_status()
+        for other in page.json()["tags"]:
+            match = RELEASE_TAG.fullmatch(other)
+            if match and tuple(map(int, match.groups())) > current:
+                print(f"Skipping latest for {tag}: {other} already exists")
+                return
+        if "next" not in page.links:
+            break
+        url = url.join(page.links["next"]["url"])
+        if url.scheme != "https" or url.netloc != registry.encode():
+            raise SystemExit("Invalid registry pagination URL")
+
+    image = f"{registry}/{repo}"
+    subprocess.run(
+        [
+            "docker",
+            "buildx",
+            "imagetools",
+            "create",
+            f"--tag={image}:latest",
+            f"{image}:{tag}",
+        ],
+        check=True,
+    )
 
 
 def upload(api, release, path, github):
@@ -139,6 +178,7 @@ def publish(api, github, repo, tag, registry, auth):
             for path in paths:
                 print(f"Uploading {path.name}")
                 upload(api, release, path, github)
+    _promote_latest(registry, repo, tag, auth)
 
 
 def main():
@@ -159,7 +199,7 @@ def main():
         tag, repo = env["CNB_BRANCH"], env["CNB_REPO_SLUG_LOWERCASE"]
         base = f"https://api.cnb.cool/{repo}/-"
         registry, auth = "docker.cnb.cool", ("cnb", env["CNB_TOKEN"])
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+    if not RELEASE_TAG.fullmatch(tag):
         print("Skipping non-release tag")
         return
     if tag != f"v{version('pypiserver')}":

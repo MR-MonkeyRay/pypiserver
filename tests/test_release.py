@@ -53,25 +53,103 @@ def test_publish_missing(monkeypatch, github, existing, has_image):
         uploaded.append(req.url.path[1:])
         return httpx.Response(200)
 
+    def registry_get(url, **kwargs):
+        req = httpx.Request("GET", url)
+        if req.url.path == "/service/token":
+            return httpx.Response(200, request=req, json={"token": "test"})
+        assert req.url.path == "/v2/owner/repo/tags/list"
+        return httpx.Response(
+            200, request=req, json={"tags": ["latest", "v1.2.3", "v2.0.0-rc1"]}
+        )
+
     def run(command, check):
         if command[0] == "uv":
             assert existing < 2
             for name in files:
                 Path(command[-1], name).write_bytes(b"package")
         if command[0] == "docker":
+            if command[2] == "imagetools":
+                assert sorted(uploaded) == sorted(files[existing:])
             images.append(command)
 
     monkeypatch.setattr(release.subprocess, "run", run)
     monkeypatch.setattr(release, "image_exists", lambda *args: has_image)
     monkeypatch.setattr(httpx, "put", lambda *a, **kw: httpx.Response(200))
+    monkeypatch.setattr(httpx, "get", registry_get)
     with httpx.Client(
         transport=httpx.MockTransport(request), base_url="https://api.cnb.cool"
     ) as api:
         release.publish(api, github, "owner/repo", "v1.2.3", "registry", None)
     assert sorted(uploaded) == sorted(files[existing:])
+    assert images.pop() == [
+        "docker",
+        "buildx",
+        "imagetools",
+        "create",
+        "--tag=registry/owner/repo:latest",
+        "registry/owner/repo:v1.2.3",
+    ]
     assert len(images) == int(not has_image)
     if images:
         assert "--tag=registry/owner/repo:v1.2.3" in images[0]
+        assert "--platform=linux/amd64,linux/arm64" in images[0]
+
+
+@pytest.mark.parametrize("registry", ["ghcr.io", "docker.cnb.cool"])
+def test_old_release_cannot_roll_back_latest(monkeypatch, registry):
+    def get(url, **kwargs):
+        req = httpx.Request("GET", url)
+        if req.url.path.endswith("/token"):
+            return httpx.Response(200, request=req, json={"token": "test"})
+        assert kwargs["headers"]["Authorization"] == "Bearer test"
+        if not req.url.query:
+            return httpx.Response(
+                200,
+                request=req,
+                json={"tags": ["latest", "v2.9.0"]},
+                headers={"Link": '<?last=v2.9.0>; rel="next"'},
+            )
+        return httpx.Response(200, request=req, json={"tags": ["v2.10.0"]})
+
+    monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.setattr(
+        release.subprocess, "run", lambda *a, **kw: pytest.fail("downgrade")
+    )
+    release._promote_latest(registry, "owner/repo", "v2.9.0", None)
+
+
+def test_registry_pagination_cannot_forward_token(monkeypatch):
+    def get(url, **kwargs):
+        req = httpx.Request("GET", url)
+        assert req.url.host == "ghcr.io"
+        if req.url.path == "/token":
+            return httpx.Response(200, request=req, json={"token": "test"})
+        return httpx.Response(
+            200,
+            request=req,
+            json={"tags": ["v1.0.0"]},
+            headers={"Link": '<https://other.example/>; rel="next"'},
+        )
+
+    monkeypatch.setattr(httpx, "get", get)
+    with pytest.raises(SystemExit, match="pagination"):
+        release._promote_latest("ghcr.io", "owner/repo", "v1.0.0", None)
+
+
+@pytest.mark.parametrize("status", [403, 429, 500])
+def test_registry_listing_failure_does_not_move_latest(monkeypatch, status):
+    def get(url, **kwargs):
+        req = httpx.Request("GET", url)
+        if req.url.path == "/token":
+            return httpx.Response(200, request=req, json={"token": "test"})
+        return httpx.Response(status, request=req)
+
+    monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.setattr(
+        release.subprocess, "run", lambda *a, **kw: pytest.fail("moved latest")
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        release._promote_latest("ghcr.io", "owner/repo", "v1.0.0", None)
 
 
 def test_incomplete_github_asset():

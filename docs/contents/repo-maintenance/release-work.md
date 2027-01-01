@@ -15,8 +15,8 @@ Tag pipelines repeat checks before publishing. A mismatched version fails the re
 | GitHub | [Releases](https://github.com/MR-MonkeyRay/pypiserver/releases) | `ghcr.io/mr-monkeyray/pypiserver:vX.Y.Z` |
 | CNB | [Releases](https://cnb.cool/mr_monkeyray/pypiserver/-/releases) | `docker.cnb.cool/mr_monkeyray/pypiserver:vX.Y.Z` |
 
-Use the full version tag. No `latest` or minor-version aliases are moved. These builds do not publish to the upstream PyPI or Docker Hub accounts. GHCR packages may require a one-time visibility change for anonymous pulls.
+After uploading the release files, each host updates `latest` to the same multi-platform image as the newest stable `vX.Y.Z` tag. Pin the full version for reproducible deployments. No minor-version aliases are moved. These builds do not publish to the upstream PyPI or Docker Hub accounts. GHCR packages may require a one-time visibility change for anonymous pulls.
 
 ## Recover a partial release
 
-Rerun the failed tag pipeline without moving the tag. Each host serializes releases of the same version and only publishes missing files and image tags. Existing release notes are preserved. Only the pipelines should write these tags; enable registry tag protection where available to prevent concurrent external writers.
+Rerun the failed tag pipeline without moving the tag. Each host serializes image releases and publishes only missing files and versioned images. A retry can repair `latest` without rebuilding the image, but skips the update if the registry already has a higher stable version. Existing release notes are preserved. Protect version tags from external writes and allow the pipeline to update `latest`.
