@@ -1379,6 +1379,7 @@ body:not([data-project=""]) .in-index {
 
 /* Directory Table */
 .table-card {
+  container-type: inline-size;
   width: 100%;
   min-width: 0;
   border: 1px solid var(--border);
@@ -1400,6 +1401,13 @@ body:not([data-project=""]) .in-index {
 .reg-table th:nth-child(3) { width: 100px; }
 .reg-table th:nth-child(4) { width: 110px; }
 .reg-table th:nth-child(5) { width: 144px; }
+
+@container (max-width: 690px) {
+  .reg-table .hide-md { display: none; }
+}
+@container (max-width: 555px) {
+  .reg-table .hide-sm { display: none; }
+}
 
 @media (max-width: 879px) {
   .reg-table { --header-top: 50px; }
@@ -1476,7 +1484,7 @@ body:not([data-project=""]) .in-index {
   background: var(--hover);
 }
 
-.pkg-name-link {
+.reg-table .pkg-name-link {
   display: inline-block;
   max-width: 100%;
   scroll-margin-top: calc(var(--header-top) + 48px);

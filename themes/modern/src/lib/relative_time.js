@@ -10,5 +10,5 @@ export function relativeTime(formatter, seconds) {
   for (const [length, unit] of units) {
     if (Math.abs(seconds) >= length) return formatter.format(Math.trunc(seconds / length), unit);
   }
-  return formatter.format(0, "second");
+  return formatter.format(Math.trunc(seconds), "second");
 }

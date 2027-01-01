@@ -188,7 +188,7 @@ export function mountDirectoryView(ctx) {
     }
   };
   watchEffect(() => {
-    relative = new Intl.RelativeTimeFormat(language.value, { style: "short", numeric: "auto" });
+    relative = new Intl.RelativeTimeFormat(language.value, { style: "short", numeric: "always" });
     exact = new Intl.DateTimeFormat(language.value, { dateStyle: "medium", timeStyle: "medium" });
     for (const { time, stamp } of dates) time.title = exact.format(stamp);
     updateDates();
@@ -269,6 +269,15 @@ export function mountDirectoryView(ctx) {
     countPill.textContent = words ? `${entries.length} / ${allCount}` : String(allCount);
     clearFilterBtn.style.display = words ? "" : "none";
     for (const { nav } of pagers) nav.hidden = entries.length <= PAGE_SIZE;
+    if (st.loading && (sort.key !== "name" || !entries.length)) {
+      for (const { nav } of pagers) nav.hidden = true;
+      const loading = document.createElement("p");
+      loading.className = "dir-note";
+      loading.setAttribute("role", "status");
+      loading.textContent = t("loading");
+      bodyArea.replaceChildren(loading);
+      return;
+    }
 
     if (st.locked) {
       toolbar.style.display = "none";
