@@ -278,8 +278,12 @@ body[data-project=""] .in-project,
 body:not([data-project=""]) .in-index {
   display: none;
 }
+.plain-wrap,
+.main-inner {
+  max-width: 1200px;
+}
+
 .plain-wrap {
-  max-width: 960px;
   margin: 0 auto;
   padding: 24px;
 }
@@ -862,7 +866,6 @@ body:not([data-project=""]) .in-index {
 }
 
 .main-inner {
-  max-width: 1060px;
   width: 100%;
   min-height: 100%;
   min-width: 0;
@@ -1341,11 +1344,6 @@ body:not([data-project=""]) .in-index {
 /* ==========================================================================
    Package Detail View (/simple/<project>/)
    ========================================================================== */
-body[data-project]:not([data-project=""]) .main-inner,
-body[data-project]:not([data-project=""]) .plain-wrap {
-  max-width: none;
-}
-
 .breadcrumb span:last-child,
 .plain-h1,
 .plain-links {
