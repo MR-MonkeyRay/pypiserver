@@ -1341,10 +1341,16 @@ def test_release_selection_excludes_fully_yanked_versions(root, testapp):
     yanked = testapp.get(base).json
     assert yanked["latest"] == "1"
     assert yanked["versions"][0]["status"] == "yanked"
+    summary = testapp.get("/projects.json").json["projects"]["demo"]
+    assert (summary["version"], summary["versions"]) == ("1", 2)
     files = testapp.get(base + "/2/files").json["files"]
     assert [file["yanked"] for file in files] == ["broken", ""]
     root.join("demo-1.zip.yanked").write("retired")
     assert testapp.get(base).json["latest"] is None
+    assert (
+        testapp.get("/projects.json").json["projects"]["demo"]["version"]
+        is None
+    )
 
 
 def test_project_cache_isolates_origins_across_evictions(root, testapp):

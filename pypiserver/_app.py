@@ -486,7 +486,7 @@ def _utc_timestamp(mtime):
 def _representative(packages, version):
     source = first = None
     for pkg in packages:
-        if pkg.version != version:
+        if pkg.version != version or pkg.yanked is not None:
             continue
         name = pkg.relfn.lower()
         if name.endswith(".asc"):
@@ -530,7 +530,18 @@ def _latest_version(candidates):
 
 
 def _summary_entry(packages):
-    versions = {pkg.version: pkg.relfn for pkg in packages}
+    versions = {}
+    all_versions = set()
+    for pkg in packages:
+        all_versions.add(pkg.version)
+        if pkg.yanked is None and not pkg.relfn.endswith(".asc"):
+            versions[pkg.version] = pkg.relfn
+    if not versions:
+        # Preserve the historical version field for signature-only projects.
+        version = None
+        if all(pkg.relfn.endswith(".asc") for pkg in packages):
+            version = max(all_versions, key=parse_version)
+        return {"version": version, "versions": len(all_versions)}
     if len(versions) == 1:
         version = next(iter(versions))
     else:
@@ -538,7 +549,7 @@ def _summary_entry(packages):
             (v, _release_status(_release_version(v, versions[v])))
             for v in sorted(versions, key=parse_version, reverse=True)
         )
-    entry = {"version": version, "versions": len(versions)}
+    entry = {"version": version, "versions": len(all_versions)}
     _set_file_facts(entry, _file_stat(_representative(packages, version)))
     return entry
 
