@@ -322,6 +322,21 @@ body:not([data-project=""]) .in-index {
   background: var(--bg);
 }
 
+.skip-nav {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 60;
+  padding: 10px 16px;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--accent);
+  transform: translateY(-150%);
+}
+.skip-nav:focus { transform: none; }
+.drawer-open, .drawer-open body { overflow: hidden; }
+.rail-pkg-list { overscroll-behavior: contain; }
+
 .mobile-topbar {
   display: none;
 }
@@ -1737,6 +1752,8 @@ body:not([data-project=""]) .in-index {
     z-index: 25;
   }
 
+  .main-pane { scroll-margin-top: 54px; }
+  :focus-visible { scroll-margin-top: 54px; }
   .mobile-menu-btn {
     border: 1px solid var(--border);
     background: var(--surface);

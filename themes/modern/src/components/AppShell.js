@@ -26,6 +26,7 @@ export function createAppShell({ initialNames = [] }) {
   const query = ref(initialQ);
   const normalizedQuery = ref(normal(initialQ));
   const drawerOpen = ref(false);
+  const narrow = matchMedia("(max-width: 879px)");
   const langMenuOpen = ref(false);
   const indexState = ref({
     loading: true,
@@ -101,6 +102,7 @@ export function createAppShell({ initialNames = [] }) {
   mobileMenuIcon.innerHTML = iconMenu(15);
   const mobileMenuText = document.createElement("span");
   mobileMenuBtn.append(mobileMenuIcon, mobileMenuText);
+  mobileMenuBtn.setAttribute("aria-controls", "package-rail");
   mobileMenuBtn.addEventListener("click", () => { drawerOpen.value = true; });
   mobileBar.append(mobileBrand, mobileMenuBtn);
 
@@ -113,6 +115,7 @@ export function createAppShell({ initialNames = [] }) {
 
   const rail = document.createElement("aside");
   rail.className = "rail";
+  rail.id = "package-rail";
 
   const brandRow = document.createElement("div");
   brandRow.className = "rail-brand-row";
@@ -377,7 +380,15 @@ export function createAppShell({ initialNames = [] }) {
   mainInner.append(mainContent, siteFooter);
   mainPane.appendChild(mainInner);
 
-  shell.append(mobileBar, backdrop, rail, mainPane);
+  const skip = document.createElement("a");
+  skip.className = "skip-nav";
+  skip.href = "#main-content";
+  mainPane.id = "main-content";
+  skip.addEventListener("click", (event) => {
+    event.preventDefault();
+    mainPane.focus();
+  });
+  shell.append(skip, mobileBar, backdrop, rail, mainPane);
 
   document.addEventListener("click", (e) => {
     if (langMenuOpen.value && !langPicker.contains(e.target)) {
@@ -403,18 +414,44 @@ export function createAppShell({ initialNames = [] }) {
       const tag = document.activeElement?.tagName || "";
       if (shortcut || !/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) {
         e.preventDefault();
-        if (window.innerWidth < 880) drawerOpen.value = true;
+        if (narrow.matches) drawerOpen.value = true;
         searchInput.focus();
         searchInput.select();
       }
     }
   });
 
-  // Effect 1: Mobile drawer state
+  narrow.addEventListener("change", () => {
+    drawerOpen.value = false;
+    if (narrow.matches && rail.contains(document.activeElement)) mobileMenuBtn.focus();
+  });
   watchEffect(() => {
     const isOpen = drawerOpen.value;
+    mobileMenuBtn.setAttribute("aria-expanded", String(isOpen));
     rail.classList.toggle("open", isOpen);
     backdrop.classList.toggle("open", isOpen);
+    mainPane.inert = mobileBar.inert = skip.inert = isOpen;
+    document.documentElement.classList.toggle("drawer-open", isOpen);
+    if (isOpen) {
+      rail.setAttribute("role", "dialog");
+      rail.setAttribute("aria-modal", "true");
+      searchInput.focus({ preventScroll: true });
+    } else {
+      rail.removeAttribute("role");
+      rail.removeAttribute("aria-modal");
+      langMenuOpen.value = false;
+      if (shell.isConnected && narrow.matches) mobileMenuBtn.focus({ preventScroll: true });
+    }
+  });
+  rail.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || !drawerOpen.value) return;
+    if (event.shiftKey && event.target === brandLink) {
+      event.preventDefault();
+      themeBtn.focus();
+    } else if (!event.shiftKey && event.target === themeBtn) {
+      event.preventDefault();
+      brandLink.focus();
+    }
   });
 
   // Effect 2: Language popover visibility
@@ -446,6 +483,8 @@ export function createAppShell({ initialNames = [] }) {
     document.title = project ? `${project} - ${siteTitle}` : siteTitle;
     brandTitle.textContent = siteTitle;
     mobileBrandTitle.textContent = siteTitle;
+    skip.textContent = t("skipNav");
+    rail.setAttribute("aria-label", t("pkgList"));
     closeBtn.setAttribute("aria-label", t("close"));
     searchInput.placeholder = t("find");
     searchInput.setAttribute("aria-label", t("find"));

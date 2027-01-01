@@ -20,6 +20,7 @@ export default {
   signIn: ["登录", "登入", "Sign in"],
   menu: ["包列表", "套件清單", "Packages"],
   close: ["关闭", "關閉", "Close"],
+  skipNav: ["跳到正文", "跳到內容", "Skip to content"],
   versions: ["{0} 个版本", "{0} 個版本", "{0} version|{0} versions"],
   files: ["{0} 个文件", "{0} 個檔案", "{0} file|{0} files"],
   find: ["查找包…", "搜尋套件…", "Find a package…"],
