@@ -80,6 +80,39 @@ export function createAppShell({ initialNames = [] }) {
 
   const shell = document.createElement("div");
   shell.className = "app-shell";
+  const divider = document.createElement("div");
+  divider.className = "rail-divider";
+  divider.setAttribute("role", "separator");
+  divider.setAttribute("aria-orientation", "vertical");
+  divider.setAttribute("aria-controls", "package-rail");
+  divider.setAttribute("aria-valuemin", "200");
+  divider.setAttribute("aria-valuemax", "360");
+  divider.tabIndex = 0;
+  let width = 244;
+  try { width = Number(localStorage.getItem("pypi_rail_width")) || width; } catch {}
+  const resize = (value, save = false) => {
+    width = Math.min(360, Math.max(200, Math.round(value)));
+    shell.style.setProperty("--rail-width", `${width}px`);
+    divider.setAttribute("aria-valuenow", width);
+    if (save) {
+      try { localStorage.setItem("pypi_rail_width", width); } catch {}
+    }
+  };
+  resize(width);
+  divider.onpointerdown = (e) => {
+    if (e.button === 0) divider.setPointerCapture(e.pointerId);
+  };
+  divider.onpointermove = (e) => {
+    if (divider.hasPointerCapture(e.pointerId)) resize(e.clientX);
+  };
+  divider.onlostpointercapture = () => resize(width, true);
+  divider.ondblclick = () => resize(244, true);
+  divider.onkeydown = (e) => {
+    const target = { ArrowLeft: width - 10, ArrowRight: width + 10, Home: 200, End: 360, Enter: 244 }[e.key];
+    if (target == null) return;
+    e.preventDefault();
+    resize(target, true);
+  };
 
   const mobileBar = document.createElement("header");
   mobileBar.className = "mobile-topbar";
@@ -391,7 +424,7 @@ export function createAppShell({ initialNames = [] }) {
     event.preventDefault();
     mainPane.focus();
   });
-  shell.append(skip, mobileBar, backdrop, rail, mainPane);
+  shell.append(skip, mobileBar, backdrop, rail, divider, mainPane);
 
   document.addEventListener("click", (e) => {
     if (langMenuOpen.value && !langPicker.contains(e.target)) {
@@ -487,6 +520,8 @@ export function createAppShell({ initialNames = [] }) {
     brandTitle.textContent = siteTitle;
     mobileBrandTitle.textContent = siteTitle;
     skip.textContent = t("skipNav");
+    divider.title = t("adjustRail");
+    divider.setAttribute("aria-label", divider.title);
     rail.setAttribute("aria-label", t("pkgList"));
     closeBtn.setAttribute("aria-label", t("close"));
     searchInput.placeholder = t("find");

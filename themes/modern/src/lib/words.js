@@ -23,6 +23,7 @@ export default {
   menu: ["包列表", "套件清單", "Packages"],
   close: ["关闭", "關閉", "Close"],
   skipNav: ["跳到正文", "跳到內容", "Skip to content"],
+  adjustRail: ["拖动调整侧栏宽度，双击重置", "拖曳調整側欄寬度，按兩下重設", "Resize sidebar. Double-click to reset."],
   versions: ["{0} 个版本", "{0} 個版本", "{0} version|{0} versions"],
   files: ["{0} 个文件", "{0} 個檔案", "{0} file|{0} files"],
   find: ["查找包…", "搜尋套件…", "Find a package…"],
