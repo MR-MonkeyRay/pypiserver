@@ -86,15 +86,24 @@ const paint = () => {
 const sweep = () => {
   for (let at = yard.wheels.length - 1; at >= 0; at -= 1) if (yard.wheels[at].loose && yard.wheels[at].y > floor + yard.wheels[at].r * 1.2) yard.wheels.splice(at, 1);
 };
-/** Skip to the end: without motion, or on a machine that cannot keep up. */
+// Skip the animation, not the browser's next paint. Never play an entire
+// simulation in a resize observer or while handling a search keystroke.
+let remaining = 0;
 const settle = () => {
-  for (let turn = 0; turn < 1800 && !yard.asleep; turn += 1) {
+  const deadline = performance.now() + 6;
+  while (remaining && !yard.asleep) {
     yard.tick();
-    if (!(turn % 20)) sweep();
+    if (!(--remaining % 8)) {
+      sweep();
+      if (performance.now() >= deadline) break;
+    }
   }
-  sweep();
-  paint();
-  follow();
+  if (remaining && !yard.asleep) frame = requestAnimationFrame(run);
+  else {
+    sweep();
+    paint();
+    follow();
+  }
 };
 const run = (now) => {
   const passed = Math.min(50, now - before);
@@ -112,8 +121,8 @@ const run = (now) => {
 };
 const start = () => {
   yard.wake();
+  remaining = 1800;
   if (frame || !seen) return;
-  if (!dragging && (slow || motion.value === "reduce")) return settle();
   before = performance.now();
   frame = requestAnimationFrame(run);
 };
@@ -160,7 +169,9 @@ const room = () => {
 };
 const resize = () => {
   const { clientWidth, clientHeight } = stage.value;
-  scale = Math.min(2, devicePixelRatio || 1);
+  const ratio = Math.min(2, devicePixelRatio || 1);
+  if (clientWidth === width && clientHeight === floor && ratio === scale) return;
+  scale = ratio;
   width = clientWidth;
   floor = clientHeight;
   Object.assign(canvas.value, { width: width * scale, height: floor * scale });
@@ -206,7 +217,7 @@ const place = ({ clientX, clientY }) => {
 };
 const hover = (event) => {
   if (dragging) return;
-  over.value = yard.at(...place(event)) || null;
+  over.value = frame && (slow || motion.value === "reduce") ? null : yard.at(...place(event)) || null;
   follow();
 };
 const grab = (event) => {
@@ -231,6 +242,7 @@ const leave = () => {
   if (!dragging) over.value = origin = null;
 };
 const openWheel = (event) => {
+  if (frame && (slow || motion.value === "reduce")) return;
   const wheel = yard.at(...place(event));
   if (wheel && !moved.value) location.href = pageOf(wheel.name);
 };
