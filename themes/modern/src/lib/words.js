@@ -22,7 +22,7 @@ export default {
   close: ["关闭", "關閉", "Close"],
   versions: ["{0} 个版本", "{0} 個版本", "{0} version|{0} versions"],
   files: ["{0} 个文件", "{0} 個檔案", "{0} file|{0} files"],
-  find: ["查找包...", "搜尋套件...", "Find a package..."],
+  find: ["查找包…", "搜尋套件…", "Find a package…"],
   noMatch: ["没有匹配的项目", "沒有符合的專案", "No matching packages"],
   clearFilter: ["清除筛选", "清除篩選", "Clear filter"],
   signInToSee: ["登录后查看项目列表", "登入後檢視專案清單", "Sign in to view packages"],

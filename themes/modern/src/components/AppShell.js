@@ -180,6 +180,18 @@ export function createAppShell({ initialNames = [] }) {
   };
 
   searchInput.addEventListener("input", () => setQueryValue(searchInput.value));
+  searchInput.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape" && searchInput.value) {
+      event.stopPropagation();
+      clearBtn.click();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const links = pkgListEl.querySelectorAll("details[open] .rail-pkg-link");
+      if (!links.length) return;
+      event.preventDefault();
+      links[event.key === "ArrowDown" ? 0 : links.length - 1].focus();
+    }
+  });
 
   clearBtn.addEventListener("click", () => {
     searchInput.value = "";
@@ -191,12 +203,14 @@ export function createAppShell({ initialNames = [] }) {
     e.preventDefault();
     const w = normalizedQuery.value;
     const matches = filteredEntries.value;
-    if (project && matches.length > 0) {
+    if (!w) return;
+    if (matches.length === 1 || matches[0]?.key === w) {
       loc().href = pageOf(matches[0].name);
-    } else if (project && w) {
+    } else if (project) {
       loc().href = `${simple}?q=${encodeURIComponent(query.value.trim())}`;
-    } else if (!project && matches.length === 1) {
-      loc().href = pageOf(matches[0].name);
+    } else {
+      drawerOpen.value = false;
+      mainPane.focus();
     }
   });
 
@@ -224,6 +238,19 @@ export function createAppShell({ initialNames = [] }) {
 
   const pkgListEl = document.createElement("nav");
   pkgListEl.className = "rail-pkg-list";
+  pkgListEl.addEventListener("keydown", (event) => {
+    if (!event.target.matches(".rail-pkg-link")) return;
+    if (event.key === "Escape" && searchInput.value) {
+      event.stopPropagation();
+      searchInput.focus();
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const links = pkgListEl.querySelectorAll("details[open] .rail-pkg-link");
+    const i = Array.prototype.indexOf.call(links, event.target);
+    (links[i + (event.key === "ArrowDown" ? 1 : -1)] || searchInput).focus();
+  });
   const emptyNoteEl = document.createElement("div");
   emptyNoteEl.className = "rail-empty-note";
   pkgSec.append(pkgSecHead, pkgListEl);
@@ -341,6 +368,7 @@ export function createAppShell({ initialNames = [] }) {
 
   const mainPane = document.createElement("main");
   mainPane.className = "main-pane";
+  mainPane.tabIndex = -1;
   const mainInner = document.createElement("div");
   mainInner.className = "main-inner";
   const mainContent = document.createElement("div");
@@ -369,9 +397,11 @@ export function createAppShell({ initialNames = [] }) {
         return;
       }
     }
-    if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.isComposing || e.altKey) return;
+    const shortcut = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
+    if (shortcut || (e.key === "/" && !e.ctrlKey && !e.metaKey)) {
       const tag = document.activeElement?.tagName || "";
-      if (!/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) {
+      if (shortcut || !/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) {
         e.preventDefault();
         if (window.innerWidth < 880) drawerOpen.value = true;
         searchInput.focus();
