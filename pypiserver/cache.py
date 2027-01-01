@@ -164,6 +164,9 @@ class _Directory:
         self.digests = digests
         self.changed_dirs: set[str] = set()
         self.changed_files: set[str] = set()
+        # Other endpoints can consume file events before the next summary.
+        # None means the reader needs a new baseline, not an empty delta.
+        self.summary_changes: set[str] | None = None
         self.watch = None
         self.emitter = None
         self.full_events = False
@@ -175,6 +178,22 @@ class _Directory:
         with self.lock:
             self.listing = None
             self.changed_files.clear()
+
+    def record_summary_changes(self, root, old, new):
+        dirty = self.summary_changes
+        if dirty is None:
+            return
+        if not new.incremental or (new is not old and not new.needs_order):
+            self.summary_changes = None  # Refresh fell back to a full scan.
+            return
+        prefix = len(os.path.join(root, ""))
+        for path in self.changed_files:
+            key = path[prefix:]
+            pkg = new.files.get(key) or old.files.get(key)
+            if pkg is not None:
+                dirty.add(pkg.pkgname_norm)
+        if len(dirty) > 1024:
+            self.summary_changes = None
 
     def changed(self, path: str) -> None:
         with self.lock:
@@ -403,6 +422,7 @@ class CacheManager:
         | None = None,
         *,
         order: t.Callable[[Path, PackageListing], PackageListing] | None = None,
+        summary: list[set[str] | None] | None = None,
     ) -> PackageListing:
         directory = self._worker().watch(str(root))
         with _index_lock(directory.lock):
@@ -414,6 +434,7 @@ class CacheManager:
                 changed
                 and (refresh is None or not directory.listing.incremental)
             ):
+                directory.summary_changes = None
                 if gevent_patched():
                     from gevent import get_hub
 
@@ -425,9 +446,9 @@ class CacheManager:
             elif changed and refresh is not None:
                 if metrics is not None:
                     start = time.monotonic()
-                directory.listing = refresh(
-                    Path(root), directory.listing, changed
-                )
+                old = directory.listing
+                directory.listing = refresh(Path(root), old, changed)
+                directory.record_summary_changes(root, old, directory.listing)
                 if metrics is not None:
                     metrics.add("index_refreshes")
                     metrics.add(
@@ -435,7 +456,17 @@ class CacheManager:
                     )
             changed.clear()
             if order is not None and directory.listing.needs_order:
-                directory.listing = order(Path(root), directory.listing)
+                old = directory.listing
+                directory.listing = order(Path(root), old)
+                if (
+                    directory.summary_changes is not None
+                    and directory.listing.files is not old.files
+                ):
+                    directory.summary_changes = None  # Order required a rescan.
+            if summary is not None:
+                summary.append(directory.summary_changes)
+                if directory.listing.incremental:
+                    directory.summary_changes = set()
             return directory.listing
 
     def digest_file(

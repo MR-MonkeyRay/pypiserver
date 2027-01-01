@@ -413,13 +413,25 @@ class CachingFileBackend(SimpleFileBackend):
         self._preloaded.pop(root, None)
         return _scan_listing(root, cached.files)
 
-    def _listings(self, *, ordered: bool = True) -> t.Iterator[PackageListing]:
+    def summary_listings(
+        self, changes: list[set[str] | None]
+    ) -> tuple[PackageListing, ...]:
+        """Collect each root's snapshot and changes under the same lock."""
+        return tuple(self._listings(ordered=False, summary=changes))
+
+    def _listings(
+        self,
+        *,
+        ordered: bool = True,
+        summary: list[set[str] | None] | None = None,
+    ) -> t.Iterator[PackageListing]:
         return (
             self.cache_manager.listdir(
                 r,
                 self._initial_listing,
                 _refresh_listing,
                 order=_order_listing if ordered else None,
+                summary=summary,
             )
             for r in self.roots
         )

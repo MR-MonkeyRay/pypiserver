@@ -30,9 +30,9 @@ from packaging.version import InvalidVersion, Version
 from pypiserver.config import RunConfig
 
 from . import __version__
-from ._digests import batch_digests
+from ._digests import batch_digests, gevent_patched
 from ._metrics import metrics
-from .backend import staged_upload
+from .backend import CachingFileBackend, staged_upload
 from .bottle_wrapper import (
     Bottle,
     FileUpload,
@@ -44,7 +44,7 @@ from .bottle_wrapper import (
     static_file,
     template,
 )
-from .cache import IndexBusy
+from .cache import IndexBusy, _index_lock
 from .pkg_helpers import (
     guess_pkgname_and_version,
     normalize_pkgname_for_url,
@@ -517,25 +517,102 @@ def _latest_version(versions):
     return ordered[0]
 
 
+def _summary_entry(packages):
+    versions = {pkg.version: pkg.relfn for pkg in packages}
+    version = _latest_version(versions)
+    entry = {"version": version, "versions": len(versions)}
+    _set_file_facts(entry, _file_stat(_representative(packages, version)))
+    return entry
+
+
+class _ProjectSummary:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.rows = {}
+        self.page = None
+
+    def get(self, backend):
+        # Consume all root deltas and publish the result as one operation.
+        # Directory locks are released before reading stats or encoding JSON.
+        with _index_lock(self.lock):
+            previous, self.page = self.page, None
+            changes = []
+            listings = backend.summary_listings(changes)
+            dirty = None
+            if previous is not None and None not in changes:
+                if not any(changes):
+                    self.page = previous
+                    return previous
+                dirty = set().union(*changes)
+            # An interrupted gevent request must not publish a late result.
+            if gevent_patched():
+                from gevent import get_hub
+
+                result = get_hub().threadpool.apply(
+                    self.render, (listings, dirty)
+                )
+            else:
+                result = self.render(listings, dirty)
+            self.rows, self.page = result
+            return self.page
+
+    def render(self, listings, dirty):
+        if dirty is None:
+            rows = {}
+            dirty = sorted(set().union(*(item.projects for item in listings)))
+            reorder = False
+        else:
+            rows = self.rows.copy()
+            reorder = not dirty.issubset(rows.keys())
+        for name in dirty:
+            packages = [
+                pkg
+                for listing in listings
+                for pkg in listing.projects.get(name, ())
+            ]
+            if not packages:
+                rows.pop(name, None)
+                continue
+            rows[name] = (
+                dumps(name) + ": " + dumps(_summary_entry(packages))
+            ).encode()
+        if reorder:
+            rows = {name: rows[name] for name in sorted(rows)}
+        body = b"".join((b'{"projects": {', b", ".join(rows.values()), b"}}"))
+        return rows, _representation(body)
+
+
+@lru_cache(maxsize=1)
+def _worker_summary(backend, pid):
+    return _ProjectSummary()
+
+
+def _project_names(backend):
+    return _representation(dumps({"names": sorted(backend.get_projects())}))
+
+
+@lru_cache(maxsize=1)
+def _cached_names(backend, revision):
+    return _project_names(backend)
+
+
 @app.route("/projects.json")
 @auth("list")
 def projects_json():
     response.content_type = "application/json"
+    backend = config.backend
     if request.query.get("names") == "1":
-        names = sorted(config.backend.get_projects())
-        return _conditional(_representation(dumps({"names": names})))
-
+        revision = backend.project_revision()
+        if revision is None:
+            return _conditional(_project_names(backend))
+        return _conditional(_cached_names(backend, revision))
+    storage = getattr(backend, "backend", backend)
+    if isinstance(storage, CachingFileBackend):
+        return _conditional(_worker_summary(storage, os.getpid()).get(storage))
     projects = defaultdict(list)
-    for pkg in config.backend.get_all_packages():
+    for pkg in backend.get_all_packages():
         projects[pkg.pkgname_norm].append(pkg)
-    result = {}
-    for name in sorted(projects):
-        packages = projects[name]
-        versions = {pkg.version: pkg.relfn for pkg in packages}
-        version = _latest_version(versions)
-        entry = {"version": version, "versions": len(versions)}
-        _set_file_facts(entry, _file_stat(_representative(packages, version)))
-        result[name] = entry
+    result = {name: _summary_entry(projects[name]) for name in sorted(projects)}
     return _conditional(_representation(dumps({"projects": result})))
 
 
@@ -592,7 +669,7 @@ _Page = namedtuple("_Page", "parts etag size")
 
 
 def _representation(text, custom=None, project=""):
-    body = text.encode("utf-8")
+    body = text if isinstance(text, bytes) else text.encode("utf-8")
     parts = _fill_page(custom, project, body) if custom else (body,)
     digest = hashlib.blake2b(digest_size=16)
     for part in parts:

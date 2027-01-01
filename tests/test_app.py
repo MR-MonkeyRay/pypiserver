@@ -707,6 +707,84 @@ def test_projects_json_reports_latest_version_and_representative_facts(
     assert result["other"]["size"] == 5
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Incremental POSIX scans")
+def test_summary_refreshes_only_changed_projects(tmp_path, monkeypatch):
+    from io import BytesIO
+
+    from pypiserver import app, cache
+
+    monkeypatch.delenv("PYPISERVER_CACHE_DIR", raising=False)
+    # Test synchronous invalidations independently of watchdog scheduling.
+    monkeypatch.setattr(cache._Directory, "dispatch", lambda *_: None)
+    first, second = tmp_path / "a", tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+    (first / "unchanged-1.zip").touch()
+    (second / "Demo_pkg-1.zip").write_bytes(b"old")
+    client = webtest.TestApp(
+        app(roots=[first, second], backend_arg="cached-dir")
+    )
+    backend = client.app._pypiserver_config.backend
+    manager = backend.backend.cache_manager
+    url = "/projects.json"
+    try:
+        initial = client.get(url)
+        assert initial.json["projects"]["demo-pkg"]["size"] == 3
+        headers = {"If-None-Match": initial.headers["ETag"]}
+        stat = os.stat
+
+        def limited(path, *args, **kwargs):
+            assert path != str(first / "unchanged-1.zip")
+            return stat(path, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "stat", limited)
+            client.get(url, headers=headers, status=304)
+            backend.add_package("demo_pkg-2.zip", BytesIO(b"two"))
+            client.get("/demo-pkg/json")  # Consume the event and restore order.
+            newer = client.get(url, headers=headers)
+            entry = newer.json["projects"]["demo-pkg"]
+            assert (entry["version"], entry["versions"]) == ("2", 2)
+            backend.add_package("demo_pkg-2.zip", BytesIO(b"longer"))
+            client.get("/projects.json?names=1")
+            replaced = client.get(
+                url, headers={"If-None-Match": newer.headers["ETag"]}
+            )
+            assert replaced.json["projects"]["demo-pkg"]["size"] == 6
+            backend.remove_package(backend.find_file("demo_pkg-2.zip"))
+            assert client.get(url).body == initial.body
+            backend.remove_package(backend.find_file("Demo_pkg-1.zip"))
+            assert list(client.get(url).json["projects"]) == ["unchanged"]
+            for name in ("zulu", "alpha"):
+                backend.add_package(f"{name}-1.zip", BytesIO(b"1"))
+            expected = ["alpha", "unchanged", "zulu"]
+            assert list(client.get(url).json["projects"]) == expected
+            assert client.get(url + "?names=1").json["names"] == expected
+    finally:
+        manager.close()
+
+
+def test_summary_revalidates_after_watch_reset_with_preload(
+    tmp_path, monkeypatch
+):
+    from pypiserver import app
+
+    monkeypatch.setenv("PYPISERVER_PRELOAD_METADATA", "1")
+    path = tmp_path / "demo-1.zip"
+    path.touch()
+    client = webtest.TestApp(app(roots=[tmp_path], backend_arg="cached-dir"))
+    manager = client.app._pypiserver_config.backend.backend.cache_manager
+    try:
+        before = client.get("/projects.json")
+        path.write_bytes(b"changed")
+        manager.invalidate_root_cache(tmp_path)
+        headers = {"If-None-Match": before.headers["ETag"]}
+        after = client.get("/projects.json", headers=headers)
+        assert after.json["projects"]["demo"]["size"] == 7
+    finally:
+        manager.close()
+
+
 def test_project_names_do_not_stat_representatives(root, testapp, monkeypatch):
     paths = set()
     for name in ("Zulu-1.zip", "Foo.bar-1.zip", "Foo_bar-2.zip"):
