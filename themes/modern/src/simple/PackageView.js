@@ -6,6 +6,7 @@ import FileName from "../components/FileName.js";
 import { iconCheck, iconChevronDown, iconCopy, iconDownload, iconFile } from "../components/icons.js";
 import { appendParts } from "../lib/dom.js";
 import { bytes, day } from "../lib/format.js";
+import { filterFiles, fileTags } from "../lib/file_filters.js";
 import { t } from "../lib/i18n.js";
 import { versionLabel } from "../lib/release_files.js";
 import { say } from "../lib/say.js";
@@ -65,6 +66,79 @@ function createRowRenderer() {
     }
     translateAction(download);
     return row;
+  };
+}
+
+const filterSelects = [
+  ["format", "fileFormat"],
+  ["os", "fileOs"],
+  ["architecture", "fileArchitecture"],
+  ["python", "filePython"],
+];
+
+function createFileFilters(files, onChange) {
+  const tags = files.map(fileTags);
+  const state = { name: "", format: "", os: "", architecture: "", python: "" };
+  const wrap = document.createElement("div");
+  wrap.className = "file-filter-toolbar";
+  const name = document.createElement("input");
+  name.type = "text";
+  name.setAttribute("role", "searchbox");
+  name.autocomplete = "off";
+  name.spellcheck = false;
+  name.className = "file-filter-name";
+  const update = () => onChange(filterFiles(files, state, tags));
+  name.addEventListener("input", () => { state.name = name.value; update(); });
+  wrap.appendChild(name);
+  const selects = [];
+  for (const [key, labelKey] of filterSelects) {
+    const values = [...new Set(tags.flatMap(tag => tag[key]))].sort();
+    if (!values.length) continue;
+    const select = document.createElement("select");
+    select.className = "file-filter-select mono";
+    select.dataset.filter = key;
+    const all = document.createElement("option");
+    all.value = "";
+    select.appendChild(all);
+    for (const value of values) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    }
+    select.addEventListener("change", () => { state[key] = select.value; update(); });
+    wrap.appendChild(select);
+    selects.push([select, labelKey]);
+  }
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.className = "btn-ghost file-filter-reset";
+  reset.addEventListener("click", () => {
+    state.name = state.format = state.os = state.architecture = state.python = "";
+    name.value = "";
+    for (const [select] of selects) select.value = "";
+    update();
+  });
+  wrap.appendChild(reset);
+  const count = document.createElement("span");
+  count.className = "file-filter-count tabular";
+  count.setAttribute("role", "status");
+  wrap.appendChild(count);
+  return {
+    wrap,
+    translate(total, matched) {
+      name.placeholder = t("fileNameFilter");
+      name.setAttribute("aria-label", t("fileNameFilter"));
+      for (const [select, labelKey] of selects) {
+        select.setAttribute("aria-label", t(labelKey));
+        select.firstElementChild.textContent = t(labelKey);
+        for (const opt of select.options) {
+          if (["source", "other", "any"].includes(opt.value)) opt.textContent = t(opt.value);
+        }
+      }
+      reset.textContent = t("fileFilterReset");
+      count.textContent = t("filteredFiles", matched, total);
+    },
   };
 }
 
@@ -264,16 +338,30 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     box.classList.remove("ver-files-status");
     box.removeAttribute("role");
     box.replaceChildren();
-    for (let i = 0; i < files.length;) {
-      const batch = document.createDocumentFragment();
-      const end = Math.min(i + 64, files.length);
-      while (i < end) batch.appendChild(renderRow(files[i++]));
-      box.appendChild(batch);
-      if (i < files.length) {
-        await nextFrame();
-        if (signal.aborted) return;
+    let generation = 0;
+    const results = document.createElement("div");
+    results.className = "file-filter-results";
+    async function render(visible) {
+      const current = ++generation;
+      if (copied && results.contains(copied)) clearCopy();
+      results.replaceChildren();
+      item.translateFilters = controls && (() => controls.translate(files.length, visible.length));
+      item.translateFilters?.();
+      for (let i = 0; i < visible.length;) {
+        const batch = document.createDocumentFragment();
+        const end = Math.min(i + 64, visible.length);
+        while (i < end) batch.appendChild(renderRow(visible[i++]));
+        results.appendChild(batch);
+        if (i < visible.length) {
+          await nextFrame();
+          if (current !== generation || item.box !== box) return;
+        }
       }
     }
+    const controls = files.length >= 10 ? createFileFilters(files, render) : null;
+    if (controls) box.append(controls.wrap);
+    box.append(results);
+    await render(files);
   }
 
   // Bound concurrent requests and yield even when every response is cached.
@@ -314,6 +402,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       if (copied && item.box.contains(copied)) clearCopy();
       item.box.remove();
       item.box = null;
+      item.translateFilters = null;
     }
   }
 
@@ -414,6 +503,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       if (item.box.classList.contains("ver-files-status")) translateStatus(item.box);
       else {
         item.box.querySelectorAll(".btn-dl, .btn-hash").forEach(translateAction);
+        item.translateFilters?.();
         for (const note of item.box.querySelectorAll(".file-yanked")) note.textContent = t("yanked");
         for (const label of item.box.querySelectorAll(".hash-manual")) label.firstChild.data = t("copyFailed");
       }

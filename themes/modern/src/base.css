@@ -1655,6 +1655,51 @@ body:not([data-project=""]) .in-index {
   transition: background-color 130ms ease;
 }
 
+.file-filter-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--rail);
+}
+
+.file-filter-name,
+.file-filter-select {
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.file-filter-name {
+  flex: 1 1 180px;
+}
+
+.file-filter-select {
+  flex: 1 1 115px;
+}
+
+.file-filter-reset {
+  height: 32px;
+  padding: 0 10px;
+}
+
+.file-filter-count {
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.file-filter-results {
+  min-width: 0;
+}
+
 .file-row:hover {
   background: var(--hover);
 }
