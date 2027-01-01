@@ -12,11 +12,20 @@ const files = [
 ];
 
 test("match compressed platform and python tags on JSON filenames", () => {
-  assert.deepEqual(fileTags(files[0]).architecture, ["x86_64"]);
+  assert.equal(fileTags(files[0]).platforms[0].architecture, "x86_64");
   assert.deepEqual(filterFiles(files, { name: "CP311", format: "wheel", os: "Linux", architecture: "x86_64", python: "cp311" }), [files[0]]);
   assert.deepEqual(filterFiles(files, { python: "py3" }), [files[1]]);
   assert.deepEqual(filterFiles(files, { os: "macOS", architecture: "arm64" }), [files[3]]);
   assert.deepEqual(filterFiles(files, { architecture: "x86" }), [files[4]]);
   assert.deepEqual(filterFiles(files, { format: "source" }), [files[2]]);
   assert.deepEqual(filterFiles(files, { format: "other" }), [files[5]]);
+});
+
+test("a platform tag must match both the selected OS and architecture", () => {
+  const mixed = [{ name: "demo-1-cp313-cp313-win_amd64.macosx_11_0_arm64.whl" }];
+  assert.deepEqual(filterFiles(mixed, { os: "Windows", architecture: "arm64" }), []);
+  for (const tag of ["android_24_arm64_v8a", "ios_13_0_arm64_iphoneos"]) {
+    const mobile = [{ name: `demo-1-cp313-cp313-${tag}.whl` }];
+    assert.deepEqual(filterFiles(mobile, { architecture: "arm64" }), mobile);
+  }
 });

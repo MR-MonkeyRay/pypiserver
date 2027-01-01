@@ -92,7 +92,7 @@ function createFileFilters(files, onChange) {
   wrap.appendChild(name);
   const selects = [];
   for (const [key, labelKey] of filterSelects) {
-    const values = [...new Set(tags.flatMap(tag => tag[key]))].sort();
+    const values = [...new Set(tags.flatMap(tag => tag[key] ?? tag.platforms.map(p => p[key])))].sort();
     if (!values.length) continue;
     const select = document.createElement("select");
     select.className = "file-filter-select mono";
@@ -528,7 +528,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       enqueue(item);
     } else if (action.matches(".btn-hash")) {
       copyHash(action);
-    } else {
+    } else if (action.matches("a[download]")) {
       say(t("downloading", action.download));
     }
   });

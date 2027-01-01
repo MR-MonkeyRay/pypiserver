@@ -12,18 +12,21 @@ export function fileTags({ name }) {
   const match = /-([^-]+)-[^-]+-([^-]+)\.whl$/.exec(lower);
   if (!match) {
     const source = /\.(?:zip|tgz|tar(?:\.(?:gz|bz2|xz|zst))?)$/.test(lower);
-    return { format: source ? "source" : "other", os: [], architecture: [], python: [] };
+    return { format: source ? "source" : "other", platforms: [], python: [] };
   }
-  const os = new Set(), architecture = new Set();
+  const platforms = [];
   for (const tag of match[2].split(".")) {
     const system = tag.split("_")[0];
-    os.add(system.startsWith("win") ? "Windows" : system.startsWith("macosx") ? "macOS" : system.includes("linux") ? "Linux" : system);
-    if (tag.endsWith("_universal2")) {
-      architecture.add("arm64");
-      architecture.add("x86_64");
-    } else architecture.add(archNames.find(([, regex]) => regex.test(tag))?.[0] || (tag === "any" ? "any" : "other"));
+    const os = system.startsWith("win") ? "Windows" : system.startsWith("macosx") ? "macOS" : system.includes("linux") ? "Linux" : system;
+    const cpu = tag.replace(/_(?:iphoneos|iphonesimulator|v8a|v7a)$/, "");
+    if (cpu.endsWith("_universal2")) {
+      platforms.push({ os, architecture: "arm64" }, { os, architecture: "x86_64" });
+    } else {
+      const arch = archNames.find(([, regex]) => regex.test(cpu))?.[0];
+      platforms.push({ os, architecture: arch || (tag === "any" ? "any" : "other") });
+    }
   }
-  return { format: "wheel", os: [...os], architecture: [...architecture], python: match[1].split(".") };
+  return { format: "wheel", platforms, python: match[1].split(".") };
 }
 
 export function filterFiles(files, filters, tags = files.map(fileTags)) {
@@ -31,9 +34,9 @@ export function filterFiles(files, filters, tags = files.map(fileTags)) {
   return files.filter((file, i) => {
     if (needle && !file.name.toLowerCase().includes(needle)) return false;
     if (filters.format && tags[i].format !== filters.format) return false;
-    for (const key of ["os", "architecture", "python"]) {
-      if (filters[key] && !tags[i][key].includes(filters[key])) return false;
-    }
-    return true;
+    if (filters.python && !tags[i].python.includes(filters.python)) return false;
+    const { os, architecture } = filters;
+    if (!os && !architecture) return true;
+    return tags[i].platforms.some(p => (!os || os === p.os) && (!architecture || architecture === p.architecture));
   });
 }
