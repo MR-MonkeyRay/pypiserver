@@ -1381,7 +1381,6 @@ body:not([data-project=""]) .in-index {
 /* ==========================================================================
    Package Detail View (/simple/<project>/)
    ========================================================================== */
-.breadcrumb span:last-child,
 .plain-h1,
 .plain-links {
   overflow-wrap: anywhere;
@@ -1395,6 +1394,11 @@ body:not([data-project=""]) .in-index {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.breadcrumb a::before {
+  content: "←";
+  margin-right: 6px;
 }
 
 .breadcrumb a {

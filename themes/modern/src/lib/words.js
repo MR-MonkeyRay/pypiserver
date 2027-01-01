@@ -1,6 +1,7 @@
 export default {
   site: ["Python 包索引", "Python 套件索引", "Python Package Index"],
   pkgList: ["包列表", "套件清單", "Packages"],
+  backToPackages: ["返回包列表", "返回套件清單", "Back to packages"],
   language: ["语言", "語言", "Language"],
   chooseLang: ["选择语言（当前：{0}）", "選擇語言（目前：{0}）", "Choose language (current: {0})"],
   themeToLight: ["浅色", "淺色", "Light"],

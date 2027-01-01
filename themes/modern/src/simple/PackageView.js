@@ -77,11 +77,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   crumb.className = "breadcrumb";
   const crumbAll = document.createElement("a");
   crumbAll.href = simple;
-  const crumbSep = document.createElement("span");
-  crumbSep.textContent = "/";
-  const crumbCur = document.createElement("span");
-  crumbCur.textContent = project;
-  crumb.append(crumbAll, crumbSep, crumbCur);
+  crumb.appendChild(crumbAll);
 
   const header = document.createElement("header");
   header.className = "pkg-header";
@@ -396,7 +392,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   applyFilter(selectedVer.value);
 
   watchEffect(() => {
-    crumbAll.textContent = t("pkgList");
+    crumbAll.textContent = t("backToPackages");
     if (latest && latest !== "其他文件") latestBadge.textContent = t("latestVersion", latest);
     versionsFactSpan.textContent = t("versions", cards.size);
     filesFactSpan.textContent = t("files", fileCount);
