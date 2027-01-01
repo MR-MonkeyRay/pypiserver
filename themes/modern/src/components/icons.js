@@ -41,9 +41,6 @@ export const iconMoon = (size = 14) =>
 export const iconChevronDown = (size = 12) =>
   svg(`<path d="m6 9 6 6 6-6"/>`, size);
 
-export const iconChevronUp = (size = 14) =>
-  svg(`<path d="m18 15-6-6-6 6"/>`, size);
-
 export const iconSort = (way, size = 13) => {
   if (way > 0) return svg(`<path d="m12 5-6 6"/><path d="m12 5 6 6"/><path d="M12 5v14"/>`, size);
   if (way < 0) return svg(`<path d="m12 19-6-6"/><path d="m12 19 6-6"/><path d="M12 5v14"/>`, size);
@@ -56,5 +53,3 @@ export const iconLock = (size = 18) =>
 export const iconRetry = (size = 15) =>
   svg(`<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>`, size);
 
-export const iconLink = (size = 14) =>
-  svg(`<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>`, size);
