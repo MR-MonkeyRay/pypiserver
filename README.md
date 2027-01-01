@@ -213,7 +213,8 @@ usage: pypi-server run [-h] [-v] [--log-file FILE] [--log-stream STREAM]
                        [--fallback-url FALLBACK_URL]
                        [--health-endpoint HEALTH_ENDPOINT] [--server METHOD]
                        [-o] [--auto-subdir] [--theme {modern}]
-                       [--welcome HTML_FILE] [--simple-template HTML_FILE]
+                       [--copyright TEXT] [--welcome HTML_FILE]
+                       [--simple-template HTML_FILE]
                        [--cache-control AGE] [--log-req-frmt FORMAT]
                        [--log-res-frmt FORMAT] [--log-err-frmt FORMAT]
                        [--server-base-url SERVER_BASE_URL]
@@ -295,6 +296,9 @@ options:
   --theme {modern}      Use a built-in theme for the home page and /simple/
                         pages. --welcome and --simple-template each override
                         the corresponding theme page.
+  --copyright TEXT      Custom copyright owner or text displayed in the theme
+                        footer (defaults to PYPISERVER_COPYRIGHT environment
+                        variable).
   --welcome HTML_FILE   Use the contents of HTML_FILE as a custom welcome
                         message on the home page.
   --simple-template HTML_FILE
@@ -1409,60 +1413,53 @@ Try **curl <http://localhost:8080/action/health>**
 
 ### Customizing the Web Pages
 
-| Page                                | Option              | Placeholders                                                             |
-| ----------------------------------- | ------------------- | ------------------------------------------------------------------------ |
-| `/`                                 | `--welcome`         | `{{URL}}`, `{{SIMPLE}}`, `{{PACKAGES}}`, `{{NUMPKGS}}` and `{{VERSION}}` |
-| `/simple/` and `/simple/<project>/` | `--simple-template` | `{{LINKS}}` (required, once) and `{{PROJECT}}` (empty on `/simple/`)     |
+| Page                                | Option              | Placeholders                                                                              |
+| ----------------------------------- | ------------------- | ----------------------------------------------------------------------------------------- |
+| `/`                                 | `--welcome`         | `{{URL}}`, `{{SIMPLE}}`, `{{PACKAGES}}`, `{{NUMPKGS}}`, `{{VERSION}}` and `{{COPYRIGHT}}` |
+| `/simple/` and `/simple/<project>/` | `--simple-template` | `{{LINKS}}` (required, once) and `{{PROJECT}}` (empty on `/simple/`)                      |
 
 ```shell
 pypi-server run --welcome home.html --simple-template simple.html ./packages
 ```
 
 The Python package and Docker image include the optional `modern` theme. The
-standard pages remain the default. Enable the theme with:
+standard pages remain the default. Enable the theme and customize the footer
+copyright text with:
 
 ```shell
-pypi-server run --theme modern ./packages
+pypi-server run --theme modern --copyright "Example Infra" ./packages
 ```
 
-In Docker Compose, use `command: ["run", "--theme", "modern", "/data/packages"]`.
-In Python, use `pypiserver.app(theme="modern")`. Explicit `--welcome` or
-`--simple-template` files override the corresponding page only.
+You can also configure the footer copyright via the `PYPISERVER_COPYRIGHT`
+environment variable, or pass `pypiserver.app(theme="modern", copyright="...")`
+in Python. In Docker Compose, use
+`command: ["run", "--theme", "modern", "/data/packages"]`. Explicit `--welcome`
+or `--simple-template` files override the corresponding page only.
 
-The [`themes/modern`](themes/modern) pages support English, Simplified Chinese
-and Traditional Chinese. Use the language and theme buttons in the header to
-override your browser preferences.
+The [`themes/modern`](themes/modern) workspace features a persistent left
+package sidebar, `--extra-index-url` install snippets for `pip` and `uv`,
+selectable Simplified Chinese, Traditional Chinese, and English localization,
+and an adaptive light/dark theme toggle. Press `/` to filter packages, or
+select multiple release files on a project page to bundle and download them as
+a single ZIP archive (up to 1.5 GB or 200 files).
 
-Press `/` to search. Enter shows matching projects; select a suggestion with the
-arrow keys to open it directly. On the project page, use the version menu or
-rotate the wheel to compare releases. The version table lists file sizes.
-
-Choose a platform, CPU architecture and CPython version on the Files tab to
-highlight a matching wheel. The browser remembers your choices and prefers
-portable wheels. It does not detect your Python installation or verify system
-library versions. Use pip to resolve the exact requirements for your machine.
-
-These pages load nothing from other servers. `GET /projects.json` returns a
+These pages load nothing from external servers. `GET /projects.json` returns a
 summary of all projects and requires the same `list` permission as `/simple/`.
 Use `?names=1` for just the project names. `GET /<project>/json` includes each
-file's size and modification time. For projects named `simple` or `packages`,
-use `GET /projects/<project>/json` to avoid the existing routes. The
-browser uses range requests to read package descriptions and dependencies.
-Partial responses (206) count toward `download_bytes`, not `downloads`.
+file's size and modification time (or `GET /projects/<project>/json` for
+projects named `simple` or `packages`). Partial responses (206) count toward
+`download_bytes`, not `downloads`.
 
 With `cached-dir`, each worker reuses the project summary until notified of a
 change. It refreshes affected projects on the next request and rebuilds the
 summary after a full rescan. Use `simple-dir` for filesystems without reliable
 change notifications.
 
-Select files, versions, platforms or Python versions to download as a ZIP.
-The browser builds the archive in memory. It offers individual downloads
-instead if sizes are unknown or the selection exceeds 1.5 GB or 200 files.
-
-The two pages are built from [`themes/modern/src`](themes/modern/src) with Vue,
-Tailwind CSS and a few other libraries, listed with their licenses in
-[`LICENSES.txt`](themes/modern/LICENSES.txt). The server only needs the built
-pages. To change them, edit the sources and build again with Node.js 22 or later:
+The two self-contained pages are built from
+[`themes/modern/src`](themes/modern/src) with zero runtime or npm dependencies
+(see [`LICENSES.txt`](themes/modern/LICENSES.txt)). The server only needs the
+built pages. To modify them, edit the sources and rebuild with Node.js 18 or
+later:
 
 ```shell
 cd themes/modern
