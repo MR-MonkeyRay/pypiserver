@@ -1,10 +1,17 @@
 Changelog
 =========
 
-3.0.0 (tbd)
------------
-
-2.6.0 (2026-12-30)
+ 3.0.0 (tbd)
+ -----------
+ 
+ 2.6.1 (2027-01-01)
+ ------------------
+ 
+ - Customize the copyright notice on the built-in pages with ``--copyright``.
+ - Refine the modern theme's controls and motion, and add support for
+   ``--extra-index-url`` in the installation commands.
+ 
+ 2.6.0 (2026-12-30)
 --------------------------
 
 - Use ``pypi-server run --simple-template HTML_FILE`` to customize the pages
