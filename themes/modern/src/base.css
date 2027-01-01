@@ -323,6 +323,11 @@ body:not([data-project=""]) .in-index {
   background: var(--bg);
 }
 
+:root[data-theme="light"] .app-shell { --accent: var(--brand-light, #1E5AA8); }
+:root[data-theme="dark"] .app-shell { --accent: var(--brand-dark, #60A5FA); }
+.brand-mark.custom-logo { background: none; box-shadow: none; }
+.brand-mark img { object-fit: contain; }
+
 .rail-divider {
   display: none;
   position: absolute;

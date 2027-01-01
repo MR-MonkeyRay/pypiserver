@@ -116,14 +116,30 @@ export function createAppShell({ initialNames = [] }) {
     resize(target, true);
   };
 
+  const { logo, accent, darkAccent } = globalThis.PYPISERVER_CONFIG || {};
+  for (const [key, color] of [["--brand-light", accent], ["--brand-dark", darkAccent]]) {
+    if (/^#[0-9a-f]{6}$/i.test(color)) shell.style.setProperty(key, color);
+  }
+  const brandIcon = (size) => {
+    const mark = document.createElement("span");
+    mark.className = "brand-mark";
+    if (/^data:image\/(?:png|webp|jpeg);base64,[a-z0-9+/]+=*$/i.test(logo)) {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.width = image.height = 28;
+      image.src = logo;
+      mark.classList.add("custom-logo");
+      mark.appendChild(image);
+    } else mark.innerHTML = iconCube(size);
+    return mark;
+  };
+
   const mobileBar = document.createElement("header");
   mobileBar.className = "mobile-topbar";
   const mobileBrand = document.createElement("a");
   mobileBrand.className = "rail-brand";
   mobileBrand.href = home;
-  const mobileBrandMark = document.createElement("span");
-  mobileBrandMark.className = "brand-mark";
-  mobileBrandMark.innerHTML = iconCube(15);
+  const mobileBrandMark = brandIcon(15);
   const mobileBrandTitle = document.createElement("span");
   mobileBrandTitle.className = "brand-title";
   mobileBrand.append(mobileBrandMark, mobileBrandTitle);
@@ -156,9 +172,7 @@ export function createAppShell({ initialNames = [] }) {
   const brandLink = document.createElement("a");
   brandLink.className = "rail-brand";
   brandLink.href = home;
-  const brandMark = document.createElement("span");
-  brandMark.className = "brand-mark";
-  brandMark.innerHTML = iconCube(16);
+  const brandMark = brandIcon(16);
   const brandTitle = document.createElement("span");
   brandTitle.className = "brand-title";
   brandLink.append(brandMark, brandTitle);
