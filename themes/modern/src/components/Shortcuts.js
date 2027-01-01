@@ -1,13 +1,15 @@
-import { home, pageOf } from "../lib/site.js";
+import { home, pageOf, project } from "../lib/site.js";
 import { t } from "../lib/i18n.js";
 import { watchEffect } from "../lib/state.js";
 import { say } from "../lib/say.js";
 
 const key = `pypi_pins:${home}`;
 
-function pinned() {
+const recentKey = `pypi_recent:${home}`;
+
+function pinned(storageKey = key) {
   try {
-    const names = JSON.parse(localStorage.getItem(key));
+    const names = JSON.parse(localStorage.getItem(storageKey));
     if (Array.isArray(names)) return names;
   } catch {}
   return [];
@@ -16,17 +18,15 @@ function pinned() {
 export function createShortcuts(indexState, query) {
   const list = document.createElement("div");
   list.className = "rail-shortcuts";
-  const render = () => {
-    const { names } = indexState.value;
-    list.replaceChildren();
-    if (!names.length || query.value) return;
+  let recorded = false;
+  const append = (items, recent) => {
+    if (!items.length) return;
     const label = document.createElement("summary");
-    label.textContent = t("favorites");
+    label.textContent = t(recent ? "recent" : "favorites");
     const group = document.createElement("details");
-    group.open = true;
+    group.open = !recent;
     group.appendChild(label);
-    for (const name of pinned()) {
-      if (!names.includes(name)) continue;
+    for (const name of items) {
       const link = document.createElement("a");
       link.href = pageOf(name);
       link.className = "rail-pkg-link";
@@ -36,10 +36,39 @@ export function createShortcuts(indexState, query) {
       link.append(text);
       group.append(link);
     }
-    if (group.childElementCount > 1) list.appendChild(group);
+    if (recent) {
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "group-more";
+      clear.textContent = t("clearRecent");
+      clear.onclick = () => {
+        try { localStorage.removeItem(recentKey); }
+        catch { say(t("storageFailed")); return; }
+        render();
+        document.querySelector(".rail-search-input").focus();
+      };
+      group.appendChild(clear);
+    }
+    list.appendChild(group);
+  };
+  const render = () => {
+    const { names } = indexState.value;
+    list.replaceChildren();
+    if (!names.length) return;
+    let recent = pinned(recentKey).filter(name => names.includes(name));
+    if (!recorded && project && names.includes(project)) {
+      recorded = true;
+      recent = [project, ...recent.filter(name => name !== project)].slice(0, 10);
+      try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch {}
+    }
+    if (query.value) return;
+    append(pinned().filter(name => names.includes(name)), false);
+    append(recent, true);
   };
   watchEffect(render);
-  window.addEventListener("storage", (event) => { if (event.key === key) render(); });
+  window.addEventListener("storage", (event) => {
+    if (!event.key || event.key === key || event.key === recentKey) render();
+  });
   return { list, render };
 }
 

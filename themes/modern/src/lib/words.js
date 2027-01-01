@@ -3,6 +3,8 @@ export default {
   pkgList: ["包列表", "套件清單", "Packages"],
   backToPackages: ["返回包列表", "返回套件清單", "Back to packages"],
   favorites: ["收藏", "收藏", "Favorites"],
+  recent: ["最近浏览", "最近瀏覽", "Recently viewed"],
+  clearRecent: ["清除浏览记录", "清除瀏覽記錄", "Clear history"],
   pin: ["收藏此包", "收藏此套件", "Add to favorites"],
   unpin: ["取消收藏", "移除收藏", "Remove from favorites"],
   storageFailed: ["浏览器无法保存偏好设置", "瀏覽器無法儲存偏好設定", "Unable to save preferences in this browser"],
