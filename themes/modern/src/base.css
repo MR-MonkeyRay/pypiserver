@@ -1583,13 +1583,44 @@ body:not([data-project=""]) .in-index {
   border-color: var(--border-strong);
 }
 
+.ver-card-bar {
+  display: flex;
+  align-items: center;
+  background: var(--rail);
+}
+
+.ver-copy-link {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-right: 8px;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--muted);
+}
+
+.ver-copy-link:hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+
+.ver-link-manual {
+  display: block;
+  padding: 10px 14px;
+}
+
 .ver-card-head {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   border: 0;
   text-align: left;
-  background: var(--rail);
+  background: transparent;
   cursor: pointer;
-  padding: 9.5px 14px;
+  padding: 9.5px 4px 9.5px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1821,6 +1852,7 @@ body:not([data-project=""]) .in-index {
   animation: popCheck 220ms var(--ease-spring) both;
 }
 
+.ver-link-manual,
 .hash-manual {
   flex-basis: 100%;
   min-width: 0;
@@ -1828,6 +1860,7 @@ body:not([data-project=""]) .in-index {
   color: var(--text2);
 }
 
+.ver-link-manual input,
 .hash-manual input {
   width: 100%;
   margin-top: 4px;

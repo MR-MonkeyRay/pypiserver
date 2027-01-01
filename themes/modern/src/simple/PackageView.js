@@ -212,6 +212,10 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   chevron.className = "ver-chevron";
   chevron.setAttribute("aria-hidden", "true");
   chevron.innerHTML = iconChevronDown(14);
+  const copyLink = document.createElement("button");
+  copyLink.type = "button";
+  copyLink.className = "ver-copy-link";
+  copyLink.innerHTML = iconCopy(15);
 
   for (const { version, release, files, updated, status } of versions) {
     fileCount += files;
@@ -264,9 +268,13 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     const count = document.createElement("span");
     headRight.append(count, chevron.cloneNode(true));
     head.append(headLeft, headRight);
-    card.appendChild(head);
+    const bar = document.createElement("div");
+    bar.className = "ver-card-bar";
+    const link = copyLink.cloneNode(true);
+    bar.append(head, link);
+    card.appendChild(bar);
     stack.appendChild(card);
-    cards.set(version, { version, release, status, files, opt, card, head, verNumber, badge, badgeKey, count });
+    cards.set(version, { version, release, status, files, opt, card, head, link, verNumber, badge, badgeKey, count });
   }
 
   const selectedVer = ref(readHash());
@@ -283,6 +291,35 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   });
   if (newest) updatedFactSpan.hidden = factDot2.hidden = false;
   mainContent.append(crumb, header, dock, toolbar, stack);
+
+  let manualLink;
+  async function copyVersionLink(item) {
+    const url = new URL(loc().href);
+    url.username = url.password = url.search = "";
+    url.hash = encodeURIComponent(item.version);
+    const ok = await copyText(url.href);
+    if (!item.link.isConnected || item.card.hidden) return;
+    manualLink?.remove();
+    manualLink = null;
+    clearTimeout(item.linkTimer);
+    if (!ok) {
+      item.link.innerHTML = iconCopy(15);
+      manualLink = document.createElement("label");
+      manualLink.className = "ver-link-manual";
+      const input = document.createElement("input");
+      input.className = "mono";
+      input.readOnly = true;
+      input.value = url.href;
+      manualLink.append(t("copyLinkFailed"), input);
+      item.link.parentNode.after(manualLink);
+      input.focus();
+      input.select();
+      return;
+    }
+    item.link.innerHTML = iconCheck(15);
+    say(t("copiedVersionLink", versionLabel(item.version)));
+    item.linkTimer = setTimeout(() => { item.link.innerHTML = iconCopy(15); }, 1600);
+  }
 
   let copied = null;
   let copyTimer;
@@ -432,6 +469,8 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
         updateBulkLabel();
       }
       setOpen(item, open);
+    } else if (action.matches(".ver-copy-link")) {
+      copyVersionLink(item);
     } else if (action.matches(".link-btn")) {
       item.head.focus({ preventScroll: true });
       enqueue(item);
@@ -504,8 +543,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     allOpt.textContent = t("allVersions", cards.size);
     resetVerBtn.textContent = t("showAllVersions");
     updateBulkLabel();
+    if (manualLink) manualLink.firstChild.data = t("copyLinkFailed");
     for (const item of cards.values()) {
       const label = versionLabel(item.version);
+      item.link.title = t("copyVersionLink", label);
+      item.link.setAttribute("aria-label", item.link.title);
       if (item.badge) item.badge.textContent = t(item.badgeKey);
       const option = item.badge ? `${label} (${item.badge.textContent})` : label;
       if (item.opt.textContent !== option) item.opt.textContent = option;
