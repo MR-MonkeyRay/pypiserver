@@ -61,13 +61,14 @@ export function createShortcuts(indexState, query) {
     const focus = document.activeElement;
     const section = list.contains(focus) && focus.closest("details")?.dataset.section;
     list.replaceChildren();
-    if (!names.length || query.value) return;
+    if (!names.length) return;
     let recent = pinned(recentKey).filter(name => names.includes(name));
     if (!recorded && project && names.includes(project)) {
       recorded = true;
       recent = [project, ...recent.filter(name => name !== project)].slice(0, 10);
       try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch {}
     }
+    if (query.value) return;
     append(pinned().filter(name => names.includes(name)), false);
     append(recent, true);
     if (section) {
