@@ -1,7 +1,7 @@
 import { node } from "../lib/dom.js";
 import { home, pageOf, project } from "../lib/site.js";
 import { t } from "../lib/i18n.js";
-import { watchEffect } from "../lib/state.js";
+import { ref, watchEffect } from "../lib/state.js";
 import { say } from "../lib/say.js";
 
 const key = `pypi_pins:${home}`;
@@ -18,6 +18,7 @@ function pinned(storageKey = key) {
 
 export function createShortcuts(indexState, query) {
   const list = node("div", "rail-shortcuts");
+  const favorites = ref(new Set(pinned()));
   let recorded = false;
   const opened = { favorites: true, recent: false };
   const append = (items, recent) => {
@@ -68,7 +69,7 @@ export function createShortcuts(indexState, query) {
       try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch {}
     }
     if (query.value.key) return;
-    append(pinned().filter(name => names.includes(name)), false);
+    append([...favorites.value].filter(name => names.includes(name)), false);
     append(recent, true);
     if (section) {
       const group = list.querySelector(`[data-section="${section}"]`);
@@ -78,10 +79,12 @@ export function createShortcuts(indexState, query) {
     }
   };
   const refresh = watchEffect(render);
+  const refreshPins = () => { favorites.value = new Set(pinned()); };
   window.addEventListener("storage", (event) => {
-    if (!event.key || event.key === key || event.key === recentKey) refresh();
+    if (!event.key || event.key === key) refreshPins();
+    else if (event.key === recentKey) refresh();
   });
-  return { list, render: refresh };
+  return { list, favorites, render: refreshPins };
 }
 
 export function createPin(name, refresh) {

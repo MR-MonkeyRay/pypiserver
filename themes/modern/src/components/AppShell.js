@@ -586,6 +586,7 @@ export function createAppShell({ initialNames = [] }) {
     mainInner,
     mainContent,
     refreshShortcuts: shortcuts.render,
+    favorites: shortcuts.favorites,
     query,
     normalizedQuery,
     filteredEntries,

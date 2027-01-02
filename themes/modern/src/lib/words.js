@@ -1,4 +1,9 @@
 export default {
+  view_all: ["全部", "全部", "All"],
+  view_updated: ["最近更新", "最近更新", "Recently updated"],
+  noPins: ["尚无收藏。可在包详情页点击星标收藏。", "尚無收藏。可在套件詳細頁點選星號收藏。", "No favorites yet. Select the star on a package page to add one."],
+  copyIndex: ["复制索引地址", "複製索引網址", "Copy index URL"],
+  fileFacts: ["大小和更新时间取自最新版本的代表文件。", "大小和更新時間取自最新版本的代表檔案。", "Size and update time refer to one representative file of the latest version."],
   searchHint: ["输入包名、包名==版本或完整 wheel 文件名", "輸入套件名稱、套件名稱==版本或完整 wheel 檔名", "Enter a package, name==version or full wheel filename"],
   expandBatch: ["展开本页 ({0})", "展開本頁 ({0})", "Expand this page ({0})"],
   stopLoading: ["停止加载", "停止載入", "Stop loading"],

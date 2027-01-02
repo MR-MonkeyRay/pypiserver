@@ -10,7 +10,8 @@ import { say } from "../lib/say.js";
 import { loc, pageOf, simple } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
 import MarkedName from "./MarkedName.js";
-import { iconChevronDown, iconLock, iconRetry, iconSort } from "./icons.js";
+import { copyText } from "./clipboard.js";
+import { iconChevronDown, iconCopy, iconLock, iconRetry, iconSort } from "./icons.js";
 
 const PAGE_SIZE = 100;
 
@@ -25,6 +26,7 @@ const COLUMNS = [
 export function mountDirectoryView(ctx) {
   const {
     mainContent,
+    favorites,
     normalizedQuery,
     filteredEntries,
     indexState,
@@ -32,6 +34,8 @@ export function mountDirectoryView(ctx) {
     refreshIndex,
     clearQuery,
   } = ctx;
+  const scope = ref("all");
+  const newest = { key: "time", way: -1 };
   const sortBy = ref({ key: "name", way: 1 });
   try {
     const saved = JSON.parse(localStorage.getItem("pypi_directory_sort"));
@@ -41,6 +45,7 @@ export function mountDirectoryView(ctx) {
   } catch {}
 
   const setSort = (col, way = col.firstWay) => {
+    if (scope.value === "updated") scope.value = "all";
     sortBy.value = { key: col.key, way };
     try {
       localStorage.setItem("pypi_directory_sort", JSON.stringify(sortBy.value));
@@ -48,8 +53,14 @@ export function mountDirectoryView(ctx) {
     say(t(way > 0 ? "sortedUp" : "sortedDown", t(col.label)));
   };
   const toggleSort = (col) => {
-    const cur = sortBy.value;
+    const cur = activeSort();
     setSort(col, cur.key === col.key ? -cur.way : col.firstWay);
+  };
+
+  const activeSort = () => scope.value === "updated" ? newest : sortBy.value;
+  const resetFilters = () => {
+    scope.value = "all";
+    clearQuery();
   };
 
   const toolbar = node("div", "sec-toolbar");
@@ -59,7 +70,7 @@ export function mountDirectoryView(ctx) {
   const clearFilterBtn = node("button");
   clearFilterBtn.type = "button";
   clearFilterBtn.className = "link-btn";
-  clearFilterBtn.addEventListener("click", clearQuery);
+  clearFilterBtn.addEventListener("click", resetFilters);
   titleGroup.append(titleEl, countPill, clearFilterBtn);
 
   const controls = node("div", "directory-controls");
@@ -80,11 +91,47 @@ export function mountDirectoryView(ctx) {
   sortDirBtn.type = "button";
   sortDirBtn.className = "btn-ghost";
   sortDirBtn.addEventListener("click", () => {
-    toggleSort(COLUMNS.find((c) => c.key === sortBy.value.key));
+    toggleSort(COLUMNS.find((c) => c.key === activeSort().key));
   });
   mobileSort.append(sortSelect, sortDirBtn);
   controls.append(mobileSort);
-  toolbar.append(titleGroup, controls);
+  const views = node("div", "directory-views");
+  const buttons = ["all", "favorites", "updated"].map(id => {
+    const btn = node("button");
+    btn.type = "button";
+    btn.className = "btn-ghost";
+    btn.dataset.view = id;
+    btn.onclick = () => { scope.value = id; };
+    views.append(btn);
+    return btn;
+  });
+  const copy = node("button");
+  copy.type = "button";
+  copy.className = "btn-ghost copy-index";
+  copy.innerHTML = iconCopy(14);
+  const copyLabel = node("span");
+  copy.append(copyLabel);
+  const manual = node("label", "cmd-manual");
+  const url = node("input");
+  url.readOnly = true;
+  url.value = simple;
+  let timer;
+  copy.onclick = async () => {
+    const ok = await copyText(simple);
+    manual.remove();
+    clearTimeout(timer);
+    if (!ok) {
+      manual.replaceChildren(t("copyLinkFailed"), url);
+      toolbar.append(manual);
+      url.select();
+      return;
+    }
+    say(t("copiedWhat", copy.title));
+    copyLabel.textContent = t("copied");
+    timer = setTimeout(() => { copyLabel.textContent = copy.title; }, 1600);
+  };
+  views.append(copy);
+  toolbar.append(titleGroup, controls, views);
 
   const bodyArea = node("div");
   bodyArea.addEventListener("click", (e) => {
@@ -122,6 +169,7 @@ export function mountDirectoryView(ctx) {
   });
   thead.appendChild(hr);
   const tbody = node("tbody");
+  const caption = table.createCaption();
   table.append(thead, tbody);
   tableWrap.appendChild(table);
 
@@ -192,7 +240,15 @@ export function mountDirectoryView(ctx) {
 
   // Search and paging leave header controls and their focus intact.
   watchEffect(() => {
-    const { key, way } = sortBy.value;
+    const { key, way } = activeSort();
+    for (const btn of buttons) {
+      const id = btn.dataset.view;
+      btn.textContent = t(id === "favorites" ? id : `view_${id}`);
+      btn.setAttribute("aria-pressed", String(scope.value === id));
+    }
+    copyLabel.textContent = copy.title = t("copyIndex");
+    if (manual.isConnected) manual.firstChild.data = t("copyLinkFailed");
+    caption.textContent = t("fileFacts");
 
     titleEl.textContent = t("pkgList");
     clearFilterBtn.textContent = t("clearFilter");
@@ -229,33 +285,36 @@ export function mountDirectoryView(ctx) {
     }
   });
 
-  let state, entries, order, words, rowAt, cardLocale, map;
+  let state, source, pins, entries, order, words, rowAt, cardLocale, map;
   watchEffect(() => {
     const st = indexState.value;
     const allCount = st.names.length;
     const query = normalizedQuery.value.key;
     const baseEntries = filteredEntries.value;
-    const sort = sortBy.value;
+    const sort = activeSort();
+    const selected = scope.value === "favorites" ? favorites.value : null;
     // The API publishes metadata before the corresponding names arrive in the shell.
     const facts = st.loading ? null : projects.value;
     // Both source and derived search results notify synchronously. Refresh a card
     // on language change, but leave the table's links and focus alone.
-    const unchanged = state === st && entries === baseEntries && order === sort && map === facts;
+    const unchanged = state === st && source === baseEntries && order === sort && map === facts && selected === pins;
     if (unchanged && (rowAt || cardLocale === language.value)) return;
-    const reset = query !== words || sort !== order;
+    const reset = query !== words || sort !== order || selected !== pins;
     if (reset && order) toolbar.scrollIntoView({ block: "nearest" });
-    offset = reset || offset >= baseEntries.length ? 0 : offset;
     state = st;
     map = facts;
-    entries = baseEntries;
+    source = baseEntries;
+    pins = selected;
+    entries = pins ? source.filter(item => pins.has(item.name)) : source;
+    offset = reset || offset >= entries.length ? 0 : offset;
     order = sort;
     words = query;
     cardLocale = language.value;
     rowAt = null;
     dates.length = 0;
 
-    countPill.textContent = words ? `${entries.length} / ${allCount}` : String(allCount);
-    clearFilterBtn.style.display = words ? "" : "none";
+    countPill.textContent = words || pins ? `${entries.length} / ${allCount}` : String(allCount);
+    clearFilterBtn.style.display = words || pins ? "" : "none";
     for (const { nav } of pagers) nav.hidden = entries.length <= PAGE_SIZE;
     if (st.loading && (sort.key !== "name" || !entries.length)) {
       for (const { nav } of pagers) nav.hidden = true;
@@ -307,15 +366,15 @@ export function mountDirectoryView(ctx) {
 
     toolbar.style.display = "";
 
-    if (!st.loading && baseEntries.length === 0) {
+    if (!st.loading && entries.length === 0) {
       const card = node("div", "state-card");
       const h2 = node("h2", "state-title");
-      h2.textContent = t("noMatch");
+      h2.textContent = t(pins && !words ? "noPins" : "noMatch");
       const btn = node("button");
       btn.type = "button";
       btn.className = "btn-ghost";
       btn.textContent = t("clearFilter");
-      btn.addEventListener("click", clearQuery);
+      btn.addEventListener("click", resetFilters);
       card.append(h2, btn);
       bodyArea.replaceChildren(card);
       return;

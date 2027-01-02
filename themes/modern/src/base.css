@@ -2248,6 +2248,16 @@ body:not([data-project=""]) .in-index {
   .file-filter-toolbar summary, .cmd-sources summary { min-height: 44px; padding-block: 12px; }
 }
 .release-pages:not([hidden]) { justify-content: center; padding-block: 12px; }
+.directory-views {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.directory-views [aria-pressed="true"] { color: var(--accent); border-color: currentColor; font-weight: 650; }
+.copy-index { margin-inline-start: auto; }
+.reg-table caption { padding: 8px 14px; text-align: start; color: var(--muted); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after,
   ::view-transition-group(*),
