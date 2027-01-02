@@ -76,11 +76,13 @@ const filterSelects = [
   ["os", "fileOs"],
   ["architecture", "fileArchitecture"],
   ["python", "filePython"],
+  ["abi", "fileAbi"],
+  ["platform", "filePlatform"],
 ];
 
 function createFileFilters(files, onChange) {
   const tags = files.map(fileTags);
-  const state = { name: "", format: "", os: "", architecture: "", python: "" };
+  let state = {};
   const wrap = document.createElement("div");
   wrap.className = "file-filter-toolbar";
   const name = document.createElement("input");
@@ -93,9 +95,12 @@ function createFileFilters(files, onChange) {
   name.addEventListener("input", () => { state.name = name.value; update(); });
   wrap.appendChild(name);
   const selects = [];
+  const advanced = document.createElement("details");
+  const summary = document.createElement("summary");
+  advanced.append(summary);
   for (const [key, labelKey] of filterSelects) {
     const values = [...new Set(tags.flatMap(tag => tag[key] ?? tag.platforms.map(p => p[key])))].sort();
-    if (!values.length) continue;
+    if (values.length < 2) continue;
     const select = document.createElement("select");
     select.className = "file-filter-select mono";
     select.dataset.filter = key;
@@ -109,14 +114,26 @@ function createFileFilters(files, onChange) {
       select.appendChild(option);
     }
     select.addEventListener("change", () => { state[key] = select.value; update(); });
-    wrap.appendChild(select);
+    (key === "abi" || key === "platform" ? advanced : wrap).appendChild(select);
     selects.push([select, labelKey]);
   }
+  const universal = document.createElement("input");
+  universal.type = "checkbox";
+  universal.addEventListener("change", () => { state.universal = universal.checked; update(); });
+  const text = document.createElement("span");
+  if (selects.some(([select]) => [...select.options].some(opt => opt.value === "any"))) {
+    const label = document.createElement("label");
+    label.className = "ver-stable";
+    label.append(universal, text);
+    advanced.append(label);
+  }
+  if (advanced.childElementCount > 1) wrap.append(advanced);
   const reset = document.createElement("button");
   reset.type = "button";
   reset.className = "btn-ghost file-filter-reset";
   reset.addEventListener("click", () => {
-    state.name = state.format = state.os = state.architecture = state.python = "";
+    state = {};
+    universal.checked = false;
     name.value = "";
     for (const [select] of selects) select.value = "";
     update();
@@ -129,6 +146,8 @@ function createFileFilters(files, onChange) {
   return {
     wrap,
     translate(total, matched) {
+      summary.textContent = t("advancedFiles");
+      text.textContent = t("includeUniversal");
       name.placeholder = t("fileNameFilter");
       name.setAttribute("aria-label", t("fileNameFilter"));
       for (const [select, labelKey] of selects) {
@@ -455,7 +474,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
         }
       }
     }
-    const controls = files.length >= 10 ? createFileFilters(files, render) : null;
+    const controls = files.length > 1 ? createFileFilters(files, render) : null;
     if (controls) box.append(controls.wrap);
     box.append(results);
     await render(files);

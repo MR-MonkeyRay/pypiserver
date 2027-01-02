@@ -1,4 +1,8 @@
 export default {
+  fileAbi: ["ABI", "ABI", "ABI"],
+  filePlatform: ["平台标签", "平台標籤", "Platform tag"],
+  advancedFiles: ["高级筛选", "進階篩選", "Advanced filters"],
+  includeUniversal: ["包含通用 Wheel", "包含通用 Wheel", "Include universal wheels"],
   unknownVersion: ["链接中的版本不存在，已返回默认视图。", "連結中的版本不存在，已返回預設畫面。", "Version not found. Showing the default view."],
   releaseYanked: ["此版本已撤回，无法安装", "此版本已撤回，無法安裝", "Yanked release · installation unavailable"],
   signatureOnly: ["仅有签名文件，无法安装", "僅有簽章檔案，無法安裝", "Signatures only · no installable files"],

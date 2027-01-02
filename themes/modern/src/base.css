@@ -2235,6 +2235,9 @@ body:not([data-project=""]) .in-index {
 .ver-warning:empty { display: none; }
 .ver-warning { color: var(--danger); font-size: 13px; }
 .ver-card.is-target { border-color: var(--accent); }
+.file-filter-toolbar summary { cursor: pointer; color: var(--accent); font-size: 13px; padding-block: 7px; }
+.file-filter-toolbar details { max-width: 100%; }
+.file-filter-toolbar details select { max-width: 100%; margin: 0 6px 6px 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after,
   ::view-transition-group(*),

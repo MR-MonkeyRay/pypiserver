@@ -29,3 +29,12 @@ test("a platform tag must match both the selected OS and architecture", () => {
     assert.deepEqual(filterFiles(mobile, { architecture: "arm64" }), mobile);
   }
 });
+
+test("ABI and Linux variants match compressed tags, without mixing architectures", () => {
+  const mixed = { name: "demo-1-cp313-abi3.cp313t-musllinux_1_2_aarch64.manylinux_2_17_x86_64.whl" };
+  const list = [mixed, ...files];
+  assert.deepEqual(filterFiles(list, { abi: "cp313t", platform: "musllinux_1_2" }), [mixed]);
+  assert.deepEqual(filterFiles(list, { abi: "abi3", platform: "manylinux_2_17", architecture: "arm64" }), []);
+  assert.deepEqual(filterFiles(list, { platform: "manylinux2014", universal: true }), [files[0], files[1]]);
+  assert.deepEqual(filterFiles(list, { os: "Windows", universal: true, abi: "cp311" }), [files[4]]);
+});
