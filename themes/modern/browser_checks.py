@@ -98,6 +98,23 @@ def test_directory_navigation(page):
     expect(page.locator("tbody tr")).to_have_count(100)
 
 
+def test_saved_metadata_order_uses_one_summary(page):
+    page.goto("/")
+    expect(page.locator("tbody .badge-ver")).to_have_count(100)
+    page.locator("th").nth(2).locator("button").click()
+    expect(page.locator(".pkg-name-link").first).to_have_text("demo")
+    reads = []
+    page.on(
+        "request",
+        lambda req: (
+            reads.append(req.url) if "projects.json" in req.url else None
+        ),
+    )
+    page.reload()
+    expect(page.locator(".pkg-name-link").first).to_have_text("demo")
+    assert len(reads) == 1 and reads[0].endswith("/projects.json")
+
+
 def test_pin_download_and_unavailable_release(page):
     page.goto("/simple/demo/")
     expect(page.locator(".ver-card")).to_have_count(20)

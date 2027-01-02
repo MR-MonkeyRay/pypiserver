@@ -58,7 +58,7 @@ export function createAppShell() {
       indexed: same ? prev.indexed : buildSearchIndex(names),
     };
   };
-  refreshIndex();
+  if (project) refreshIndex();
 
   // Single pre-indexed search computation shared by sidebar rail and DirectoryView
   let lastIndex, lastTerm;

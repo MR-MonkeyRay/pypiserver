@@ -1,7 +1,7 @@
 /* Directory workspace shared by Home (/) and Simple Index (/simple/).
    Shares pre-indexed search results from AppShell
    and keeps <table>/<thead> persistent so sorting preserves keyboard focus. */
-import { loadPage } from "../lib/api.js";
+import { errorKey, loadPage } from "../lib/api.js";
 import { directoryPage, directoryRows, directoryUrl, pageSize } from "../lib/directory.js";
 import { appendParts, node } from "../lib/dom.js";
 import { bytes } from "../lib/format.js";
@@ -58,6 +58,8 @@ export function mountDirectoryView(ctx) {
   };
 
   const activeSort = () => scope.value === "updated" ? newest : sortBy.value;
+  const needsAll = () => scope.value === "favorites" || activeSort().key !== "name";
+  refreshIndex(false, needsAll());
   const resetFilters = () => {
     scope.value = "all";
     clearQuery();
@@ -345,7 +347,7 @@ export function mountDirectoryView(ctx) {
     const baseEntries = filteredEntries.value;
     const sort = activeSort();
     const selected = scope.value === "favorites" ? favorites.value : null;
-    if (st.paged && !st.loading && (selected || sort.key !== "name")) {
+    if (st.paged && !st.loading && needsAll()) {
       refreshIndex(true, true);
       return;
     }
@@ -401,14 +403,14 @@ export function mountDirectoryView(ctx) {
       return;
     }
 
-    if (st.failed && !allCount) {
+    if (st.failed) {
       toolbar.style.display = "none";
       const card = node("div", "state-card");
       const h2 = node("h2", "state-title");
       h2.textContent = t(st.message || "indexFailed");
       const retryBtn = node("button", "btn-primary");
       retryBtn.innerHTML = `${iconRetry(14)}<span>${t("retry")}</span>`;
-      retryBtn.addEventListener("click", () => refreshIndex(true));
+      retryBtn.addEventListener("click", () => refreshIndex(true, needsAll()));
       const full = node("a", "link-btn");
       full.href = simple + "?full=1";
       full.textContent = t("pkgList");
@@ -470,16 +472,17 @@ export function mountDirectoryView(ctx) {
       controller = new AbortController();
       const { signal } = controller;
       map = null;
+      const fail = error => {
+        if (!signal.aborted) indexState.value = { ...state, failed: true, message: errorKey(error, "indexFailed") };
+      };
       loadPage(words, offset, pageSize, order.way, signal).then(rows => {
         if (signal.aborted) return;
         map = new Map(Object.entries(rows));
         for (let i = offset; i < Math.min(offset + pageSize, entries.length); i++) {
-          if (!map.has(rowAt(i).name)) return refreshIndex(true, true);
+          if (!map.has(rowAt(i).name)) return fail();
         }
         renderPage(true);
-      }, () => {
-        if (!signal.aborted) refreshIndex(true, true);
-      });
+      }, fail);
     }
     const focused = tbody.contains(document.activeElement) ? document.activeElement.closest("tr").dataset.pkg : null;
     let restoreFocus;
