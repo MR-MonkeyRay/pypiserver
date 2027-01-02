@@ -1263,6 +1263,7 @@ def test_browser_shell_and_release_files(tmp_path, kind, monkeypatch):
         assert len(files) == 1 and files[0]["size"] == 7
         assert files[0]["href"].startswith("/packages/demo-1.0.zip#")
         client.get("/projects/demo/releases/9/files", status=404)
+        client.get("/projects/Demo/releases/1.0/files", status=404)
         client.get("/projects/none/releases", status=404)
         plain = client.get(url + "?full=1", headers=browser)
         assert len(plain.html.select("a")) == 4

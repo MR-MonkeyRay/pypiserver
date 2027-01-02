@@ -1187,6 +1187,8 @@ def release_files(project, version=""):
     if isinstance(getattr(backend, "backend", backend), CachingFileBackend):
         group = _release_index(project).versions.get(version)
     else:
+        if normalize_pkgname_for_url(project) != project:
+            raise HTTPError(404, "Unknown project")
         # Do not stat every other release on an uncached file request.
         matches = backend.find_version(project, version, ordered=False)
         packages = tuple(_visible(matches))
