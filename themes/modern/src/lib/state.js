@@ -19,10 +19,6 @@ export function ref(initial) {
 
 export const shallowRef = ref;
 
-export function markRaw(obj) {
-  return obj;
-}
-
 export function watchEffect(fn) {
   const runner = () => {
     const prev = currentEffect;

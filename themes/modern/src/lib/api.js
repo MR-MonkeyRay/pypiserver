@@ -9,8 +9,6 @@ export const ask = (url, options = {}) => fetch(url, {
   mode: "same-origin",
 });
 
-export const login = async (url, signal) => (await fetch(url, { method: "HEAD", mode: "same-origin", signal })).ok;
-
 const list = (url, signal) => project === undefined ? ask(url, { signal }) : fetch(url, { mode: "same-origin", signal });
 const weight = ({ size, upload_time_iso_8601: time }) => ({ size, date: time ? new Date(time) : null });
 

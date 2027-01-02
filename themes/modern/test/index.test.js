@@ -7,6 +7,7 @@ const { loadIndex, projects, loadReleases } = await import("../src/lib/api.js");
 const { normal, search } = await import("../src/lib/site.js");
 const { default: MarkedName } = await import("../src/components/MarkedName.js");
 const { speak, t } = await import("../src/lib/i18n.js");
+const { versionLabel } = await import("../src/lib/release_files.js");
 
 test("a shared index request preserves numeric project names and zero-byte files under a URL prefix", async (ctx) => {
   const fetch = ctx.mock.method(globalThis, "fetch", async (url) => {
@@ -77,8 +78,10 @@ test("changing language updates counts and command feedback even without local s
   assert.equal(t("files", 1), "1 个文件");
   speak("zh-TW");
   assert.equal(t("files", 1), "1 個檔案");
+  assert.equal(versionLabel("其他文件"), "其他檔案");
   speak("en");
   assert.equal(t("files", 1), "1 file");
   assert.equal(t("files", 0), "0 files");
+  assert.equal(versionLabel("其他文件"), "Other files");
   assert.equal(t("copiedWhat", t("copyCommand")), "Copy command: copied");
 });
