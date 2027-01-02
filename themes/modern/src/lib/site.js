@@ -15,13 +15,15 @@ const place = name === undefined
     ? "../"
     : "./";
 
-export const simple = new URL(place, currentLoc.href || String(currentLoc)).href;
+const indexUrl = new URL(place, currentLoc.href || String(currentLoc));
+indexUrl.username = indexUrl.password = "";
+export const simple = indexUrl.href;
 export const home = new URL("../", simple).href;
 export const pageOf = (proj) => `${simple}${proj}/`;
 
 const parsedHome = new URL(home);
 export const host = parsedHome.host;
-export const untrusted = parsedHome.protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(parsedHome.hostname);
+export const untrusted = parsedHome.protocol === "http:" && !/^(localhost|127(?:\.\d+){3}|\[::1\])$/.test(parsedHome.hostname);
 
 export const normal = (value) => value.trim().toLowerCase().replace(/[-_.]+/g, "-");
 
