@@ -56,7 +56,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const search = node("input", "ver-search");
   search.autocomplete = "off";
   search.spellcheck = false;
-  search.addEventListener("input", () => setVersionFilter(""));
+  search.inputMode = search.enterKeyHint = "search";
+  search.addEventListener("input", () => {
+    pageStart = 0;
+    setVersionFilter("");
+  });
   search.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
     if (event.key === "Enter") {
@@ -315,7 +319,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   }
 
   stack.addEventListener("click", (event) => {
-    const action = event.target.closest("button, a");
+    const action = event.target.closest(".ver-card-head, .ver-copy-link, .btn-hash, .ver-use, .ver-files-status .link-btn, a[download]");
     if (!action) return;
     const item = cards.get(action.closest(".ver-card").dataset.version);
     if (action.matches(".ver-card-head")) {
@@ -335,6 +339,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     } else if (action.matches(".ver-files-status .link-btn")) {
       item.head.focus({ preventScroll: true });
       enqueue(item);
+      updateStop();
     } else if (action.matches("a[download]")) {
       say(t("downloading", action.download));
     }
@@ -406,13 +411,25 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     return unknown.value ? "" : state.version;
   }
 
+  let typingTimer;
   function writeHash(replace = false) {
+    clearTimeout(typingTimer);
+    if (replace) typingTimer = setTimeout(() => syncHash(true), 150);
+    else syncHash(false);
+  }
+
+  function syncHash(replace) {
     const url = new URL(loc().href);
     url.hash = releaseHash(selectedVer.value, filters);
     if (url.href === loc().href) return;
     const history = hist();
-    if (replace) history.replaceState(history.state, "", url);
-    else history.pushState(history.state, "", url);
+    try {
+      if (replace) history.replaceState(history.state, "", url);
+      else history.pushState(history.state, "", url);
+    } catch (error) {
+      // Browsers can throttle history writes; filtering must remain usable.
+      if (error.name !== "SecurityError") throw error;
+    }
   }
 
   function setVersionFilter(version) {
@@ -426,6 +443,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   }
 
   window.addEventListener("hashchange", () => {
+    clearTimeout(typingTimer);
     const version = readHash();
     applyFilter(version);
     for (const item of cards.values()) item.filter?.(filters);

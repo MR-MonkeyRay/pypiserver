@@ -7,9 +7,11 @@ const archNames = [
   ["riscv64", /riscv64$/], ["wasm32", /wasm32$/],
 ];
 
+export const wheelTags = name => /-([^-]+)-([^-]+)-([^-]+)\.whl$/i.exec(name);
+
 export function fileTags({ name }) {
   const lower = name.toLowerCase();
-  const match = /-([^-]+)-([^-]+)-([^-]+)\.whl$/.exec(lower);
+  const match = wheelTags(lower);
   if (!match) {
     const source = /\.(?:zip|tgz|tar(?:\.(?:gz|bz2|xz|zst))?)$/.test(lower);
     return { format: source ? "source" : "other", platforms: [], python: [], abi: [] };

@@ -2,7 +2,7 @@ import FileName from "../components/FileName.js";
 import { iconCopy, iconDownload, iconFile } from "../components/icons.js";
 import { appendParts, node } from "../lib/dom.js";
 import { bytes, day } from "../lib/format.js";
-import { filterFiles, fileTags } from "../lib/file_filters.js";
+import { filterFiles, fileTags, wheelTags } from "../lib/file_filters.js";
 import { t } from "../lib/i18n.js";
 import { publicUrl } from "../lib/release_url.js";
 import { loc } from "../lib/site.js";
@@ -35,8 +35,9 @@ function toggleDetails(button, file) {
   };
   add(file.name);
   add([file.size != null && file.size + " B", file.upload_time_iso_8601 || file.date?.toISOString()].filter(Boolean).join(" · "));
-  if (file.name.endsWith(".whl")) {
-    const [python, abi, platform] = file.name.slice(0, -4).split("-").slice(-3);
+  const wheel = wheelTags(file.name);
+  if (wheel) {
+    const [, python, abi, platform] = wheel;
     add("Python: " + python + " · ABI: " + abi + " · " + platform);
   }
   if (file.hash) add((file.algorithm || "sha256").toUpperCase() + ": " + file.hash);
@@ -112,6 +113,7 @@ function createFileFilters(files, tags, state, onChange) {
   const name = node("input");
   name.type = "text";
   name.setAttribute("role", "searchbox");
+  name.inputMode = name.enterKeyHint = "search";
   name.autocomplete = "off";
   name.spellcheck = false;
   name.className = "file-filter-name";
@@ -220,7 +222,7 @@ export function mountFileList(item, files, onChange, clearIfInside) {
   let controls, tags;
   item.filter = (filters, keep) => {
     const active = Object.values(filters).some(Boolean);
-    if (keep && controls) controls.set(filters);
+    if (keep && controls && Object.keys(filters).length) controls.set(filters);
     else {
       controls?.wrap.remove();
       controls = null;
