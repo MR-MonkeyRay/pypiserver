@@ -191,10 +191,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   let filters;
   const selectedVer = ref(readHash());
+  const installKey = () => unknown.value ? null : selectedVer.value || initial;
   const dock = createCommandDock({
     storageKey: "pypi_pkg_tool",
     getChoices: () => {
-      const item = releases.get(selectedVer.value || initial);
+      const item = releases.get(installKey());
       if (installProblem(item)) return { pip: "", uv: "" };
       const spec = `${project}==${item.release}`;
       return {
@@ -207,7 +208,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   mainContent.append(crumb, header, dock, toolbar, noMatches, stack, pages.root);
 
   function translateChoice(item) {
-    const active = item.version === (selectedVer.value || initial);
+    const active = item.version === installKey();
     item.choose.textContent = t("useVersion", versionLabel(item.version));
     item.choose.hidden = active || Boolean(item.problem);
   }
@@ -392,12 +393,20 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     translateFilter();
   }
 
+  // PEP 440 spells a numeric post-release as either 1.0-3 or 1.0.post3.
+  function postRelease(value) {
+    return value.replace(/^([^+]+)-(\d+)(?=\+|$)/, "$1.post$2");
+  }
+
   function readHash() {
     const state = parseHash(loc().hash);
     filters = state.filters;
-    const version = state.version && !releases.has(state.version)
-      ? versions.find(row => row.release === state.version)?.version
-      : state.version;
+    let version = state.version;
+    if (version && !releases.has(version)) {
+      const pin = version.replace(/^==/, "");
+      const key = postRelease(pin);
+      version = versions.find(row => postRelease(row.release) === key)?.version;
+    }
     unknown.value = version == null;
     return version || "";
   }
@@ -411,7 +420,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   function syncHash(replace) {
     const url = new URL(loc().href);
-    url.hash = releaseHash(selectedVer.value, filters);
+    url.hash = releaseHash(unknown.value ? parseHash(url.hash).version : selectedVer.value, filters);
     if (url.href === loc().href) return;
     const history = hist();
     try {
@@ -444,10 +453,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   watchEffect(() => {
     crumbAll.textContent = t("backToPackages");
     refresh.textContent = t("refresh");
-    const version = selectedVer.value || initial;
-    const problem = installProblem(releases.get(version));
+    const row = releases.get(installKey());
+    const problem = installProblem(row);
     dock.hidden = Boolean(problem);
-    const label = version ? versionLabel(version) : "";
+    target.hidden = unknown.value;
+    const label = row ? versionLabel(row.release || row.version) : "";
     warning.textContent = unknown.value ? t("unknownVersion") : "";
     target.textContent = problem ? [label, t(problem)].filter(Boolean).join(" · ") : t("installTarget", label);
     document.title = [project, label, t("site")].filter(Boolean).join(" - ");
@@ -469,7 +479,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   function translateCard(item) {
     const label = versionLabel(item.version);
-    item.card.classList.toggle("is-target", !item.problem && item.version === (selectedVer.value || initial));
+    item.card.classList.toggle("is-target", !item.problem && item.version === installKey());
     item.link.title = t("copyVersionLink", label);
     item.link.setAttribute("aria-label", item.link.title);
     if (item.badge) item.badge.textContent = t(item.badgeKey);

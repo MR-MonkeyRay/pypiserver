@@ -33,7 +33,8 @@ export function parseSearch(value) {
   // The release API includes a wheel's optional build tag in the version key.
   const wheel = !spec && text.match(/^([\w.-]+?)-(v?\d[\w.!+]*(?:-\d\w*)?)-[\w.]+-[\w.]+-[\w.]+\.whl$/i);
   const match = spec || wheel;
-  return { key: normal(match ? match[1] : text), version: match?.[2] };
+  // Keep a release pin distinct from a wheel build with the same raw key.
+  return { key: normal(match ? match[1] : text), version: spec ? `==${spec[2]}` : wheel?.[2] };
 }
 
 export const buildSearchIndex = (names) => names.map((name) => ({ name, key: normal(name) }));

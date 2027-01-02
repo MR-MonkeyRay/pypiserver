@@ -27,6 +27,8 @@ def repository(tmp_path_factory):
     (root / "old-2.0.zip").touch()
     (root / "old-1.0-3-py3-none-any.whl").touch()
     (root / "old-1.0-3-py3-none-any.whl.yanked").write_text("withdrawn")
+    (root / "post-1.0.post3.zip").touch()
+    (root / "post-1.0-3-py3-none-any.whl").touch()
     (root / "signed-1.zip.asc").touch()
     application = app(
         roots=[root],
@@ -160,6 +162,31 @@ def test_pin_download_and_unavailable_release(page):
     page.goto("/simple/signed/")
     expect(page.locator(".install-target")).to_contain_text("Signatures only")
     expect(page.locator(".cmd-dock")).to_be_hidden()
+
+
+def test_release_pin_is_not_a_wheel_build(page):
+    def open_search(term):
+        page.goto("/simple/")
+        expect(page.locator("tbody .badge-ver")).to_have_count(100)
+        search = page.locator(".rail-search-input")
+        search.fill(term)
+        search.press("Enter")
+
+    open_search("demo==1.0-3")
+    expect(page.locator(".ver-warning")).to_contain_text("Version not found")
+    expect(page.locator(".cmd-dock")).to_be_hidden()
+    expect(page.locator(".install-target")).to_be_hidden()
+    page.locator(".ver-use:visible").first.click()
+    expect(page.locator(".cmd-code")).to_contain_text("demo==40")
+    open_search("post==1.0-3")
+    expect(page.locator(".cmd-code")).to_contain_text("post==1.0.post3")
+    expect(page.locator(".file-name-link")).to_have_text("post-1.0.post3.zip")
+    open_search("post-1.0-3-py3-none-any.whl")
+    expect(page.locator(".install-target")).to_have_text("Install target: 1.0")
+    expect(page.locator(".cmd-code")).to_have_text(re.compile(r"post==1\.0$"))
+    expect(page.locator(".file-name-link")).to_have_text(
+        "post-1.0-3-py3-none-any.whl"
+    )
 
 
 def test_pin_yanked_build_does_not_offer_newer_release(page):
