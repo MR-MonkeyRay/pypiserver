@@ -1,5 +1,6 @@
 export function node(tag, className) {
   const element = document.createElement(tag);
+  if (tag === "button") element.type = "button";
   if (className) element.className = className;
   return element;
 }

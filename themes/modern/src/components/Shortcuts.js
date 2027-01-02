@@ -42,9 +42,7 @@ export function createShortcuts(indexState, query) {
       body.append(link);
     }
     if (recent) {
-      const clear = node("button");
-      clear.type = "button";
-      clear.className = "group-more";
+      const clear = node("button", "group-more");
       clear.textContent = t("clearRecent");
       clear.onclick = () => {
         try { localStorage.removeItem(recentKey); }
@@ -93,7 +91,6 @@ export function createShortcuts(indexState, query) {
 
 export function createPin(name, refresh) {
   const button = node("button", "pkg-pin");
-  button.type = "button";
   button.innerHTML = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8" fill="none"><path d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7L12 18l-6.2 3.4 1.2-7-5.1-5 7-1Z"/></svg>';
   const render = () => {
     const active = pinned().includes(name);

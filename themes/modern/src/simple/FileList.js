@@ -42,9 +42,7 @@ function toggleDetails(button, file) {
   }
   if (file.hash) add((file.algorithm || "sha256").toUpperCase() + ": " + file.hash);
   for (const [label, value] of [["copyFileName", file.name], ["copyFileUrl", publicUrl(file.href, loc().href).href]]) {
-    const copy = node("button");
-    copy.type = "button";
-    copy.className = "btn-hash";
+    const copy = node("button", "btn-hash");
     copy.dataset.label = label;
     copy.value = value;
     copy.innerHTML = iconCopy(12) + "<span></span>";
@@ -156,9 +154,7 @@ function createFileFilters(files, tags, state, onChange) {
     advanced.append(label);
   }
   if (advanced.childElementCount > 1) wrap.append(advanced);
-  const reset = node("button");
-  reset.type = "button";
-  reset.className = "btn-ghost file-filter-reset";
+  const reset = node("button", "btn-ghost file-filter-reset");
   reset.addEventListener("click", () => onChange({}));
   wrap.appendChild(reset);
   const count = node("span", "file-filter-count tabular");

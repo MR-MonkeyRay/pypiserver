@@ -27,14 +27,10 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
   const glider = node("span", "cmd-tab-glider");
   glider.setAttribute("aria-hidden", "true");
 
-  const btnPip = node("button");
-  btnPip.type = "button";
-  btnPip.className = "cmd-tab";
+  const btnPip = node("button", "cmd-tab");
   btnPip.textContent = "pip";
 
-  const btnUv = node("button");
-  btnUv.type = "button";
-  btnUv.className = "cmd-tab";
+  const btnUv = node("button", "cmd-tab");
   btnUv.textContent = "uv";
 
   const setTool = (tool) => {
@@ -48,9 +44,7 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
   const pre = node("pre", "cmd-code mono");
   pre.tabIndex = 0;
 
-  const copyBtn = node("button");
-  copyBtn.type = "button";
-  copyBtn.className = "cmd-copy-btn";
+  const copyBtn = node("button", "cmd-copy-btn");
 
   const manual = node("label", "cmd-manual");
   manual.hidden = true;

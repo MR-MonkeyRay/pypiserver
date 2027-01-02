@@ -66,9 +66,7 @@ export function mountDirectoryView(ctx) {
   const titleGroup = node("div", "sec-title-group");
   const titleEl = node("h1", "sec-title");
   const countPill = node("span", "count-pill tabular");
-  const clearFilterBtn = node("button");
-  clearFilterBtn.type = "button";
-  clearFilterBtn.className = "link-btn";
+  const clearFilterBtn = node("button", "link-btn");
   clearFilterBtn.addEventListener("click", resetFilters);
   titleGroup.append(titleEl, countPill, clearFilterBtn);
 
@@ -86,9 +84,7 @@ export function mountDirectoryView(ctx) {
     setSort(col);
   });
 
-  const sortDirBtn = node("button");
-  sortDirBtn.type = "button";
-  sortDirBtn.className = "btn-ghost";
+  const sortDirBtn = node("button", "btn-ghost");
   sortDirBtn.addEventListener("click", () => {
     toggleSort(COLUMNS.find((c) => c.key === activeSort().key));
   });
@@ -96,17 +92,13 @@ export function mountDirectoryView(ctx) {
   controls.append(mobileSort);
   const views = node("div", "directory-views");
   const buttons = ["all", "favorites", "updated"].map(id => {
-    const btn = node("button");
-    btn.type = "button";
-    btn.className = "btn-ghost";
+    const btn = node("button", "btn-ghost");
     btn.dataset.view = id;
     btn.onclick = () => { scope.value = id; };
     views.append(btn);
     return btn;
   });
-  const copy = node("button");
-  copy.type = "button";
-  copy.className = "btn-ghost copy-index";
+  const copy = node("button", "btn-ghost copy-index");
   copy.innerHTML = iconCopy(14);
   const copyLabel = node("span");
   copy.append(copyLabel);
@@ -153,9 +145,7 @@ export function mountDirectoryView(ctx) {
     let labelSpan = null;
     let iconSpan = null;
     if (col.sortable) {
-      btn = node("button");
-      btn.type = "button";
-      btn.className = "th-sort-btn";
+      btn = node("button", "th-sort-btn");
       labelSpan = node("span");
       iconSpan = node("span");
       iconSpan.style.display = "inline-flex";
@@ -245,6 +235,7 @@ export function mountDirectoryView(ctx) {
     input.min = 1;
     const pages = node("span");
     const go = node("button", "link-btn");
+    go.type = "submit";
     form.append(input, pages, go);
     form.onsubmit = (event) => {
       event.preventDefault();
@@ -252,7 +243,6 @@ export function mountDirectoryView(ctx) {
     };
     const step = (delta) => {
       const button = node("button", "btn-ghost");
-      button.type = "button";
       button.innerHTML = iconChevronDown(14);
       button.addEventListener("click", () => jump(offset / pageSize + 1 + delta));
       return button;
@@ -402,9 +392,7 @@ export function mountDirectoryView(ctx) {
       const card = node("div", "state-card");
       const h2 = node("h2", "state-title");
       h2.textContent = t(st.message || "indexFailed");
-      const retryBtn = node("button");
-      retryBtn.type = "button";
-      retryBtn.className = "btn-primary";
+      const retryBtn = node("button", "btn-primary");
       retryBtn.innerHTML = `${iconRetry(14)}<span>${t("retry")}</span>`;
       retryBtn.addEventListener("click", () => refreshIndex(true));
       card.append(h2, retryBtn);
@@ -428,9 +416,7 @@ export function mountDirectoryView(ctx) {
       const card = node("div", "state-card");
       const h2 = node("h2", "state-title");
       h2.textContent = t(pins && !words ? "noPins" : "noMatch");
-      const btn = node("button");
-      btn.type = "button";
-      btn.className = "btn-ghost";
+      const btn = node("button", "btn-ghost");
       btn.textContent = t("clearFilter");
       btn.addEventListener("click", resetFilters);
       card.append(h2, btn);

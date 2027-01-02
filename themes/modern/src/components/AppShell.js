@@ -131,9 +131,7 @@ export function createAppShell({ initialNames = [] }) {
   const mobileBrandTitle = node("span", "brand-title");
   mobileBrand.append(mobileBrandMark, mobileBrandTitle);
 
-  const mobileMenuBtn = node("button");
-  mobileMenuBtn.type = "button";
-  mobileMenuBtn.className = "mobile-menu-btn";
+  const mobileMenuBtn = node("button", "mobile-menu-btn");
   const mobileMenuIcon = node("span");
   mobileMenuIcon.style.display = "inline-flex";
   mobileMenuIcon.innerHTML = iconMenu(15);
@@ -165,9 +163,7 @@ export function createAppShell({ initialNames = [] }) {
   const brandTitle = node("span", "brand-title");
   brandLink.append(brandMark, brandTitle);
 
-  const closeBtn = node("button");
-  closeBtn.type = "button";
-  closeBtn.className = "rail-close-btn";
+  const closeBtn = node("button", "rail-close-btn");
   closeBtn.innerHTML = iconX(15);
   closeBtn.addEventListener("click", () => { drawerOpen.value = false; });
   brandRow.append(brandLink, closeBtn);
@@ -192,9 +188,7 @@ export function createAppShell({ initialNames = [] }) {
   const kbd = node("kbd", "rail-kbd mono");
   kbd.textContent = "/";
 
-  const clearBtn = node("button");
-  clearBtn.type = "button";
-  clearBtn.className = "rail-clear-btn";
+  const clearBtn = node("button", "rail-clear-btn");
   clearBtn.innerHTML = iconX(14);
 
   let frame;
@@ -258,9 +252,7 @@ export function createAppShell({ initialNames = [] }) {
   const pkgSecHead = node("div", "rail-sec-head");
   const pkgSecLabel = node("span");
   const pkgSecCount = node("span", "rail-sec-count mono");
-  const orderBtn = node("button");
-  orderBtn.type = "button";
-  orderBtn.className = "rail-order";
+  const orderBtn = node("button", "rail-order");
   orderBtn.addEventListener("click", () => {
     descending.value = !descending.value;
     try {
@@ -268,9 +260,7 @@ export function createAppShell({ initialNames = [] }) {
     } catch {}
     say(t(descending.value ? "sortedDown" : "sortedUp", t("project")));
   });
-  const toggleAll = node("button");
-  toggleAll.type = "button";
-  toggleAll.className = "rail-fold";
+  const toggleAll = node("button", "rail-fold");
   toggleAll.innerHTML = iconChevronDown(15);
   pkgSecHead.append(pkgSecLabel, pkgSecCount, orderBtn, toggleAll);
 
@@ -305,9 +295,7 @@ export function createAppShell({ initialNames = [] }) {
 
   const langPicker = node("div", "lang-picker");
 
-  const langBtn = node("button");
-  langBtn.type = "button";
-  langBtn.className = "util-capsule-btn";
+  const langBtn = node("button", "util-capsule-btn");
   langBtn.setAttribute("aria-haspopup", "menu");
   const langBtnIcon = node("span");
   langBtnIcon.style.display = "inline-flex";
@@ -321,9 +309,7 @@ export function createAppShell({ initialNames = [] }) {
   langMenu.setAttribute("role", "menu");
 
   const langOptionBtns = languages.map((item) => {
-    const opt = node("button");
-    opt.type = "button";
-    opt.className = "lang-opt";
+    const opt = node("button", "lang-opt");
     opt.setAttribute("role", "menuitemradio");
     opt.setAttribute("lang", item.code);
     const labelSpan = node("span");
@@ -390,9 +376,7 @@ export function createAppShell({ initialNames = [] }) {
 
   langPicker.append(langBtn, langMenu);
 
-  const themeBtn = node("button");
-  themeBtn.type = "button";
-  themeBtn.className = "util-icon-btn";
+  const themeBtn = node("button", "util-icon-btn");
   themeBtn.innerHTML =
     `<span class="theme-glyph sun">${iconSun(14)}</span>` +
     `<span class="theme-glyph moon">${iconMoon(14)}</span>`;

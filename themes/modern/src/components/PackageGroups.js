@@ -31,7 +31,6 @@ function showGroup(group, members, words) {
   const body = node("div");
   const more = (before) => {
     const button = node("button", "group-more");
-    button.type = "button";
     button.dataset.direction = before ? "previousPackages" : "morePackages";
     button.textContent = listLabels[button.dataset.direction];
     button.onclick = () => {

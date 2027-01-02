@@ -93,9 +93,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   stableLabel.append(stableOnly, stableText);
   if (versions.some((row) => row.status !== "stable")) tbLeft.appendChild(stableLabel);
 
-  const resetVerBtn = node("button");
-  resetVerBtn.type = "button";
-  resetVerBtn.className = "link-btn";
+  const resetVerBtn = node("button", "link-btn");
   resetVerBtn.addEventListener("click", () => {
     search.value = "";
     stableOnly.checked = false;
@@ -104,12 +102,8 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   });
   tbLeft.appendChild(resetVerBtn);
 
-  const expandAllBtn = node("button");
-  expandAllBtn.type = "button";
-  expandAllBtn.className = "btn-ghost";
-  const stop = node("button");
-  stop.type = "button";
-  stop.className = "link-btn";
+  const expandAllBtn = node("button", "btn-ghost");
+  const stop = node("button", "link-btn");
   stop.hidden = true;
   toolbar.append(tbLeft, stop, expandAllBtn);
 
@@ -128,9 +122,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const chevron = node("span", "ver-chevron");
   chevron.setAttribute("aria-hidden", "true");
   chevron.innerHTML = iconChevronDown(14);
-  const copyLink = node("button");
-  copyLink.type = "button";
-  copyLink.className = "ver-copy-link";
+  const copyLink = node("button", "ver-copy-link");
   copyLink.innerHTML = iconCopy(15);
 
   function badgeFor({ version, status }) {
@@ -161,9 +153,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     const card = node("section", "ver-card collapsed");
     card.dataset.version = version;
 
-    const head = node("button");
-    head.type = "button";
-    head.className = "ver-card-head";
+    const head = node("button", "ver-card-head");
     head.setAttribute("aria-expanded", "false");
     const headLeft = node("span", "ver-card-title");
     const verNumber = node("span", "ver-number mono");
@@ -235,9 +225,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     } catch (err) {
       if (signal.aborted) return;
       box.dataset.message = errorKey(err);
-      const retry = node("button");
-      retry.type = "button";
-      retry.className = "link-btn";
+      const retry = node("button", "link-btn");
       box.appendChild(retry);
       translateStatus(box);
       return;
@@ -259,9 +247,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     item.head.setAttribute("aria-expanded", String(open));
     item.card.classList.toggle("collapsed", !open);
     if (open) {
-      item.choose = node("button");
-      item.choose.type = "button";
-      item.choose.className = "link-btn ver-use";
+      item.choose = node("button", "link-btn ver-use");
       translateChoice(item);
       item.card.append(item.choose);
       item.box = node("div");

@@ -6,9 +6,7 @@ export function pageButtons(change) {
   const range = node("span");
   range.setAttribute("role", "status");
   function button(delta) {
-    const el = node("button");
-    el.type = "button";
-    el.className = "btn-ghost";
+    const el = node("button", "btn-ghost");
     el.onclick = () => change(delta);
     return el;
   }
