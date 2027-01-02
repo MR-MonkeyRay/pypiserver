@@ -348,6 +348,10 @@ client.app._pypiserver_config.backend.backend.cache_manager.close()
         assert "private-value" not in result.stderr
         counts = json.loads(lines[-1])
         assert counts["requests"] == 7
+        assert counts["project_requests"] == 2
+        assert counts["download_requests"] == 4
+        assert 0 < counts["project_request_seconds"] <= counts["request_seconds"]
+        assert "demo" not in lines[-1]
         assert counts["responses_206"] == 2
         assert counts["downloads"] == 1
         assert counts["download_bytes"] == 9

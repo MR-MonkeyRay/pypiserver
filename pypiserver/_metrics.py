@@ -10,6 +10,18 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
+# Only fixed route templates, never request paths or query parameters.
+_ROUTES = {
+    "/": "home",
+    "/simple/": "index",
+    "/simple/:project/": "project",
+    "/projects.json": "directory",
+    "/projects/:project/releases": "releases",
+    "/projects/:project/releases/:version/files": "files",
+    "/projects/:project/releases/files": "files",
+    "/packages/:filename#.*#": "download",
+}
+
 
 class Metrics:
     def __init__(self) -> None:
@@ -37,10 +49,15 @@ class Metrics:
             def headers(status: str, fields: list, exc_info: Any = None) -> Any:
                 now = time.monotonic()
                 elapsed = now - start
+                route = environ.get("bottle.route")
+                group = _ROUTES.get(route.rule) if route else None
                 with self._lock:
                     counters = self._values
                     counters["requests"] += 1
                     counters["request_seconds"] += elapsed
+                    if group:
+                        counters[group + "_requests"] += 1
+                        counters[group + "_request_seconds"] += elapsed
                     counters["responses_" + status[:3]] += 1
                     if elapsed >= 0.1:
                         counters["requests_over_100ms"] += 1

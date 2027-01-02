@@ -896,6 +896,9 @@ activity, SQLite contention, successful uploads and their duration,
 `download_bytes` (advertised GET response bytes, including ranges, not a
 receipt from the client). Package and project counts are sampled when the
 home page and project index compute them. Unobserved counters may be absent.
+For the home page, index, project, directory, releases, files and downloads,
+`<group>_requests` and `<group>_request_seconds` break down request counts
+and time to headers by route without recording package names or query strings.
 No extra endpoint or background collector is required.
 
 `--cache-control AGE` enables public download caching for AGE seconds.
