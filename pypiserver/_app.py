@@ -48,6 +48,7 @@ from .bottle_wrapper import (
 from .cache import IndexBusy, _index_lock
 from .pkg_helpers import (
     guess_pkgname_and_version,
+    normalize_pkgname,
     normalize_pkgname_for_url,
     parse_version,
     wheel_file_re,
@@ -642,13 +643,7 @@ class _ProjectSummary:
             rows = self.rows.copy()
             reorder = not dirty.issubset(rows.keys())
         for name in dirty:
-            if len(listings) == 1:
-                packages = listings[0].projects.get(name, ())
-            else:
-                matches = chain.from_iterable(
-                    listing.projects.get(name, ()) for listing in listings
-                )
-                packages = list(first_by_path(matches))
+            packages = _project_files(listings, name)
             if not packages:
                 rows.pop(name, None)
                 continue
@@ -676,6 +671,64 @@ def _cached_names(backend, revision):
     return _project_names(backend)
 
 
+def _project_files(listings, name):
+    if len(listings) == 1:
+        return listings[0].projects.get(name, ())
+    matches = chain.from_iterable(
+        item.projects.get(name, ()) for item in listings
+    )
+    return list(first_by_path(matches))
+
+
+def _directory_page(storage, query):
+    try:
+        limit = int(query.get("limit", "100"))
+        offset = int(query.get("offset", "0"))
+    except ValueError:
+        raise HTTPError(400, "Invalid pagination") from None
+    if not 1 <= limit <= 500 or offset < 0:
+        raise HTTPError(400, "Expected limit 1-500 and non-negative offset")
+    order = query.get("sort", "name")
+    field = order.removeprefix("-")
+    if field not in ("name", "versions", "size", "time"):
+        raise HTTPError(400, "Unknown project sort field")
+    if isinstance(storage, CachingFileBackend):
+        listings = tuple(storage._listings(ordered=False))
+        names = sorted(set().union(*(item.projects for item in listings)))
+
+        def facts(name):
+            return _summary_entry(_project_files(listings, name))
+    else:
+        groups = defaultdict(list)
+        for pkg in _visible(storage.get_all_packages()):
+            groups[pkg.pkgname_norm].append(pkg)
+        names = sorted(groups)
+
+        def facts(name):
+            return _summary_entry(groups[name])
+
+    words = normalize_pkgname(query.get("q", "").strip())
+    if words:
+        names = [name for name in names if words in name]
+    count = len(names)
+    reverse = order.startswith("-")
+    if field == "name":
+        if words:
+            names.sort(key=lambda n: (n != words, not n.startswith(words)))
+        if reverse:
+            names.reverse()
+    else:
+        key = "upload_time_iso_8601" if field == "time" else field
+        rows = {name: facts(name) for name in names}
+        known = [name for name in names if key in rows[name]]
+        known.sort(key=lambda name: rows[name][key], reverse=reverse)
+        known.extend(name for name in names if key not in rows[name])
+        names = known
+        facts = rows.__getitem__
+    page = {name: facts(name) for name in names[offset : offset + limit]}
+    return _representation(dumps({"total": count, "projects": page}))
+
+
 @app.route("/projects.json")
 @auth("list")
 def projects_json():
@@ -687,6 +740,8 @@ def projects_json():
             return _conditional(_project_names(backend))
         return _conditional(_cached_names(backend, revision))
     storage = getattr(backend, "backend", backend)
+    if any(key in request.query for key in ("q", "limit", "offset", "sort")):
+        return _conditional(_directory_page(storage, request.query))
     if isinstance(storage, CachingFileBackend):
         return _conditional(_worker_summary(storage, os.getpid()).get(storage))
     projects = defaultdict(list)

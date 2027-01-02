@@ -1517,7 +1517,14 @@ same `list` permission as `/simple/` and support `If-None-Match`.
 
 These pages load nothing from external servers. `GET /projects.json` returns a
 summary of all projects and requires the same `list` permission as `/simple/`.
-Use `?names=1` for just the project names. `GET /<project>/json` includes each
+Use `?names=1` for just the project names. For a page of results use
+`/projects.json?q=demo&limit=100&offset=0&sort=-time`. The response includes
+`total` before pagination and the matching `projects`. Search normalizes case
+and separators. Sort by `name`, `versions`, `size` or `time`, with `-` for
+descending order. Missing metadata sorts last. The default page size is 100
+(maximum 500). Requests without these parameters still return every project.
+
+`GET /<project>/json` includes each
 file's size and modification time (or `GET /projects/<project>/json` for
 projects named `simple` or `packages`). Partial responses (206) count toward
 `download_bytes`, not `downloads`.
