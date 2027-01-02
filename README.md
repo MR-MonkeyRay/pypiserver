@@ -1494,8 +1494,8 @@ reset it. Your browser stores the ten most recently viewed packages per
 repository. Use **Clear history** under **Recently viewed** to remove visits.
 
 Open a package to see `pip` and `uv` commands using `--extra-index-url`.
-Expanding another release does not change the command. Choose **Use version**
-to pin it. Completely withdrawn releases and signatures alone do not offer an
+Expanding another release does not change the command. Select a version in
+**Filter version** to pin it. Withdrawn releases and signatures alone do not offer an
 install command. Pinning a version does not pin the source: pip considers all
 configured indexes, while uv normally uses the first index with that package.
 A missing package may also redirect to the upstream index.
