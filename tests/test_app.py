@@ -708,6 +708,37 @@ def test_projects_json_reports_latest_version_and_representative_facts(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Incremental POSIX scans")
+def test_summary_tracks_marker_only_changes(tmp_path, monkeypatch):
+    from pypiserver import app, cache
+
+    monkeypatch.delenv("PYPISERVER_CACHE_DIR", raising=False)
+    monkeypatch.setattr(cache._Directory, "dispatch", lambda *_: None)
+    for version in (1, 2):
+        (tmp_path / f"demo-{version}.zip").touch()
+    marker = tmp_path / "demo-2.zip.yanked"
+    client = webtest.TestApp(app(roots=[tmp_path], backend_arg="cached-dir"))
+    manager = client.app._pypiserver_config.backend.backend.cache_manager
+    try:
+        page = client.get("/projects.json")
+        assert page.json["projects"]["demo"]["version"] == "2"
+        for expected in ("1", "2"):
+            if expected == "1":
+                marker.write_text("broken")
+            else:
+                marker.unlink()
+            manager.invalidate_file(marker)
+            # The detail request consumes the event before the next summary.
+            releases = client.get("/projects/demo/releases").json
+            assert releases["latest"] == expected
+            page = client.get(
+                "/projects.json", headers={"If-None-Match": page.headers["ETag"]}
+            )
+            assert page.json["projects"]["demo"]["version"] == expected
+    finally:
+        manager.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Incremental POSIX scans")
 def test_summary_refreshes_only_changed_projects(tmp_path, monkeypatch):
     from io import BytesIO
 

@@ -17,6 +17,7 @@ from ._changes import Changes
 from ._digests import DigestCache, gevent_patched
 from ._metrics import metrics
 from ._releases import ReleaseCache
+from .pkg_helpers import YANKED_SUFFIX
 
 try:
     from watchdog.version import VERSION_MAJOR
@@ -190,7 +191,7 @@ class _Directory:
             return
         prefix = len(os.path.join(root, ""))
         for path in self.changed_files:
-            key = path[prefix:]
+            key = path[prefix:].removesuffix(YANKED_SUFFIX)
             pkg = new.files.get(key) or old.files.get(key)
             if pkg is not None:
                 dirty.add(pkg.pkgname_norm)
