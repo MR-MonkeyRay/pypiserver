@@ -1,4 +1,7 @@
 export default {
+  releaseYanked: ["此版本已撤回，无法安装", "此版本已撤回，無法安裝", "Yanked release · installation unavailable"],
+  signatureOnly: ["仅有签名文件，无法安装", "僅有簽章檔案，無法安裝", "Signatures only · no installable files"],
+  noInstall: ["没有可安装的版本", "沒有可安裝的版本", "No installable release"],
   installTarget: ["安装目标 {0}", "安裝目標 {0}", "Install target: {0}"],
   useVersion: ["使用版本 {0}", "使用版本 {0}", "Use version {0}"],
   site: ["Python 包索引", "Python 套件索引", "Python Package Index"],

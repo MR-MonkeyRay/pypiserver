@@ -9,6 +9,7 @@ import { appendParts } from "../lib/dom.js";
 import { bytes, day } from "../lib/format.js";
 import { filterFiles, fileTags } from "../lib/file_filters.js";
 import { t } from "../lib/i18n.js";
+import { installProblem } from "../lib/install.js";
 import { versionLabel } from "../lib/release_files.js";
 import { say } from "../lib/say.js";
 import { hist, host, loc, project, simple, untrusted } from "../lib/site.js";
@@ -49,8 +50,7 @@ function createRowRenderer() {
     if (file.yanked != null) {
       const note = document.createElement("span");
       note.className = "file-yanked";
-      note.textContent = t("yanked");
-      note.title = file.yanked;
+      note.append(t("yanked"), file.yanked ? ": " + file.yanked : "");
       link.after(note);
     }
     if (file.size != null) size.textContent = bytes(file.size);
@@ -147,7 +147,8 @@ function createFileFilters(files, onChange) {
 export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const { mainContent } = ctx;
   const cards = new Map();
-  const expanded = new Set(latest ? [latest] : []);
+  const initial = latest || versions[0]?.version;
+  const expanded = new Set(initial ? [initial] : []);
   let renderRow;
 
   const crumb = document.createElement("nav");
@@ -254,7 +255,8 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   copyLink.className = "ver-copy-link";
   copyLink.innerHTML = iconCopy(15);
 
-  for (const { version, release, files, updated, status } of versions) {
+  for (const row of versions) {
+    const { version, release, files, updated, status } = row;
     fileCount += files;
     const opt = document.createElement("option");
     opt.value = version;
@@ -311,7 +313,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     bar.append(head, link);
     card.appendChild(bar);
     stack.appendChild(card);
-    cards.set(version, { version, release, status, files, opt, card, head, link, verNumber, badge, badgeKey, count });
+    cards.set(version, { version, release, status, files, opt, card, head, link, verNumber, badge, badgeKey, count, problem: installProblem(row) });
   }
 
   const selectedVer = ref(readHash());
@@ -396,9 +398,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   }
 
   function translateChoice(item) {
-    const active = item.version === (selectedVer.value || latest);
-    item.choose.textContent = t(active ? "installTarget" : "useVersion", versionLabel(item.version));
-    item.choose.disabled = active;
+    const active = item.version === (selectedVer.value || initial);
+    item.choose.textContent = t(item.problem || (active ? "installTarget" : "useVersion"), versionLabel(item.version));
+    item.choose.disabled = active || Boolean(item.problem);
   }
 
   function translateStatus(box) {
@@ -619,8 +621,10 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   watchEffect(() => {
     crumbAll.textContent = t("backToPackages");
-    const version = selectedVer.value || latest;
-    target.textContent = version ? t("installTarget", versionLabel(version)) : "";
+    const version = selectedVer.value || initial;
+    const problem = version ? cards.get(version).problem : "noInstall";
+    dock.hidden = Boolean(problem);
+    target.textContent = problem ? t(problem) : t("installTarget", versionLabel(version));
     if (latestBadge.parentNode) {
       const key = cards.get(latest).badgeKey;
       latestBadge.textContent = key === "latest" ? t("latestVersion", latest) : `${t(key)} ${latest}`;
@@ -649,7 +653,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       else {
         item.box.querySelectorAll(".btn-dl, .btn-hash").forEach(translateAction);
         item.translateFilters?.();
-        for (const note of item.box.querySelectorAll(".file-yanked")) note.textContent = t("yanked");
+        for (const note of item.box.querySelectorAll(".file-yanked")) note.firstChild.data = t("yanked");
         for (const label of item.box.querySelectorAll(".hash-manual")) label.firstChild.data = t("copyFailed");
       }
     }

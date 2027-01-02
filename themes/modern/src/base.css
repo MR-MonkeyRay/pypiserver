@@ -2230,6 +2230,8 @@ body:not([data-project=""]) .in-index {
 .install-target { color: var(--accent); overflow-wrap: anywhere; }
 .ver-use { padding: 8px 14px; overflow-wrap: anywhere; }
 .ver-use:disabled { text-decoration: none; cursor: default; }
+.cmd-dock[hidden] { display: none; }
+.file-yanked { flex-shrink: 1; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after,
   ::view-transition-group(*),
