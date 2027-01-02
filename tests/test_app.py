@@ -764,6 +764,8 @@ def test_summary_refreshes_only_changed_projects(tmp_path, monkeypatch):
     url = "/projects.json"
     try:
         initial = client.get(url)
+        assert initial.content_length == len(initial.body)
+        assert client.head(url).content_length == len(initial.body)
         assert initial.json["projects"]["demo-pkg"]["size"] == 3
         headers = {"If-None-Match": initial.headers["ETag"]}
         stat = os.stat

@@ -607,8 +607,9 @@ class _ProjectSummary:
             ).encode()
         if reorder:
             rows = {name: rows[name] for name in sorted(rows)}
-        body = b"".join((b'{"projects": {', b", ".join(rows.values()), b"}}"))
-        return rows, _representation(body)
+        # Stream the envelope without copying the full directory a second time.
+        parts = (b'{"projects": {', b", ".join(rows.values()), b"}}")
+        return rows, _page(parts)
 
 
 @lru_cache(maxsize=1)
@@ -713,11 +714,17 @@ _Page = namedtuple("_Page", "parts etag size")
 def _representation(text, custom=None, project=""):
     body = text if isinstance(text, bytes) else text.encode("utf-8")
     parts = _fill_page(custom, project, body) if custom else (body,)
+    # Only the dynamic bytes count against the per-project cache budget.
+    return _page(parts, len(body))
+
+
+def _page(parts, size=None):
     digest = hashlib.blake2b(digest_size=16)
     for part in parts:
         digest.update(part)
-    # Only the dynamic bytes count against the per-project cache budget.
-    return _Page(parts, f'"{digest.hexdigest()}"', len(body))
+    if size is None:
+        size = sum(map(len, parts))
+    return _Page(parts, f'"{digest.hexdigest()}"', size)
 
 
 @lru_cache(maxsize=1)
