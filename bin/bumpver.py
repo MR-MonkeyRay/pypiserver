@@ -2,21 +2,20 @@
 #
 # NEED POSIX (i.e. *Cygwin* on Windows).
 """
-Script to bump, commit and tag new versions.
+Update the package version and date. Only main CI creates release tags.
 
 USAGE:
   bumpver
-  bumpver [-n] [-f] [-c] [-a] [-t <message>]  <new-ver>
+  bumpver [-n] [-f] [-c] [-a] <new-ver>
 
 Without <new-ver> prints version extracted from current file.
 Don't add a 'v' prefix!
 
 OPTIONS:
   -a, --amend       Amend current commit for setting the "chore(ver): ..." msg.
-  -f, --force       Bump (and optionally) commit/tag if version exists/is same.
+  -f, --force       Allow updating the date for the current version.
   -n, --dry-run     Do not write files - just pretend.
-  -c, --commit      Commit afterwardswith a commit-message describing version bump.
-  -t, --tag=<msg>   Adds a signed tag with the given message (commit implied).
+  -c, --commit      Commit the version change afterwards.
 
 
 - Pre-releases: when working on some version
@@ -31,7 +30,7 @@ OPTIONS:
     X.Y.postN.devM      # Developmental release of a post-release
 
 EXAMPLE:
-    bumpver -t 'Mostly model changes' 1.6.2b0
+    bumpver 1.6.2
 
 """
 
@@ -169,31 +168,13 @@ def do_commit(
             exec_cmd(cmd)
 
 
-def do_tag(
-    tag: str, tag_msg: str, dry_run: bool, force: bool
-) -> Generator[str]:
-    cmd = ["git", "tag", tag, "-s", "-m", tag_msg]
-    if force:
-        cmd.append("--force")
-    cmd_str = format_syscmd(cmd)
-    if dry_run:
-        yield "DRYRUN: %s" % cmd_str
-    else:
-        yield "EXEC: %s" % cmd_str
-        exec_cmd(cmd)
-
-
 def bumpver(
     new_ver: str,
     dry_run: bool = False,
     force: bool = False,
     amend: bool = False,
-    tag_name_or_commit: str | None = None,
+    commit: bool = False,
 ) -> Generator[str]:
-    """
-    :param tag_name_or_commit:
-        if true, do `git commit`, if string, also `git tag` with that as msg.
-    """
     if amend:
         ## Restore previous version before extracting it.
         cmd = "git checkout HEAD~ --".split()
@@ -240,12 +221,8 @@ def bumpver(
         yield "...now launching DocTCs..."
         run_testcases()
 
-        if tag_name_or_commit is not None:
+        if commit:
             yield from do_commit(new_ver, old_ver, dry_run, amend, ver_files)
-
-            if isinstance(tag_name_or_commit, str):
-                tag = "v%s" % new_ver
-                yield from do_tag(tag, tag_name_or_commit, dry_run, force)
 
 
 def main(*args: str) -> None:
@@ -257,22 +234,13 @@ def main(*args: str) -> None:
         "Version '%s' must NOT start with `v`!" % new_ver
     )
 
-    commit = opts["--commit"]
-    tag = opts["--tag"]
-    if tag:
-        tag_name_or_commit = tag
-    elif commit:
-        tag_name_or_commit = True
-    else:
-        tag_name_or_commit = None
-
     try:
         for i in bumpver(
             new_ver,
             opts["--dry-run"],
             opts["--force"],
             opts["--amend"],
-            tag_name_or_commit,
+            opts["--commit"],
         ):
             print(i)
     except CmdException as ex:
