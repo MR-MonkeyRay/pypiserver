@@ -4,6 +4,7 @@ import { createCommandDock } from "../components/CommandDock.js";
 import { createPin } from "../components/Shortcuts.js";
 import FileName from "../components/FileName.js";
 import { iconCheck, iconChevronDown, iconCopy, iconDownload, iconFile } from "../components/icons.js";
+import { errorKey } from "../lib/api.js";
 import { appendParts } from "../lib/dom.js";
 import { bytes, day } from "../lib/format.js";
 import { filterFiles, fileTags } from "../lib/file_filters.js";
@@ -171,7 +172,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const counts = document.createElement("span");
   const updatedFactSpan = document.createElement("span");
   factsRow.append(counts);
-  header.append(titleRow, factsRow);
+  const target = document.createElement("strong");
+  target.className = "install-target";
+  header.append(titleRow, target, factsRow);
 
   const toolbar = document.createElement("div");
   toolbar.className = "ver-toolbar";
@@ -392,9 +395,15 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     copyTimer = setTimeout(clearCopy, 1600);
   }
 
+  function translateChoice(item) {
+    const active = item.version === (selectedVer.value || latest);
+    item.choose.textContent = t(active ? "installTarget" : "useVersion", versionLabel(item.version));
+    item.choose.disabled = active;
+  }
+
   function translateStatus(box) {
     const retry = box.querySelector("button");
-    box.firstChild.data = t(retry ? "filesFailed" : "loading");
+    box.firstChild.data = t(box.dataset.message);
     if (retry) retry.textContent = t("retry");
   }
 
@@ -404,8 +413,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     let files;
     try {
       files = await loadFiles(version, signal);
-    } catch {
+    } catch (err) {
       if (signal.aborted) return;
+      box.dataset.message = errorKey(err);
       const retry = document.createElement("button");
       retry.type = "button";
       retry.className = "link-btn";
@@ -464,6 +474,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   function enqueue(item) {
     item.box.className = "ver-files ver-files-status";
+    item.box.dataset.message = "loading";
     item.box.textContent = t("loading");
     pending.add(item);
     if (workers < 3) drain();
@@ -474,6 +485,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     item.head.setAttribute("aria-expanded", String(open));
     item.card.classList.toggle("collapsed", !open);
     if (open) {
+      item.choose = document.createElement("button");
+      item.choose.type = "button";
+      item.choose.className = "link-btn ver-use";
+      translateChoice(item);
+      item.card.append(item.choose);
       item.box = document.createElement("div");
       enqueue(item);
       item.card.appendChild(item.box);
@@ -481,6 +497,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       pending.delete(item);
       item.controller?.abort();
       if (copied && item.box.contains(copied)) clearCopy();
+      item.choose.remove();
       item.box.remove();
       item.box = null;
       item.translateFilters = null;
@@ -515,6 +532,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       setOpen(item, open);
     } else if (action.matches(".ver-copy-link")) {
       copyVersionLink(item);
+    } else if (action.matches(".ver-use")) {
+      setVersionFilter(item.version);
+      verSelect.focus();
     } else if (action.matches(".link-btn")) {
       item.head.focus({ preventScroll: true });
       enqueue(item);
@@ -599,6 +619,8 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   watchEffect(() => {
     crumbAll.textContent = t("backToPackages");
+    const version = selectedVer.value || latest;
+    target.textContent = version ? t("installTarget", versionLabel(version)) : "";
     if (latestBadge.parentNode) {
       const key = cards.get(latest).badgeKey;
       latestBadge.textContent = key === "latest" ? t("latestVersion", latest) : `${t(key)} ${latest}`;
@@ -622,6 +644,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       if (item.verNumber.textContent !== label) item.verNumber.textContent = label;
       item.count.textContent = t("files", item.files);
       if (!item.box) continue;
+      translateChoice(item);
       if (item.box.classList.contains("ver-files-status")) translateStatus(item.box);
       else {
         item.box.querySelectorAll(".btn-dl, .btn-hash").forEach(translateAction);

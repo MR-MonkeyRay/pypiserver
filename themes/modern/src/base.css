@@ -2227,6 +2227,9 @@ body:not([data-project=""]) .in-index {
   .rail-pkg-section { flex: none; height: 350px; }
 }
 
+.install-target { color: var(--accent); overflow-wrap: anywhere; }
+.ver-use { padding: 8px 14px; overflow-wrap: anywhere; }
+.ver-use:disabled { text-decoration: none; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after,
   ::view-transition-group(*),

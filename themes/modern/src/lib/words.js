@@ -1,4 +1,6 @@
 export default {
+  installTarget: ["安装目标 {0}", "安裝目標 {0}", "Install target: {0}"],
+  useVersion: ["使用版本 {0}", "使用版本 {0}", "Use version {0}"],
   site: ["Python 包索引", "Python 套件索引", "Python Package Index"],
   pkgList: ["包列表", "套件清單", "Packages"],
   backToPackages: ["返回包列表", "返回套件清單", "Back to packages"],
