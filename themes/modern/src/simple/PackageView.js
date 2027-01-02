@@ -32,7 +32,7 @@ function createRowRenderer() {
   template.innerHTML = `<div class="file-main">
     <span class="file-icon">${iconFile(15)}</span><a class="file-name-link mono"></a>
   </div><div class="file-actions tabular">
-    <span class="file-stat mono"></span><span class="file-stat mono hide-sm"></span>
+    <span class="file-meta mono"><span></span><span></span></span>
     <button type="button" class="btn-hash mono">${iconCopy(12)}<span></span></button>
     <a class="btn-dl">${iconDownload(17)}</a>
   </div>`;
@@ -40,7 +40,8 @@ function createRowRenderer() {
   return (file) => {
     const row = template.cloneNode(true);
     const link = row.querySelector(".file-name-link");
-    const [size, date, hash, download] = row.lastElementChild.children;
+    const [meta, hash, download] = row.lastElementChild.children;
+    const [size, date] = meta.children;
     link.href = download.href = file.href;
     link.download = download.download = file.name;
     appendParts(link, FileName({ name: file.name }));
