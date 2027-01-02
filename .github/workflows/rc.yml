@@ -17,6 +17,7 @@ on:
 
 jobs:
   new-rc:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       CHANGES_FILE: CHANGES.rst

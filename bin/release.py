@@ -1,4 +1,4 @@
-"""Publish missing release assets and promote the newest stable image."""
+"""Publish a stable main build once per repository and package version."""
 
 import os
 import re
@@ -27,7 +27,7 @@ def _registry_token(registry, repo, auth):
     return "Bearer " + response.json()["token"]
 
 
-def image_exists(registry, repo, tag, auth):
+def image_digest(registry, repo, tag, auth):
     manifest = httpx.get(
         f"https://{registry}/v2/{repo}/manifests/{tag}",
         headers={
@@ -44,24 +44,27 @@ def image_exists(registry, repo, tag, auth):
     if manifest.status_code == 404:
         code = manifest.json()["errors"][0]["code"]
         if code in ("MANIFEST_UNKNOWN", "NAME_UNKNOWN"):
-            return False
+            return None
         if registry == "docker.cnb.cool" and code == "NOT_FOUND":
-            return False
+            return None
     manifest.raise_for_status()
-    return True
+    return manifest.headers["Docker-Content-Digest"]
+
+
+def _version_key(tag):
+    return tuple(map(int, tag[1:].split(".")))
 
 
 def _promote_latest(registry, repo, tag, auth):
     # A retry may run long after a newer release. Compare numeric components,
     # not tag strings (v2.10.0 is newer than v2.9.0).
-    current = tuple(map(int, RELEASE_TAG.fullmatch(tag).groups()))
+    current = _version_key(tag)
     url = httpx.URL(f"https://{registry}/v2/{repo}/tags/list")
     headers = {"Authorization": _registry_token(registry, repo, auth)}
     while True:
         page = httpx.get(url, headers=headers, timeout=30).raise_for_status()
         for other in page.json()["tags"]:
-            match = RELEASE_TAG.fullmatch(other)
-            if match and tuple(map(int, match.groups())) > current:
+            if RELEASE_TAG.fullmatch(other) and _version_key(other) > current:
                 print(f"Skipping latest for {tag}: {other} already exists")
                 return
         if "next" not in page.links:
@@ -130,13 +133,8 @@ def _git(*args):
     return subprocess.check_output(["git", *args], encoding="utf-8").strip()
 
 
-def _release_notes(github, repo, tag, image):
-    ref = f"refs/tags/{tag}"
-    tags = _git("tag", "--list", "v*", "--sort=-version:refname").splitlines()
-    previous = next(
-        (t for t in tags[tags.index(tag) + 1 :] if RELEASE_TAG.fullmatch(t)),
-        None,
-    )
+def _release_notes(github, repo, tag, image, previous):
+    ref = "HEAD"
     revision = ref
     heading = "## Commits"
     if previous:
@@ -166,6 +164,12 @@ def _release_notes(github, repo, tag, image):
 
 
 def publish(api, github, repo, tag, registry, auth):
+    tags = _git("tag", "--list", "v*", "--sort=-version:refname").splitlines()
+    stable = [name for name in tags if RELEASE_TAG.fullmatch(name)]
+    tagged = tag in stable
+    if stable and _version_key(stable[0]) > _version_key(tag):
+        print(f"Skipping {tag}: newer tag {stable[0]} already exists")
+        return
     response = api.get(f"releases/tags/{tag}")
     release = None
     if response.status_code != 404:
@@ -179,19 +183,38 @@ def publish(api, github, repo, tag, registry, auth):
                 raise SystemExit(f"Incomplete release asset: {name}")
             missing.remove(name)
     image = f"{registry}/{repo}:{tag}"
+    digest = image_digest(registry, repo, tag, auth)
+    if not tagged and (release or digest):
+        raise SystemExit(f"Found artifacts without {tag}; check their source")
+    if digest and not missing:
+        if image_digest(registry, repo, "latest", auth) == digest:
+            print(f"Skipping completed release {tag}")
+        else:
+            _promote_latest(registry, repo, tag, auth)
+        return
+
+    head = _git("rev-parse", "HEAD")
+    if tagged and _git("rev-parse", f"refs/tags/{tag}^{{commit}}") != head:
+        raise SystemExit(f"Retry the original main build for incomplete {tag}")
     if release is None:
-        notes = _release_notes(github, repo, tag, image)
-    exists = image_exists(registry, repo, tag, auth)
-    if exists:
-        print(f"Skipping existing image {image}")
-    if not missing:
-        print(f"Skipping existing distributions for {tag}")
+        previous = next((name for name in stable if name != tag), None)
+        notes = _release_notes(github, repo, tag, image, previous)
     with TemporaryDirectory() as dist:
         if missing:
             subprocess.run(["uv", "build", "--out-dir", dist], check=True)
             paths = [Path(dist, name) for name in sorted(missing)]
             subprocess.run(["twine", "check", *paths], check=True)
-        if not exists:
+        # Reserve the exact tested commit before pushing any versioned image.
+        if not tagged:
+            if github:
+                api.post(
+                    "git/refs", json={"ref": f"refs/tags/{tag}", "sha": head}
+                ).raise_for_status()
+            else:
+                api.post(
+                    "git/tags", json={"name": tag, "target": head}
+                ).raise_for_status()
+        if not digest:
             host = "github.com" if github else "cnb.cool"
             subprocess.run(
                 [
@@ -210,6 +233,7 @@ def publish(api, github, repo, tag, registry, auth):
             if release is None:
                 data = {
                     "tag_name": tag,
+                    "target_commitish": head,
                     "name": f"pypiserver {tag[1:]}",
                     "body": notes,
                 }
@@ -227,24 +251,23 @@ def main():
     github = env.get("GITHUB_ACTIONS") == "true"
     if github:
         if (
-            env["GITHUB_EVENT_NAME"] != "push"
-            or env["GITHUB_REF_TYPE"] != "tag"
+            env.get("GITHUB_EVENT_NAME") != "push"
+            or env.get("GITHUB_REF") != "refs/heads/main"
         ):
-            raise SystemExit("Expected a tag push")
-        tag, repo = env["GITHUB_REF_NAME"], env["GITHUB_REPOSITORY"].lower()
+            return
+        repo = env["GITHUB_REPOSITORY"].lower()
         base = f"https://api.github.com/repos/{repo}"
         registry, auth = "ghcr.io", (env["GITHUB_ACTOR"], env["GH_TOKEN"])
     else:
-        if env["CNB_EVENT"] != "tag_push":
-            raise SystemExit("Expected a tag push")
-        tag, repo = env["CNB_BRANCH"], env["CNB_REPO_SLUG_LOWERCASE"]
+        if env.get("CNB_EVENT") != "push" or env.get("CNB_BRANCH") != "main":
+            return
+        repo = env["CNB_REPO_SLUG_LOWERCASE"]
         base = f"https://api.cnb.cool/{repo}/-"
         registry, auth = "docker.cnb.cool", ("cnb", env["CNB_TOKEN"])
+    tag = f"v{version('pypiserver')}"
     if not RELEASE_TAG.fullmatch(tag):
-        print("Skipping non-release tag")
+        print(f"Skipping non-stable package version: {tag}")
         return
-    if tag != f"v{version('pypiserver')}":
-        raise SystemExit("Tag does not match the package version")
     with httpx.Client(
         base_url=base,
         headers={

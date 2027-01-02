@@ -1,5 +1,5 @@
-"**":
-  push:
+$:
+  push: &ci
     - name: CI
       sandbox: true
       docker: &python
@@ -19,9 +19,12 @@
           name: Run tests
           script: sh bin/ci.sh test
 
-"v*.*.*":
-  tag_push:
-    - name: Release
+  pull_request: *ci
+
+main:
+  pull_request: *ci
+  push:
+    - name: CI and release
       docker: *python
       services: [docker]
       lock:
@@ -40,5 +43,5 @@
             else
               git fetch --tags origin
             fi
-        - name: Publish missing distributions and image
+        - name: Publish the main version if incomplete
           script: uv run --locked --group test python bin/release.py

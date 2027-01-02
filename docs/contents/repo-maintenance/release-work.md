@@ -1,14 +1,14 @@
 # Release workflow
 
-Every branch push runs checks and Python tests on [GitHub](https://github.com/MR-MonkeyRay/pypiserver/actions/workflows/ci.yml) and [CNB](https://cnb.cool/mr_monkeyray/pypiserver/-/build/logs). GitHub also tests pull requests, multiple Python versions and the Docker service. Branches do not publish packages or images.
+Branch pushes and pull requests run checks and tests on [GitHub](https://github.com/MR-MonkeyRay/pypiserver/actions/workflows/ci.yml) and [CNB](https://cnb.cool/mr_monkeyray/pypiserver/-/build/logs). GitHub also tests multiple Python versions and the Docker service. Only a push to `main` can publish, and only after all required checks pass. Pushing a tag does not trigger a release.
 
 ## Publish a version
 
-1. Push the changes to `main` on both remotes. Wait for both pipelines to pass on the same commit.
-2. Update `CHANGES.rst`, `pypiserver/__init__.py` and the version and date in `README.md`. Commit and push the version change to both remotes, then check both builds again.
-3. Tag that commit with `v` followed by the exact package version, for example `git tag -a v2.5.1 -m 'Release 2.5.1'`. Push the tag explicitly with `git push origin v2.5.1` and `git push cnb v2.5.1`.
+1. On `develop`, update `CHANGES.rst` and run `uv run --locked --group test python bin/bumpver.py X.Y.Z` with the new stable version. Review the version and date in `pypiserver/__init__.py` and `README.md`.
+2. Commit the changes, push `develop` to both remotes and open a pull request to each `main`. Do not create or push a tag yourself.
+3. Merge after checks pass. Each host independently builds and checks the distributions, creates `vX.Y.Z` on its tested `main` commit, pushes the multi-platform image and publishes the release files using its built-in credentials.
 
-Tag pipelines repeat checks before publishing. A mismatched version fails the release. Both hosts use their built-in job credentials. Enable GitHub Actions and CNB automatic triggers in the repository settings.
+CI skips prereleases and versions older than the newest stable tag. A completed version with both release files, a versioned image and a matching `latest` needs no further builds or writes. To ship more changes, bump the version again.
 
 New releases list the commit subjects and links since the preceding stable `vX.Y.Z` tag, including changes merged from other branches. Untagged version bumps and prereleases do not start a new range. Rerunning a release preserves any edits to its notes.
 
@@ -21,4 +21,4 @@ After uploading the release files, each host updates `latest` to the same multi-
 
 ## Recover a partial release
 
-Rerun the failed tag pipeline without moving the tag. Each host serializes image releases and publishes only missing files and versioned images. A retry can repair `latest` without rebuilding the image, but skips the update if the registry already has a higher stable version. Existing release notes are preserved. Protect version tags from external writes and allow the pipeline to update `latest`.
+Rerun the failed `main` push pipeline on the original commit. Do not move or delete its tag. A different commit cannot supply missing files or images for that tag. Each host serializes releases, preserves existing assets and notes, and can repair `latest` without rebuilding the image. It never promotes an older version over a newer stable image. Protect version tags from external writes while allowing CI to create them.

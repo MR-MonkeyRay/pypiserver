@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: ['**']
-    tags: ['v*.*.*']
   pull_request:
   workflow_dispatch:
 
@@ -72,7 +71,7 @@ jobs:
       - run: uv run --locked --group test pytest docker/test_docker.py
 
   release:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted && github.repository == 'MR-MonkeyRay/pypiserver'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted && github.repository == 'MR-MonkeyRay/pypiserver'
     needs: [check, test-python, test-docker, test-theme]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -98,6 +97,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - run: uv run --locked --group test python bin/release.py
+      - name: Publish the main version if incomplete
+        run: uv run --locked --group test python bin/release.py
         env:
           GH_TOKEN: ${{ github.token }}

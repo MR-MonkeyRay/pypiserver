@@ -29,12 +29,27 @@ def test_publish_missing(monkeypatch, github, existing, has_image):
     }
     uploaded = []
     images = []
+    created = []
+    head = "a" * 40
+    tagged = bool(existing or has_image)
 
     def request(req):
         if req.method == "GET" and req.url.path == "/releases/tags/v1.2.3":
             return httpx.Response(200 if existing else 404, json=record)
         assert req.method == "POST"
+        if req.url.path in ("/git/refs", "/git/tags"):
+            assert not tagged
+            assert req.url.path == ("/git/refs" if github else "/git/tags")
+            assert json.loads(req.content) == (
+                {"ref": "refs/tags/v1.2.3", "sha": head}
+                if github
+                else {"name": "v1.2.3", "target": head}
+            )
+            created.append(head)
+            return httpx.Response(201)
         if req.url.path == "/releases" and not existing:
+            assert tagged or created == [head]
+            assert json.loads(req.content)["target_commitish"] == head
             notes = json.loads(req.content)["body"]
             assert "Container image: `registry/owner/repo:v1.2.3`" in notes
             assert "## Commits since v1.2.2" in notes
@@ -81,17 +96,24 @@ def test_publish_missing(monkeypatch, github, existing, has_image):
             images.append(command)
 
     def history(*args):
-        assert not existing, "A retry must preserve edited notes"
         if args[0] == "tag":
-            return "v1.2.4\nv1.2.3\nv1.2.3-rc1\nv1.2.2"
+            return ("v1.2.3\n" if tagged else "") + "v1.2.3-rc1\nv1.2.2"
+        if args[0] == "rev-parse" and args[1] in (
+            "HEAD",
+            "refs/tags/v1.2.3^{commit}",
+        ):
+            return head
+        assert not existing, "A retry must preserve edited notes"
         if args[0] in ("merge-base", "rev-parse"):
             return "b" * 40
-        assert "refs/tags/v1.2.2..refs/tags/v1.2.3" in args
+        assert "refs/tags/v1.2.2..HEAD" in args
         return "a" * 40 + " fix: correct filenames"
 
     monkeypatch.setattr(release, "_git", history)
     monkeypatch.setattr(release.subprocess, "run", run)
-    monkeypatch.setattr(release, "image_exists", lambda *args: has_image)
+    monkeypatch.setattr(
+        release, "image_digest", lambda *args: "digest" if has_image else None
+    )
     monkeypatch.setattr(httpx, "put", lambda *a, **kw: httpx.Response(200))
     monkeypatch.setattr(httpx, "get", registry_get)
     with httpx.Client(
@@ -99,6 +121,10 @@ def test_publish_missing(monkeypatch, github, existing, has_image):
     ) as api:
         release.publish(api, github, "owner/repo", "v1.2.3", "registry", None)
     assert sorted(uploaded) == sorted(files[existing:])
+    assert created == ([] if tagged else [head])
+    if existing == 2 and has_image:
+        assert not images
+        return
     assert images.pop() == [
         "docker",
         "buildx",
@@ -172,25 +198,80 @@ def test_registry_listing_failure_does_not_move_latest(monkeypatch, status):
 
 def test_rewritten_history_uses_equivalent_release_tree(monkeypatch):
     def history(*args):
-        if args[0] == "tag":
-            return "v2.6.1\nv2.5.2"
         if args[0] == "merge-base":
             return "ancestor"
         if args[0] == "rev-parse":
             return "tree" if args[1].endswith("^{tree}") else "old"
         if "--first-parent" in args:
             return "other current\ntree rewritten"
-        assert "rewritten..refs/tags/v2.6.1" in args
+        assert "rewritten..HEAD" in args
         return "abcdef123456 fix: [link](url)\n12345678 feat: 多语言"
 
     monkeypatch.setattr(release, "_git", history)
-    notes = release._release_notes(True, "owner/repo", "v2.6.1", "image")
+    notes = release._release_notes(
+        True, "owner/repo", "v2.6.1", "image", "v2.5.2"
+    )
     assert r"fix: \[link\](url)" in notes
     assert "feat: 多语言" in notes
     assert notes.count("/commit/") == 2
 
 
-def test_incomplete_github_asset():
+def test_skip_older_main_build(monkeypatch):
+    monkeypatch.setattr(release, "_git", lambda *args: "v2.10.0\nv2.9.0")
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda req: pytest.fail("published older version")
+        )
+    ) as api:
+        release.publish(api, True, "owner/repo", "v2.9.0", "ghcr.io", None)
+
+
+def test_incomplete_release_cannot_mix_commits(monkeypatch):
+    def history(*args):
+        if args[0] == "tag":
+            return "v1.2.3"
+        return "new" if args[1] == "HEAD" else "original"
+
+    monkeypatch.setattr(release, "_git", history)
+    monkeypatch.setattr(release, "image_digest", lambda *args: None)
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(404)),
+            base_url="https://api.github.com",
+        ) as api,
+        pytest.raises(SystemExit, match="original main build"),
+    ):
+        release.publish(api, True, "owner/repo", "v1.2.3", "ghcr.io", None)
+
+
+def test_repair_latest_without_rebuilding(monkeypatch):
+    monkeypatch.setattr(release, "_git", lambda *args: "v1.2.3")
+    monkeypatch.setattr(
+        release, "image_digest", lambda registry, repo, tag, auth: tag
+    )
+    promoted = []
+    monkeypatch.setattr(
+        release, "_promote_latest", lambda *args: promoted.append(args[2])
+    )
+    assets = [
+        {"name": f"pypiserver-1.2.3{suffix}", "size": 42, "state": "uploaded"}
+        for suffix in (".tar.gz", "-py3-none-any.whl")
+    ]
+
+    def request(req):
+        assert req.method == "GET"
+        return httpx.Response(200, json={"assets": assets})
+
+    with httpx.Client(
+        transport=httpx.MockTransport(request),
+        base_url="https://api.github.com",
+    ) as api:
+        release.publish(api, True, "owner/repo", "v1.2.3", "ghcr.io", None)
+    assert promoted == ["v1.2.3"]
+
+
+def test_incomplete_github_asset(monkeypatch):
+    monkeypatch.setattr(release, "_git", lambda *args: "v1.2.3")
     asset = {"name": "pypiserver-1.2.3.tar.gz", "state": "starter", "size": 0}
     transport = httpx.MockTransport(
         lambda req: httpx.Response(200, json={"assets": [asset]})
@@ -203,30 +284,44 @@ def test_incomplete_github_asset():
 
 
 @pytest.mark.parametrize("github", [True, False])
-@pytest.mark.parametrize("tag", ["v0.0.0", "v1.2.3-rc", "v1.2.3;echo"])
-def test_invalid_tags_do_not_publish(monkeypatch, github, tag):
+@pytest.mark.parametrize(
+    "event,branch,version,expected",
+    [
+        ("push", "main", "2.6.4", ["v2.6.4"]),
+        ("push", "develop", "2.6.4", []),
+        ("push", "feature/main", "2.6.4", []),
+        ("pull_request", "main", "2.6.4", []),
+        ("workflow_dispatch", "main", "2.6.4", []),
+        ("tag_push", "v2.6.4", "2.6.4", []),
+        ("push", "main", "2.6.4rc1", []),
+    ],
+)
+def test_only_stable_main_push_publishes(
+    monkeypatch, github, event, branch, version, expected
+):
+    ref = f"refs/heads/{branch}"
+    if github and event == "tag_push":
+        event, ref = "push", f"refs/tags/{branch}"
     for key, value in {
         "GITHUB_ACTIONS": str(github).lower(),
-        "GITHUB_EVENT_NAME": "push",
-        "GITHUB_REF_TYPE": "tag",
-        "GITHUB_REF_NAME": tag,
+        "GITHUB_EVENT_NAME": event,
+        "GITHUB_REF": ref,
         "GITHUB_REPOSITORY": "owner/repo",
         "GITHUB_ACTOR": "owner",
         "GH_TOKEN": "test",
-        "CNB_EVENT": "tag_push",
-        "CNB_BRANCH": tag,
+        "CNB_EVENT": event,
+        "CNB_BRANCH": branch,
         "CNB_REPO_SLUG_LOWERCASE": "owner/repo",
         "CNB_TOKEN": "test",
     }.items():
         monkeypatch.setenv(key, value)
+    published = []
+    monkeypatch.setattr(release, "version", lambda package: version)
     monkeypatch.setattr(
-        release, "publish", lambda *args: pytest.fail("published")
+        release, "publish", lambda *args: published.append(args[3])
     )
-    if tag == "v0.0.0":
-        with pytest.raises(SystemExit, match="does not match"):
-            release.main()
-    else:
-        release.main()
+    release.main()
+    assert published == expected
 
 
 @pytest.mark.parametrize(
@@ -243,7 +338,7 @@ def test_missing_manifest(monkeypatch, registry, code):
         )
 
     monkeypatch.setattr(httpx, "get", get)
-    assert not release.image_exists(registry, "owner/repo", "v1.2.3", None)
+    assert release.image_digest(registry, "owner/repo", "v1.2.3", None) is None
 
 
 @pytest.mark.parametrize("status", [401, 403, 429, 500])
@@ -256,4 +351,4 @@ def test_registry_failure_is_not_a_missing_image(monkeypatch, status):
 
     monkeypatch.setattr(httpx, "get", get)
     with pytest.raises(httpx.HTTPStatusError):
-        release.image_exists("ghcr.io", "owner/repo", "v1.2.3", None)
+        release.image_digest("ghcr.io", "owner/repo", "v1.2.3", None)
