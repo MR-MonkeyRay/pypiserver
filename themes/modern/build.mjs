@@ -1,7 +1,7 @@
 /* Zero-dependency deterministic builder for welcome.html, simple.html, and LICENSES.txt.
    Runs identically across Node >= 18 without external npm packages. */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { gzipSync } from "node:zlib";
@@ -12,94 +12,43 @@ const checking = process.argv.includes("--check");
 const read = (...parts) => readFileSync(join(root, ...parts), "utf8");
 
 const pages = {
-  welcome: { title: "Python 包索引", budget: 120 },
-  simple: { title: "{{PROJECT}} Python 包索引", budget: 140 },
+  welcome: { title: "Python 包索引", budget: 120, gzipBudget: 36 },
+  simple: { title: "{{PROJECT}} Python 包索引", budget: 140, gzipBudget: 45 },
 };
 
 /* ---------- Deterministic Local ES Module Bundler ---------- */
-function modVarName(absPath) {
-  const rel = relative(srcRoot, absPath).replace(/\\/g, "/").replace(/\.js$/, "");
-  return "__m_" + rel.replace(/[^a-zA-Z0-9_]/g, "_");
-}
-
-function bundleModules(entryAbs) {
-  const visited = new Set();
-  const ordered = [];
-
-  function walk(fileAbs) {
-    if (visited.has(fileAbs)) return;
-    visited.add(fileAbs);
-    const code = readFileSync(fileAbs, "utf8");
-    const importRe = /^\s*import\s+([\s\S]+?)\s+from\s+["'](\.[^"']+)["'];?\s*$/gm;
-    let m;
-    while ((m = importRe.exec(code)) !== null) {
-      const depAbs = resolve(dirname(fileAbs), m[2]);
-      walk(depAbs);
-    }
-    ordered.push(fileAbs);
-  }
-
-  walk(entryAbs);
-
+// The theme uses static imports and immutable exports only. Keep private
+// names inside their modules while sharing named bindings without getters.
+function bundleModules(entry) {
+  const seen = new Map();
   const chunks = [];
-  for (const fileAbs of ordered) {
-    const varName = modVarName(fileAbs);
-    let code = readFileSync(fileAbs, "utf8");
-    const exportsList = [];
-
-    // Transform static relative imports
-    code = code.replace(/^\s*import\s+([\s\S]+?)\s+from\s+["'](\.[^"']+)["'];?\s*$/gm, (_, spec, rel) => {
-      const depVar = modVarName(resolve(dirname(fileAbs), rel));
-      const trimmed = spec.trim();
-      if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-        const bindings = trimmed
-          .slice(1, -1)
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .map((part) => {
-            const asMatch = part.match(/^(\w+)\s+as\s+(\w+)$/);
-            return asMatch ? `${asMatch[1]}: ${asMatch[2]}` : part;
-          })
-          .join(", ");
-        return `const { ${bindings} } = ${depVar};`;
-      }
-      return `const ${trimmed} = ${depVar}.default;`;
+  const bindings = new Set();
+  function walk(file, defaultName) {
+    if (seen.has(file)) return seen.get(file);
+    const names = [];
+    let code = readFileSync(file, "utf8");
+    code = code.replace(/^import\s+([\s\S]+?)\s+from\s+"(\.[^"]+)";$/gm, (_, spec, path) => {
+      const list = spec.startsWith("{") ? spec.slice(1, -1).split(",").map(v => v.trim()).filter(Boolean) : [spec];
+      const exports = walk(resolve(dirname(file), path), spec.startsWith("{") ? null : spec);
+      for (const name of list) if (!exports.includes(name)) throw Error(`Missing import ${name} from ${path}`);
+      return "";
     });
-
-    // Transform exports
-    code = code.replace(/^\s*export\s+default\s+function\s+(\w+)/gm, (_, fnName) => {
-      exportsList.push(`default: () => ${fnName}`);
-      return `function ${fnName}`;
+    code = code.replace(/^export default (?!function )/gm, () => {
+      if (!defaultName) throw Error(`Missing default import for ${file}`);
+      return `export const ${defaultName} = `;
     });
-    code = code.replace(/^\s*export\s+default\s+/gm, () => {
-      exportsList.push("default: () => __default_export");
-      return "const __default_export = ";
+    code = code.replace(/^export (?:default )?((?:async )?function|const) (\w+)/gm, (_, kind, name) => {
+      if (bindings.has(name)) throw Error(`Duplicate theme export ${name}`);
+      bindings.add(name);
+      names.push(name);
+      return `${kind} ${name}`;
     });
-    code = code.replace(/^\s*export\s+(?:async\s+)?function\s+(\w+)/gm, (full, fnName) => {
-      exportsList.push(`${fnName}: () => ${fnName}`);
-      return full.replace(/^\s*export\s+/, "");
-    });
-    code = code.replace(/^\s*export\s+(const|let|var)\s+([a-zA-Z_$][\w$]*)/gm, (_, kind, id) => {
-      exportsList.push(`${id}: () => ${id}`);
-      return `${kind} ${id}`;
-    });
-
-    const getters = exportsList
-      .map((item) => {
-        const [k, fn] = item.split(": () => ");
-        return `get ${k}(){return ${fn};}`;
-      })
-      .join(",");
-
-    const isEntry = fileAbs === entryAbs;
-    if (isEntry && !exportsList.length) {
-      chunks.push(`(()=>{${code}\n})();`);
-    } else {
-      chunks.push(`const ${varName}=(()=>{${code}\nreturn {${getters}};})();`);
-    }
+    seen.set(file, names);
+    const exports = `{${names.join(",")}}`;
+    chunks.push(names.length ? `const ${exports}=(()=>{${code}\nreturn ${exports};})();` : code);
+    return names;
   }
-
+  walk(entry);
   return `(function(){"use strict";${chunks.join("\n")}})();`;
 }
 
@@ -391,7 +340,7 @@ const bannedWords = [
 for (const page of Object.keys(pages)) {
   const rawBundle = bundleModules(join(srcRoot, page, "main.js"));
   const script = quoteScript(rawBundle);
-  const { title, budget } = pages[page];
+  const { title, budget, gzipBudget } = pages[page];
   const bodyHtml = read("src", page, "body.html");
   const text = `${read("src/head.html").replace("%TITLE%", () => title).replace("%STYLE%", () => style)}${bodyHtml}<script>${script}</script>\n<i id="end"></i>\n</body>\n</html>\n`;
 
@@ -408,7 +357,9 @@ for (const page of Object.keys(pages)) {
   }
   const size = Buffer.byteLength(text) / 1024;
   if (size > budget) problems.push(`${page}: ${size.toFixed(1)} KB exceeds ${budget} KB budget`);
-  console.log(`${page}.html ${size.toFixed(1)} KB, gzip ${(gzipSync(text).length / 1024).toFixed(1)} KB`);
+  const gzip = gzipSync(text).length / 1024;
+  if (gzip > gzipBudget) problems.push(`${page}: gzip exceeds ${gzipBudget} KiB`);
+  console.log(`${page}.html ${size.toFixed(1)} KiB, gzip ${gzip.toFixed(1)} KiB`);
   save(`${page}.html`, text);
 }
 
