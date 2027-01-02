@@ -1,6 +1,5 @@
 import { node } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
-import { untrusted } from "../lib/site.js";
 import { say } from "../lib/say.js";
 import { ref, watchEffect } from "../lib/state.js";
 import { copyText } from "./clipboard.js";
@@ -74,11 +73,7 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
     }
   });
 
-  const sources = node("details", "cmd-sources");
-  const summary = node("summary");
-  const note = node("span");
-  sources.append(summary, note);
-  root.append(tabs, pre, copyBtn, manual, sources);
+  root.append(tabs, pre, copyBtn, manual);
 
   const renderCommandTokens = (cmd) => {
     pre.textContent = "";
@@ -108,8 +103,6 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
     tabs.setAttribute("aria-label", t("tools"));
     const tool = activeTool.value;
     tabs.dataset.active = tool;
-    summary.textContent = t(untrusted ? "httpIndex" : "indexPolicy");
-    note.textContent = t(tool === "pip" ? "pipPolicy" : "uvPolicy");
     btnPip.classList.toggle("on", tool === "pip");
     btnPip.setAttribute("aria-pressed", String(tool === "pip"));
     btnUv.classList.toggle("on", tool === "uv");
