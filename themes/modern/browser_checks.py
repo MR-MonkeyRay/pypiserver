@@ -249,8 +249,17 @@ def test_file_filters_and_shared_links(page):
     expect(page.locator(".file-row")).to_have_count(50)
     page.locator(".ver-files .release-pages button").last.click()
     expect(page.locator(".file-row")).to_have_count(12)
-    page.locator(".file-filter-toolbar summary").click()
-    page.locator('[data-filter="abi"]').select_option("cp313t")
+    toggle = page.get_by_role("button", name="Advanced filters")
+    basic = page.locator(".file-filter-name, .file-filter-reset")
+    positions = "els => els.map(el => [el.offsetLeft, el.offsetTop])"
+    before = basic.evaluate_all(positions)
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    assert basic.evaluate_all(positions) == before
+    abi = page.locator('[data-filter="abi"]')
+    platform = page.locator('[data-filter="platform"]')
+    assert abi.bounding_box()["y"] == platform.bounding_box()["y"]
+    abi.select_option("cp313t")
     expect(page.locator(".file-row")).to_have_count(1)
     page.locator(".file-meta").click()
     info = page.locator(".file-info")

@@ -120,16 +120,22 @@ function createFileFilters(files, tags, state, onChange) {
   name.className = "file-filter-name";
   name.value = state.name || "";
   name.addEventListener("input", () => onChange({ ...state, name: name.value }, true));
-  wrap.appendChild(name);
+  const basic = node("div", "file-filter-fields");
+  basic.append(name);
+  wrap.append(basic);
   const selects = [];
-  const advanced = node("details");
-  const summary = node("summary");
-  advanced.append(summary);
+  const advanced = node("div", "file-filter-fields");
+  const toggle = node("button", "link-btn file-filter-toggle");
+  const setOpen = (open) => {
+    advanced.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  toggle.onclick = () => setOpen(advanced.hidden);
   for (const [key, labelKey] of filterSelects) {
     const values = [...new Set(tags.flatMap(tag => tag[key] ?? tag.platforms.map(p => p[key])))].sort();
     if (values.length < 2 && !state[key]) continue;
     if (state[key] && !values.includes(state[key])) values.push(state[key]);
-    const select = node("select", "file-filter-select mono");
+    const select = node("select", "file-filter-select");
     select.dataset.filter = key;
     const all = node("option");
     all.value = "";
@@ -142,12 +148,12 @@ function createFileFilters(files, tags, state, onChange) {
     }
     select.value = state[key] || "";
     select.addEventListener("change", () => onChange({ ...state, [key]: select.value }));
-    (key === "abi" || key === "platform" ? advanced : wrap).appendChild(select);
+    (key === "abi" || key === "platform" ? advanced : basic).appendChild(select);
     selects.push([select, labelKey]);
   }
   const universal = node("input");
   universal.type = "checkbox";
-  advanced.open = Boolean(state.universal || state.platform || state.abi);
+  setOpen(Boolean(state.universal || state.platform || state.abi));
   universal.checked = Boolean(state.universal);
   universal.addEventListener("change", () => onChange({ ...state, universal: universal.checked }));
   const text = node("span");
@@ -156,13 +162,12 @@ function createFileFilters(files, tags, state, onChange) {
     label.append(universal, text);
     advanced.append(label);
   }
-  if (advanced.childElementCount > 1) wrap.append(advanced);
   const reset = node("button", "btn-ghost file-filter-reset");
   reset.addEventListener("click", () => onChange({}));
-  wrap.appendChild(reset);
   const count = node("span", "file-filter-count tabular");
   count.setAttribute("role", "status");
-  wrap.appendChild(count);
+  if (advanced.childElementCount) wrap.append(toggle, reset, count, advanced);
+  else wrap.append(reset, count);
   return {
     wrap,
     set(next) {
@@ -172,7 +177,7 @@ function createFileFilters(files, tags, state, onChange) {
       for (const [select] of selects) select.value = state[select.dataset.filter] || "";
     },
     translate(total, matched) {
-      summary.textContent = t("advancedFiles");
+      toggle.textContent = t("advancedFiles");
       text.textContent = t("includeUniversal");
       name.placeholder = t("fileNameFilter");
       name.setAttribute("aria-label", t("fileNameFilter"));
