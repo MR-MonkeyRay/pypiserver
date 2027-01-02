@@ -1,0 +1,174 @@
+"""Optional Playwright checks against a real, isolated modern repository."""
+
+import os
+from threading import Thread
+from wsgiref.simple_server import make_server
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+from pypiserver import app
+
+
+@pytest.fixture(scope="module")
+def repository(tmp_path_factory):
+    root = tmp_path_factory.mktemp("modern")
+    for i in range(1001):
+        (root / f"long_company_processing_library_{i:04}-1.0.zip").touch()
+    for i in range(1, 42):
+        (root / f"demo-{i}.zip").write_bytes(b"archive")
+    (root / "demo-41.zip.yanked").write_text("missing dependency")
+    for i in range(60):
+        (root / f"demo-40-cp311-abi3-linux_{i}.whl").touch()
+    (root / "demo-40-cp313-cp313t-musllinux_1_2_x86_64.whl").touch()
+    (root / "demo-1.0-3-py3-none-any.whl").touch()
+    (root / "signed-1.zip.asc").touch()
+    application = app(
+        roots=[root],
+        theme="modern",
+        backend_arg="cached-dir",
+        disable_fallback=True,
+    )
+    with make_server("127.0.0.1", 0, application) as server:
+        thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+            application._pypiserver_config.backend.backend.cache_manager.close()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as playwright:
+        with playwright.chromium.launch(
+            executable_path=os.getenv("TEST_CHROME")
+        ) as chromium:
+            yield chromium
+
+
+@pytest.fixture
+def page(browser, repository):
+    with browser.new_context(
+        base_url=repository,
+        locale="en",
+        reduced_motion="reduce",
+        permissions=["clipboard-read", "clipboard-write"],
+    ) as context:
+        tab = context.new_page()
+        errors = []
+        tab.on("pageerror", lambda error: errors.append(str(error)))
+        tab.on(
+            "console",
+            lambda msg: (
+                errors.append(msg.text) if msg.type == "error" else None
+            ),
+        )
+        yield tab
+        assert not errors
+
+
+def test_directory_navigation(page):
+    requests = []
+    page.on("request", lambda req: requests.append(req.url.split("/")[-1]))
+    page.goto("/simple/")
+    expect(page.locator("tbody .badge-ver")).to_have_count(100)
+    assert "projects.json" not in requests
+    assert any("limit=100" in path for path in requests)
+    search = page.locator(".rail-search-input")
+    search.fill("company")
+    number = page.locator(".page-number").first
+    number.fill("3")
+    number.press("Enter")
+    search.fill("Company ")
+    assert "page=3" in page.url
+    link = page.locator(".pkg-name-link").nth(36)
+    link.click()
+    expect(page.locator(".file-row")).to_have_count(1)
+    page.go_back()
+    expect(number).to_have_value("3")
+    expect(link).to_be_in_viewport()
+    search.fill("demo==1.0")
+    search.press("Enter")
+    expect(page.locator(".cmd-code")).to_contain_text("demo==1.0")
+    expect(page.locator(".file-name-link")).to_contain_text("1.0-3")
+    page.locator(".breadcrumb a").click()
+    expect(page.locator("tbody tr")).to_have_count(100)
+
+
+def test_pin_download_and_unavailable_release(page):
+    page.goto("/simple/demo/")
+    expect(page.locator(".ver-card")).to_have_count(20)
+    older = page.locator('[data-version="39"]')
+    older.locator(".ver-card-head").click()
+    expect(page.locator(".cmd-code")).to_contain_text("demo==40")
+    older.locator(".ver-use").click()
+    page.locator(".cmd-copy-btn").click()
+    expect(page.locator(".cmd-copy-btn")).to_have_text("Copied")
+    assert page.evaluate("navigator.clipboard.readText()").endswith("demo==39")
+    with page.expect_download() as info:
+        older.locator(".file-name-link").click()
+    assert info.value.path().read_bytes() == b"archive"
+    page.goto("/simple/demo/#41")
+    expect(page.locator(".file-yanked")).to_contain_text("missing dependency")
+    expect(page.locator(".cmd-dock")).to_be_hidden()
+    page.goto("/simple/signed/")
+    expect(page.locator(".install-target")).to_contain_text("Signatures only")
+    expect(page.locator(".cmd-dock")).to_be_hidden()
+
+
+def test_file_filters_and_shared_links(page):
+    page.goto("/simple/demo/#40")
+    expect(page.locator(".file-row")).to_have_count(50)
+    page.locator(".ver-files .release-pages button").last.click()
+    expect(page.locator(".file-row")).to_have_count(12)
+    page.locator(".file-filter-toolbar summary").click()
+    page.locator('[data-filter="abi"]').select_option("cp313t")
+    expect(page.locator(".file-row")).to_have_count(1)
+    page.locator(".file-details").click()
+    expect(page.locator(".file-info")).to_contain_text("musllinux")
+    page.locator(".ver-copy-link:visible").click()
+    expect(page.locator(".ver-copy-link:visible")).to_have_text("Copied")
+    shared = page.evaluate("navigator.clipboard.readText()")
+    page.goto("/")
+    page.goto(shared)
+    expect(page.locator('[data-filter="abi"]')).to_have_value("cp313t")
+    page.locator(".file-filter-reset").click()
+    expect(page.locator(".file-row")).to_have_count(50)
+    page.go_back()
+    expect(page.locator(".file-row")).to_have_count(1)
+
+
+def test_narrow_focus_and_appearance(page):
+    page.set_viewport_size({"width": 320, "height": 650})
+    page.goto("/")
+    link = page.locator(".pkg-name-link").first
+    link.focus()
+    page.keyboard.press("Control+k")
+    expect(page.locator(".rail-search-input")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(link).to_be_focused()
+    assert link.evaluate("a => a.getBoundingClientRect().right <= innerWidth")
+    page.locator(".mobile-menu-btn").click()
+    page.locator(".util-icon-btn").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.get_by_role("button", name="Use system").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    page.emulate_media(color_scheme="dark")
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+
+
+def test_plain_directory_and_files(browser, repository):
+    with browser.new_context(
+        java_script_enabled=False, base_url=repository
+    ) as context:
+        page = context.new_page()
+        page.goto("/simple/")
+        page.get_by_text("All projects").click()
+        page.mouse.wheel(0, 100000)
+        expect(page.locator("a").last).to_be_in_viewport()
+        page.goto("/simple/demo/")
+        page.get_by_text("All files").click()
+        expect(page.locator("a")).to_have_count(103)
