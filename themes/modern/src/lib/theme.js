@@ -16,13 +16,10 @@ function readSaved() {
   return null;
 }
 
-function detectEffective() {
-  const saved = readSaved();
-  if (saved) return saved;
-  return mql?.matches ? "dark" : "light";
-}
-
-export const effectiveTheme = ref(detectEffective());
+const systemTheme = () => mql?.matches ? "dark" : "light";
+const saved = readSaved();
+export const automatic = ref(!saved);
+export const effectiveTheme = ref(saved || systemTheme());
 
 function syncDom(theme) {
   const root = globalThis.document?.documentElement;
@@ -33,7 +30,7 @@ syncDom(effectiveTheme.value);
 
 if (mql?.addEventListener) {
   mql.addEventListener("change", (e) => {
-    if (!readSaved()) {
+    if (automatic.value) {
       const next = e.matches ? "dark" : "light";
       effectiveTheme.value = next;
       syncDom(next);
@@ -41,13 +38,15 @@ if (mql?.addEventListener) {
   });
 }
 
-export function toggleAdaptiveTheme(originEl) {
-  const next = effectiveTheme.value === "dark" ? "light" : "dark";
+export function toggleAdaptiveTheme(originEl, follow = false) {
+  const next = follow ? systemTheme() : effectiveTheme.value === "dark" ? "light" : "dark";
   const apply = () => {
+    automatic.value = follow;
     effectiveTheme.value = next;
     syncDom(next);
     try {
-      localStorage.setItem("theme", next);
+      if (follow) localStorage.removeItem("theme");
+      else localStorage.setItem("theme", next);
     } catch {}
   };
 

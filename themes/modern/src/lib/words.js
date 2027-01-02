@@ -1,4 +1,5 @@
 export default {
+  systemTheme: ["跟随系统", "跟隨系統", "Use system"],
   sidebar: ["索引侧栏", "索引側欄", "Index sidebar"],
   shortcuts: ["收藏与最近浏览", "收藏與最近瀏覽", "Favorites and recently viewed"],
   pagesTop: ["包列表顶部分页", "套件清單頂部分頁", "Package pages above the table"],
