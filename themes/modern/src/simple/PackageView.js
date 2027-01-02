@@ -397,69 +397,55 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   if (newest) factsRow.append(updatedFactSpan);
   mainContent.append(crumb, header, dock, toolbar, noMatches, stack);
 
-  let manualLink;
-  async function copyVersionLink(item) {
-    const url = publicUrl(loc().href);
-    url.hash = releaseHash(item.version, filters);
-    const ok = await copyText(url.href);
-    if (!item.link.isConnected || item.card.hidden) return;
-    manualLink?.remove();
-    manualLink = null;
-    clearTimeout(item.linkTimer);
-    if (!ok) {
-      item.link.innerHTML = iconCopy(15);
-      manualLink = document.createElement("label");
-      manualLink.className = "ver-link-manual";
-      const input = document.createElement("input");
-      input.className = "mono";
-      input.readOnly = true;
-      input.value = url.href;
-      manualLink.append(t("copyLinkFailed"), input);
-      item.link.parentNode.after(manualLink);
-      input.focus();
-      input.select();
-      return;
-    }
-    item.link.innerHTML = iconCheck(15);
-    say(t("copiedVersionLink", versionLabel(item.version)));
-    item.linkTimer = setTimeout(() => { item.link.innerHTML = iconCopy(15); }, 1600);
-  }
-
-  let copied = null;
-  let copyTimer;
+  let manual, copied, copyTimer, copyId = 0;
   function clearCopy() {
+    copyId++;
+    manual?.remove();
+    manual = null;
     if (!copied) return;
     clearTimeout(copyTimer);
     copied.classList.remove("copied");
-    copied.innerHTML = `${iconCopy(12)}<span></span>`;
-    translateAction(copied);
+    if (copied.matches(".ver-copy-link")) copied.innerHTML = iconCopy(15);
+    else {
+      copied.innerHTML = iconCopy(12) + "<span></span>";
+      translateAction(copied);
+    }
     copied = null;
   }
 
-  async function copyHash(action) {
-    const ok = await copyText(action.value);
-    if (!action.isConnected) return;
+  async function copy(action, item) {
     clearCopy();
-    const row = action.closest(".file-row");
-    row.querySelector(".hash-manual")?.remove();
+    const id = copyId;
+    const link = action === item.link;
+    let value = action.value;
+    if (link) {
+      const url = publicUrl(loc().href);
+      url.hash = releaseHash(item.version, filters);
+      value = url.href;
+    }
+    const ok = await copyText(value);
+    if (id !== copyId || !action.isConnected || item.card.hidden) return;
     if (!ok) {
-      const label = document.createElement("label");
-      label.className = "hash-manual";
+      manual = document.createElement("label");
+      manual.className = link ? "ver-link-manual" : "hash-manual";
+      manual.dataset.message = link ? "copyLinkFailed" : action.dataset.label ? "manualFile" : "copyFailed";
       const input = document.createElement("input");
       input.className = "mono";
       input.readOnly = true;
-      input.value = action.value;
-      label.dataset.message = action.dataset.label ? "manualFile" : "copyFailed";
-      label.append(t(label.dataset.message), input);
-      row.appendChild(label);
+      input.value = value;
+      const message = t(manual.dataset.message);
+      manual.append(message, input);
+      if (link) action.parentNode.after(manual);
+      else action.closest(".file-row").append(manual);
       input.focus();
       input.select();
+      say(message);
       return;
     }
     copied = action;
     action.classList.add("copied");
-    action.innerHTML = `${iconCheck(12)}<span>${t("copied")}</span>`;
-    say(t("copiedWhat", action.name || t(action.dataset.label)));
+    action.innerHTML = iconCheck(14) + "<span>" + t("copied") + "</span>";
+    say(link ? t("copiedVersionLink", versionLabel(item.version)) : t("copiedWhat", action.name || t(action.dataset.label)));
     copyTimer = setTimeout(clearCopy, 1600);
   }
 
@@ -502,7 +488,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     results.className = "file-filter-results";
     async function render(visible) {
       const current = ++generation;
-      if (copied && results.contains(copied)) clearCopy();
+      if (results.contains(copied || manual || null)) clearCopy();
       results.replaceChildren();
       item.translateFilters = controls && (() => controls.translate(files.length, visible.length));
       item.translateFilters?.();
@@ -528,6 +514,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
         if (files.length > 1 || active) {
           tags ??= files.map(fileTags);
           controls = createFileFilters(files, tags, filters, (next, typing) => {
+            clearCopy();
             filters = next;
             writeHash(typing);
             for (const row of cards.values()) row.filter?.(row === item);
@@ -581,7 +568,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     } else {
       pending.delete(item);
       item.controller?.abort();
-      if (copied && item.box.contains(copied)) clearCopy();
+      if (item.card.contains(copied || manual || null)) clearCopy();
       item.choose.remove();
       item.box.remove();
       item.box = null;
@@ -616,16 +603,14 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
         updateBulkLabel();
       }
       setOpen(item, open);
-    } else if (action.matches(".ver-copy-link")) {
-      copyVersionLink(item);
+    } else if (action.matches(".ver-copy-link, .btn-hash")) {
+      copy(action, item);
     } else if (action.matches(".ver-use")) {
       setVersionFilter(item.version);
       verSelect.focus();
     } else if (action.matches(".ver-files-status .link-btn")) {
       item.head.focus({ preventScroll: true });
       enqueue(item);
-    } else if (action.matches(".btn-hash")) {
-      copyHash(action);
     } else if (action.matches("a[download]")) {
       say(t("downloading", action.download));
     }
@@ -647,6 +632,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   });
 
   function applyFilter(version, preserveOpen = false) {
+    clearCopy();
     let query = search.value.trim().toLowerCase();
     // A shared link or browser history entry takes priority over local filters.
     if (version) {
@@ -726,7 +712,8 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     stableText.textContent = t("stableOnly");
     resetVerBtn.textContent = t("showAllVersions");
     translateFilter();
-    if (manualLink) manualLink.firstChild.data = t("copyLinkFailed");
+    if (manual) manual.firstChild.data = t(manual.dataset.message);
+    if (copied) copied.lastElementChild.textContent = t("copied");
     for (const item of cards.values()) {
       const label = versionLabel(item.version);
       item.card.classList.toggle("is-target", !problem && item.version === version);
@@ -744,7 +731,6 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
         item.box.querySelectorAll(".btn-dl, .btn-hash, .file-details").forEach(translateAction);
         item.translateFilters?.();
         for (const note of item.box.querySelectorAll(".file-yanked")) note.firstChild.data = t("yanked");
-        for (const label of item.box.querySelectorAll(".hash-manual")) label.firstChild.data = t(label.dataset.message);
       }
     }
   });
