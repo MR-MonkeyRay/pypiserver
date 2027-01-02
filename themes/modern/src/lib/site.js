@@ -31,7 +31,7 @@ export function parseSearch(value) {
   const text = value.trim();
   const spec = text.match(/^([\w.-]+)\s*==\s*(v?\d[\w.!+-]*)$/i);
   // The release API includes a wheel's optional build tag in the version key.
-  const wheel = !spec && text.match(/^([\w.]+)-(v?\d[\w.!+]*(?:-\d\w*)?)-[\w.]+-[\w.]+-[\w.]+\.whl$/i);
+  const wheel = !spec && text.match(/^([\w.-]+?)-(v?\d[\w.!+]*(?:-\d\w*)?)-[\w.]+-[\w.]+-[\w.]+\.whl$/i);
   const match = spec || wheel;
   return { key: normal(match ? match[1] : text), version: match?.[2] };
 }

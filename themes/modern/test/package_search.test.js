@@ -14,6 +14,7 @@ const path = "https://repo.test/mount/simple/";
 test("pins and complete wheel names target the exact project and retain the release key", () => {
   assert.deepEqual(links(" Demo.Lib == 2!1.2+cpu "), [`${path}demo-lib/#2!1.2%2Bcpu`]);
   assert.deepEqual(links("demo_lib-2.1rc1-3b-cp311-cp311-manylinux_2_28_x86_64.whl"), [`${path}demo-lib/#2.1rc1-3b`]);
+  assert.deepEqual(links("demo-lib-1.0.0-py3-none-any.whl"), [`${path}demo-lib/#1.0.0`]);
   assert.deepEqual(links("Demo_Lib-1+abc-py2.py3-none-any.whl"), [`${path}demo-lib/#1%2Babc`]);
   assert.deepEqual(links("x-demo==1"), []);
   assert.deepEqual(links("demo_lib-1-py3-any.whl"), []);

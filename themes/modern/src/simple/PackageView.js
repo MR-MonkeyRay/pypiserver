@@ -393,8 +393,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   function readHash() {
     const state = parseHash(loc().hash);
     filters = state.filters;
-    unknown.value = state.version !== "" && !releases.has(state.version);
-    return unknown.value ? "" : state.version;
+    const version = state.version && !releases.has(state.version)
+      ? versions.find(row => row.release === state.version)?.version
+      : state.version;
+    unknown.value = version == null;
+    return version || "";
   }
 
   let typingTimer;

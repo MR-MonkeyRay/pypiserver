@@ -7,7 +7,7 @@ import { bytes } from "../lib/format.js";
 import { language, t } from "../lib/i18n.js";
 import { relativeTime } from "../lib/relative_time.js";
 import { say } from "../lib/say.js";
-import { hist, loc, pageOf, simple } from "../lib/site.js";
+import { hist, loc, pageOf, parseSearch, simple } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
 import MarkedName from "./MarkedName.js";
 import { copyText } from "./clipboard.js";
@@ -208,8 +208,13 @@ export function mountDirectoryView(ctx) {
   watchEffect(() => {
     const value = ctx.query.value;
     if (text === value) return;
+    const before = parseSearch(text);
+    const after = parseSearch(value);
     text = value;
-    if (!returning) navigate(1, offset > 0);
+    if (returning) return;
+    if (before.key === after.key && before.version === after.version) {
+      save(false, directoryUrl(loc().href, text, offset / pageSize + 1), scroller().scrollTop);
+    } else navigate(1, offset > 0);
   });
   const jump = (value) => {
     const page = directoryPage(value, entries.length);
