@@ -11,7 +11,7 @@
 
 | name        | description                                                                                                                                                                                                                                                                                                             |
 | :---------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Version     | 2.6.5                                                                                                                                                                                                                                                                                                                   |
+| Version     | 2.6.6                                                                                                                                                                                                                                                                                                                   |
 | Date:       | 2027-01-02                                                                                                                                                                                                                                                                                                              |
 | Source      | <https://github.com/MR-MonkeyRay/pypiserver>                                                                                                                                                                                                                                                                            |
 | PyPI        | <https://pypi.org/project/pypiserver/>                                                                                                                                                                                                                                                                                  |
@@ -1504,16 +1504,19 @@ configured indexes, while uv normally uses the first index with that package.
 A missing package may also redirect to the upstream index.
 
 Search across releases, or browse 20 at a time. Each open release shows up to
-50 files per page. Filter by filename, format, Python tag, system or CPU. Use
-**Advanced filters** for ABI and platform tags. Tag matches do not guarantee
-compatibility. Copy a version link to share its file filters without passing
-credentials. Click the file row to show or hide the file URL, size, timestamp
-and available hash. Click the filename or download icon to save it. Use
-**Refresh versions and files** to see changes immediately.
+50 files per page. **Filter files** applies to all open releases and any you
+open next. Options come from loaded files. Filter by filename, format, Python
+tag, system, CPU, ABI or platform tag. Collapse the panel to remove individual
+filters, or use **Clear all**. Tag matches do not guarantee compatibility.
+Copy a version link to share its file filters without passing credentials.
+Click the filename or row to show or hide file details. To save the file,
+click the download icon. Use **Refresh versions and files** to see changes
+immediately.
 
-The theme supports Simplified Chinese, Traditional Chinese, English, and light
-and dark modes. Choose **Use system** to resume automatic switching after a
-manual change. To customize a copy of the templates, set
+The theme supports Simplified Chinese, Traditional Chinese and English. Pages
+follow the system color scheme. The light/dark toggle changes only the current
+page until you reload or the system scheme changes. To customize a copy of the
+templates, set
 `window.PYPISERVER_CONFIG` before the bundled script. `logo` accepts a base64
 PNG, JPEG or WebP data URL; `accent` and `darkAccent` accept `#RRGGBB` colors
 for the light and dark themes, respectively.

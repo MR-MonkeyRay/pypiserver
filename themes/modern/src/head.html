@@ -10,11 +10,7 @@
 <script>
   document.documentElement.classList.add("js");
   for (const kind of ["error", "unhandledrejection"]) addEventListener(kind, () => document.documentElement.classList.remove("js"));
-  try {
-    const saved = localStorage.getItem("theme");
-    const sysDark = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
-    document.documentElement.dataset.theme = (saved === "light" || saved === "dark") ? saved : (sysDark ? "dark" : "light");
-  } catch {}
+  document.documentElement.dataset.theme = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 </script>
 <style>%STYLE%</style>
 </head>

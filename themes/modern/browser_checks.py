@@ -114,7 +114,7 @@ def test_directory_navigation(page):
     search.fill("demo==1.0")
     search.press("Enter")
     expect(page.locator(".cmd-code")).to_contain_text("demo==1.0")
-    expect(page.locator(".file-name-link")).to_contain_text("1.0-3")
+    expect(page.locator(".file-name")).to_contain_text("1.0-3")
     page.locator(".breadcrumb a").click()
     expect(page.locator("tbody tr")).to_have_count(100)
 
@@ -180,9 +180,19 @@ def test_pin_download_and_unavailable_release(page):
     page.locator(".cmd-copy-btn").click()
     expect(page.locator(".cmd-copy-btn")).to_have_text("Copied")
     assert page.evaluate("navigator.clipboard.readText()").endswith("demo==39")
+    downloads = []
+    page.on("download", downloads.append)
+    name = older.locator(".file-name")
+    name.click()
+    expect(older.locator(".file-info")).to_be_visible()
+    name.click()
+    expect(older.locator(".file-info")).to_have_count(0)
+    assert not downloads
     with page.expect_download() as info:
-        older.locator(".file-name-link").click()
+        older.locator(".btn-dl").click()
+    assert info.value.suggested_filename == "demo-39.zip"
     assert info.value.path().read_bytes() == b"archive"
+    assert downloads == [info.value]
     expect(older.locator(".file-info")).to_have_count(0)
     page.goto("/simple/demo/#41")
     expect(page.locator(".file-yanked")).to_contain_text("missing dependency")
@@ -208,11 +218,11 @@ def test_release_pin_is_not_a_wheel_build(page):
     expect(page.locator(".cmd-code")).to_contain_text("demo==40")
     open_search("post==1.0-3")
     expect(page.locator(".cmd-code")).to_contain_text("post==1.0.post3")
-    expect(page.locator(".file-name-link")).to_have_text("post-1.0.post3.zip")
+    expect(page.locator(".file-name")).to_have_text("post-1.0.post3.zip")
     open_search("post-1.0-3-py3-none-any.whl")
     expect(page.locator(".install-target")).to_have_text("Install target: 1.0")
     expect(page.locator(".cmd-code")).to_have_text(re.compile(r"post==1\.0$"))
-    expect(page.locator(".file-name-link")).to_have_text(
+    expect(page.locator(".file-name")).to_have_text(
         "post-1.0-3-py3-none-any.whl"
     )
 
@@ -223,7 +233,7 @@ def test_available_source_and_missing_wheel_build(page):
     search = page.locator(".rail-search-input")
     search.fill("mixed==1.0")
     search.press("Enter")
-    expect(page.locator(".file-name-link")).to_have_text("mixed-1.0.zip")
+    expect(page.locator(".file-name")).to_have_text("mixed-1.0.zip")
     expect(page.locator(".cmd-code")).to_have_text(re.compile(r"mixed==1\.0$"))
     page.goto("/simple/mixed/#1.0-3")
     expect(page.locator(".install-target")).to_contain_text("Yanked release")
@@ -249,13 +259,11 @@ def test_file_filters_and_shared_links(page):
     expect(page.locator(".file-row")).to_have_count(50)
     page.locator(".ver-files .release-pages button").last.click()
     expect(page.locator(".file-row")).to_have_count(12)
-    toggle = page.get_by_role("button", name="Advanced filters")
-    basic = page.locator(".file-filter-name, .file-filter-reset")
-    positions = "els => els.map(el => [el.offsetLeft, el.offsetTop])"
-    before = basic.evaluate_all(positions)
+    toggle = page.locator(".file-filter-toggle")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
     toggle.click()
     expect(toggle).to_have_attribute("aria-expanded", "true")
-    assert basic.evaluate_all(positions) == before
+    expect(page.locator(".file-filter-reset")).to_be_hidden()
     abi = page.locator('[data-filter="abi"]')
     platform = page.locator('[data-filter="platform"]')
     assert abi.bounding_box()["y"] == platform.bounding_box()["y"]
@@ -263,7 +271,7 @@ def test_file_filters_and_shared_links(page):
     expect(page.locator(".file-row")).to_have_count(1)
     page.locator(".file-meta").click()
     info = page.locator(".file-info")
-    filename = page.locator(".file-name-link").text_content()
+    filename = page.locator(".file-name").text_content()
     expect(info).to_contain_text("musllinux")
     expect(info).not_to_contain_text(filename)
     expect(info).to_contain_text("0 B · 2024-01-02 00:04:05")
@@ -282,11 +290,89 @@ def test_file_filters_and_shared_links(page):
     shared = page.evaluate("navigator.clipboard.readText()")
     page.goto("/")
     page.goto(shared)
+    expect(page.locator(".file-chip")).to_have_text("ABI: cp313t")
+    toggle = page.locator(".file-filter-toggle")
+    toggle.click()
     expect(page.locator('[data-filter="abi"]')).to_have_value("cp313t")
     page.locator(".file-filter-reset").click()
     expect(page.locator(".file-row")).to_have_count(50)
     page.go_back()
     expect(page.locator(".file-row")).to_have_count(1)
+
+
+def test_shared_filters_follow_lazily_opened_releases(page):
+    reads = []
+
+    def track(request):
+        if request.url.endswith("/files"):
+            reads.append(request.url)
+
+    page.on("request", track)
+    page.goto("/simple/demo/")
+    current = page.locator('[data-version="40"]')
+    older = page.locator('[data-version="39"]')
+    expect(current.locator(".file-row")).to_have_count(50)
+    toggle = page.get_by_role("button", name=re.compile("^Filter files"))
+    toggle.click()
+    page.locator('[data-filter="format"]').select_option("wheel")
+    expect(current.locator(".ver-card-meta")).to_contain_text("61 / 62 files")
+    assert len(reads) == 1
+    older.locator(".ver-card-head").click()
+    expect(older.locator(".ver-card-meta")).to_contain_text("0 / 1 files")
+    expect(older.get_by_text("No matching files")).to_be_visible()
+    page.locator('[data-filter="name"]').fill("cp313")
+    expect(current.locator(".file-row")).to_have_count(1)
+    toggle.click()
+    expect(page.locator(".file-chip")).to_have_count(2)
+    page.locator(".file-chip").filter(has_text="cp313").click()
+    expect(current.locator(".file-row")).to_have_count(50)
+    page.get_by_role("button", name="Clear all").click()
+    expect(older.locator(".file-row")).to_have_count(1)
+    expect(current.locator(".ver-card-meta")).to_contain_text("62 files")
+    expect(page.locator(".file-chip")).to_have_count(0)
+    expect(page.locator(".cmd-code")).to_contain_text("demo==40")
+    assert len(reads) == 2
+
+
+def test_filter_choices_merge_only_open_releases(page):
+    page.goto("/simple/mixed/")
+    expect(page.locator(".file-row")).to_have_count(1)
+    older = page.locator('[data-version="1.0-3"] .ver-card-head')
+    older.click()
+    expect(page.locator(".file-row")).to_have_count(2)
+    page.locator(".file-filter-toggle").click()
+    file_format = page.locator('[data-filter="format"]')
+    expect(file_format).to_be_visible()
+    expect(page.locator('[data-filter="os"]')).to_be_hidden()
+    file_format.select_option("wheel")
+    expect(page.locator(".file-name")).to_have_text(
+        "mixed-1.0-3-py3-none-any.whl"
+    )
+    older.click()
+    expect(file_format).to_have_value("wheel")
+    expect(page.get_by_text("No matching files")).to_be_visible()
+    page.locator(".file-filter-reset").click()
+    expect(page.locator(".file-filter-toggle")).to_be_hidden()
+    expect(page.locator(".file-name")).to_have_text("mixed-1.0.post4.zip")
+
+
+def test_shared_file_filters_on_mobile(page):
+    page.set_viewport_size({"width": 375, "height": 740})
+    page.goto("/simple/company/")
+    expect(page.locator(".file-row")).to_have_count(1)
+    toggle = page.locator(".file-filter-toggle")
+    expect(toggle).to_be_hidden()
+    page.goto("/simple/demo/#40?os=Windows")
+    expect(page.get_by_text("No matching files")).to_be_visible()
+    toggle.click()
+    system = page.locator('[data-filter="os"]')
+    expect(system).to_have_value("Windows")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    system.press("Escape")
+    expect(toggle).to_be_focused()
+    page.locator(".file-chip").click()
+    expect(page.locator(".file-row")).to_have_count(50)
+    expect(page.locator(".file-filter-reset")).to_be_hidden()
 
 
 def test_narrow_focus_and_appearance(page):
@@ -300,12 +386,19 @@ def test_narrow_focus_and_appearance(page):
     expect(link).to_be_focused()
     assert link.evaluate("a => a.getBoundingClientRect().right <= innerWidth")
     page.locator(".mobile-menu-btn").click()
-    page.locator(".util-icon-btn").click()
-    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-    page.get_by_role("button", name="Use system").click()
-    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    root = page.locator("html")
+    expect(root).to_have_attribute("data-theme", "light")
+    page.get_by_role("button", name="Switch to dark theme").click()
+    expect(root).to_have_attribute("data-theme", "dark")
+    expect(page.get_by_role("button", name="Use system")).to_have_count(0)
+    page.reload()
+    expect(root).to_have_attribute("data-theme", "light")
     page.emulate_media(color_scheme="dark")
-    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    expect(root).to_have_attribute("data-theme", "dark")
+    page.goto("/simple/demo/")
+    expect(root).to_have_attribute("data-theme", "dark")
+    page.emulate_media(color_scheme="light")
+    expect(root).to_have_attribute("data-theme", "light")
 
 
 def test_plain_directory_and_files(browser, repository):
