@@ -1,3 +1,4 @@
+import { node } from "../lib/dom.js";
 import { createAppShell } from "../components/AppShell.js";
 import { mountDirectoryView } from "../components/DirectoryView.js";
 import { createCommandDock } from "../components/CommandDock.js";
@@ -8,8 +9,7 @@ import { t } from "../lib/i18n.js";
 import { mountPackageView } from "./PackageView.js";
 
 async function showProject(ctx) {
-  const status = document.createElement("p");
-  status.className = "dir-note";
+  const status = node("p", "dir-note");
   status.setAttribute("role", "status");
   status.textContent = t("loading");
   ctx.mainContent.replaceChildren(status);
@@ -17,12 +17,10 @@ async function showProject(ctx) {
   try {
     data = await loadReleases(project);
   } catch (error) {
-    const retry = document.createElement("button");
-    retry.className = "btn-ghost";
+    const retry = node("button", "btn-ghost");
     retry.textContent = t("retry");
     retry.onclick = () => showProject(ctx);
-    const full = document.createElement("a");
-    full.className = "link-btn";
+    const full = node("a", "link-btn");
     full.href = "?full=1";
     full.textContent = t("fullIndex");
     status.replaceChildren(t(errorKey(error, "releasesFailed")), " ", retry, " ", full);

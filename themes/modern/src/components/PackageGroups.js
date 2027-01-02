@@ -1,4 +1,4 @@
-import { appendParts } from "../lib/dom.js";
+import { appendParts, node } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
 import { groupByInitial, home, pageOf, project } from "../lib/site.js";
 import MarkedName from "./MarkedName.js";
@@ -10,16 +10,14 @@ const anchorKey = `pypi_rail_anchor:${home}`;
 const listLabels = {};
 
 function packageLink(entry, words) {
-  const link = document.createElement("a");
-  link.className = "rail-pkg-link";
+  const link = node("a", "rail-pkg-link");
   if (entry.name === project) {
     link.classList.add("active");
     link.setAttribute("aria-current", "page");
   }
   link.href = pageOf(entry.name);
   link.title = entry.name;
-  const label = document.createElement("span");
-  label.className = "rail-pkg-name";
+  const label = node("span", "rail-pkg-name");
   appendParts(label, MarkedName({ ...entry, words }));
   link.appendChild(label);
   return link;
@@ -30,10 +28,9 @@ function showGroup(group, members, words) {
   const at = words ? -1 : members.findIndex(({ name }) => name === project);
   let start = Math.max(0, Math.min(members.length - batch, at - Math.floor(batch / 2)));
   let end = Math.min(start + batch, members.length);
-  const body = document.createElement("div");
+  const body = node("div");
   const more = (before) => {
-    const button = document.createElement("button");
-    button.className = "group-more";
+    const button = node("button", "group-more");
     button.type = "button";
     button.dataset.direction = before ? "previousPackages" : "morePackages";
     button.textContent = listLabels[button.dataset.direction];
@@ -98,10 +95,9 @@ export function createPackageGroups(list, toggleAll) {
     }
     const frag = document.createDocumentFragment();
     for (const [letter, members] of groupByInitial(entries, descending)) {
-      const group = document.createElement("details");
-      const heading = document.createElement("summary");
-      const count = document.createElement("span");
-      count.className = "rail-group-count tabular";
+      const group = node("details");
+      const heading = node("summary");
+      const count = node("span", "rail-group-count tabular");
       count.textContent = members.length;
       heading.innerHTML = iconChevronDown(12);
       heading.append(letter, count);

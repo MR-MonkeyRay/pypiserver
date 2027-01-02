@@ -1,28 +1,23 @@
+import { node } from "../lib/dom.js";
 import { resolveFooterConfig } from "../lib/site.js";
 import { iconGithub } from "./icons.js";
 
 export function createSiteFooter() {
-  const footer = document.createElement("footer");
-  footer.className = "site-footer";
+  const footer = node("footer", "site-footer");
 
-  const copySpan = document.createElement("span");
-  copySpan.className = "footer-copy";
+  const copySpan = node("span", "footer-copy");
 
-  const meta = document.createElement("div");
-  meta.className = "footer-meta";
+  const meta = node("div", "footer-meta");
 
-  const ghLink = document.createElement("a");
-  ghLink.className = "footer-gh";
+  const ghLink = node("a", "footer-gh");
   ghLink.target = "_blank";
   ghLink.rel = "noopener noreferrer";
   ghLink.innerHTML = `${iconGithub(14)}<span>GitHub</span>`;
 
-  const dot = document.createElement("span");
-  dot.className = "footer-dot";
+  const dot = node("span", "footer-dot");
   dot.textContent = "·";
 
-  const verSpan = document.createElement("span");
-  verSpan.className = "footer-ver mono";
+  const verSpan = node("span", "footer-ver mono");
 
   meta.append(ghLink, dot, verSpan);
   footer.append(copySpan, meta);

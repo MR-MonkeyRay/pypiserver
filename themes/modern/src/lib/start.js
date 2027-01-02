@@ -1,6 +1,7 @@
+import { node } from "./dom.js";
 export function start(boot) {
   const plain = document.getElementById("plain");
-  const stage = document.createElement("div");
+  const stage = node("div");
   stage.id = "app";
   plain.before(stage);
   try {

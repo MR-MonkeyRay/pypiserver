@@ -1,3 +1,4 @@
+import { node } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
 import { untrusted } from "../lib/site.js";
 import { say } from "../lib/say.js";
@@ -18,23 +19,20 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
   const copied = ref(false);
   let copyTimer = null;
 
-  const root = document.createElement("section");
-  root.className = "cmd-dock";
+  const root = node("section", "cmd-dock");
 
-  const tabs = document.createElement("div");
-  tabs.className = "cmd-tabs";
+  const tabs = node("div", "cmd-tabs");
   tabs.setAttribute("role", "group");
 
-  const glider = document.createElement("span");
-  glider.className = "cmd-tab-glider";
+  const glider = node("span", "cmd-tab-glider");
   glider.setAttribute("aria-hidden", "true");
 
-  const btnPip = document.createElement("button");
+  const btnPip = node("button");
   btnPip.type = "button";
   btnPip.className = "cmd-tab";
   btnPip.textContent = "pip";
 
-  const btnUv = document.createElement("button");
+  const btnUv = node("button");
   btnUv.type = "button";
   btnUv.className = "cmd-tab";
   btnUv.textContent = "uv";
@@ -47,20 +45,17 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
   btnUv.addEventListener("click", () => setTool("uv"));
   tabs.append(glider, btnPip, btnUv);
 
-  const pre = document.createElement("pre");
-  pre.className = "cmd-code mono";
+  const pre = node("pre", "cmd-code mono");
   pre.tabIndex = 0;
 
-  const copyBtn = document.createElement("button");
+  const copyBtn = node("button");
   copyBtn.type = "button";
   copyBtn.className = "cmd-copy-btn";
 
-  const manual = document.createElement("label");
-  manual.className = "cmd-manual";
+  const manual = node("label", "cmd-manual");
   manual.hidden = true;
-  const hint = document.createElement("span");
-  const input = document.createElement("input");
-  input.className = "mono";
+  const hint = node("span");
+  const input = node("input", "mono");
   input.readOnly = true;
   input.addEventListener("click", () => input.select());
   manual.append(hint, input);
@@ -85,17 +80,15 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
     }
   });
 
-  const sources = document.createElement("details");
-  sources.className = "cmd-sources";
-  const summary = document.createElement("summary");
-  const note = document.createElement("span");
+  const sources = node("details", "cmd-sources");
+  const summary = node("summary");
+  const note = node("span");
   sources.append(summary, note);
   root.append(tabs, pre, copyBtn, manual, sources);
 
   const renderCommandTokens = (cmd) => {
     pre.textContent = "";
-    const promptSpan = document.createElement("span");
-    promptSpan.className = "cmd-prompt";
+    const promptSpan = node("span", "cmd-prompt");
     promptSpan.textContent = "$";
     pre.appendChild(promptSpan);
 
@@ -106,7 +99,7 @@ export function createCommandDock({ storageKey = "pypi_tool", getChoices }) {
         pre.appendChild(document.createTextNode(part));
         return;
       }
-      const span = document.createElement("span");
+      const span = node("span");
       if (/^https?:\/\//.test(part) || part.includes("==")) {
         span.className = "cmd-hl";
       } else if (part.startsWith("--")) {

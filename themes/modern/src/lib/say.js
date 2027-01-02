@@ -1,9 +1,10 @@
+import { node } from "./dom.js";
 let box = null;
 
 export function say(message) {
   if (!message || typeof document?.createElement !== "function" || !document.body?.appendChild) return;
   if (!box) {
-    box = document.createElement("div");
+    box = node("div");
     box.className = "sr-only";
     box.setAttribute("role", "status");
     box.setAttribute("aria-live", "polite");

@@ -1,3 +1,4 @@
+import { node } from "../lib/dom.js";
 /* Package detail: persistent release headers, file lists only for open versions. */
 import { createCommandDock } from "../components/CommandDock.js";
 import { createPin } from "../components/Shortcuts.js";
@@ -26,43 +27,33 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const expanded = new Set(initial ? [initial] : []);
   const { copy, clearCopy, clearIfInside, translateCopy } = releaseCopy();
 
-  const crumb = document.createElement("nav");
-  crumb.className = "breadcrumb";
-  const crumbAll = document.createElement("a");
+  const crumb = node("nav", "breadcrumb");
+  const crumbAll = node("a");
   crumbAll.href = simple;
   crumb.appendChild(crumbAll);
 
-  const header = document.createElement("header");
-  header.className = "pkg-header";
-  const titleRow = document.createElement("div");
-  titleRow.className = "pkg-title-row";
-  const h1 = document.createElement("h1");
-  h1.className = "pkg-h1";
+  const header = node("header", "pkg-header");
+  const titleRow = node("div", "pkg-title-row");
+  const h1 = node("h1", "pkg-h1");
   h1.textContent = project;
-  const latestBadge = document.createElement("span");
+  const latestBadge = node("span");
   const latestStable = versions.find((row) => row.status === "stable")?.version;
   titleRow.append(h1, createPin(project, ctx.refreshShortcuts));
 
-  const factsRow = document.createElement("div");
-  factsRow.className = "pkg-facts tabular";
-  const counts = document.createElement("span");
-  const updatedFactSpan = document.createElement("span");
+  const factsRow = node("div", "pkg-facts tabular");
+  const counts = node("span");
+  const updatedFactSpan = node("span");
   factsRow.append(counts);
-  const target = document.createElement("strong");
-  target.className = "install-target";
-  const warning = document.createElement("div");
-  warning.className = "ver-warning";
+  const target = node("strong", "install-target");
+  const warning = node("div", "ver-warning");
   warning.setAttribute("role", "alert");
   const unknown = ref(false);
   header.append(titleRow, warning, target, factsRow);
 
-  const toolbar = document.createElement("div");
-  toolbar.className = "ver-toolbar";
+  const toolbar = node("div", "ver-toolbar");
   toolbar.style.display = versions.length > 1 ? "" : "none";
-  const tbLeft = document.createElement("div");
-  tbLeft.className = "ver-toolbar-left";
-  const search = document.createElement("input");
-  search.className = "ver-search";
+  const tbLeft = node("div", "ver-toolbar-left");
+  const search = node("input", "ver-search");
   search.autocomplete = "off";
   search.spellcheck = false;
   search.addEventListener("input", () => setVersionFilter(""));
@@ -79,28 +70,26 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   });
   if (versions.length >= 10) tbLeft.appendChild(search);
 
-  const verSelect = document.createElement("select");
-  verSelect.className = "ctrl-select mono";
-  const allOpt = document.createElement("option");
+  const verSelect = node("select", "ctrl-select mono");
+  const allOpt = node("option");
   allOpt.value = "";
   verSelect.appendChild(allOpt);
   verSelect.addEventListener("change", () => setVersionFilter(verSelect.value));
 
   tbLeft.appendChild(verSelect);
 
-  const stableLabel = document.createElement("label");
-  stableLabel.className = "ver-stable";
-  const stableOnly = document.createElement("input");
+  const stableLabel = node("label", "ver-stable");
+  const stableOnly = node("input");
   stableOnly.type = "checkbox";
   stableOnly.addEventListener("change", () => {
     const selected = releases.get(verSelect.value);
     setVersionFilter(stableOnly.checked && selected?.status !== "stable" ? "" : verSelect.value);
   });
-  const stableText = document.createElement("span");
+  const stableText = node("span");
   stableLabel.append(stableOnly, stableText);
   if (versions.some((row) => row.status !== "stable")) tbLeft.appendChild(stableLabel);
 
-  const resetVerBtn = document.createElement("button");
+  const resetVerBtn = node("button");
   resetVerBtn.type = "button";
   resetVerBtn.className = "link-btn";
   resetVerBtn.addEventListener("click", () => {
@@ -111,10 +100,10 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   });
   tbLeft.appendChild(resetVerBtn);
 
-  const expandAllBtn = document.createElement("button");
+  const expandAllBtn = node("button");
   expandAllBtn.type = "button";
   expandAllBtn.className = "btn-ghost";
-  const stop = document.createElement("button");
+  const stop = node("button");
   stop.type = "button";
   stop.className = "link-btn";
   stop.hidden = true;
@@ -125,20 +114,17 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     applyFilter("");
     stack.firstElementChild.querySelector("button").focus();
   });
-  const stack = document.createElement("div");
-  stack.className = "ver-list-stack";
-  const noMatches = document.createElement("div");
-  noMatches.className = "ver-empty";
+  const stack = node("div", "ver-list-stack");
+  const noMatches = node("div", "ver-empty");
   noMatches.setAttribute("role", "status");
   let matches = 0;
   let openMatches = 0;
   let fileCount = 0;
   let newest = null;
-  const chevron = document.createElement("span");
-  chevron.className = "ver-chevron";
+  const chevron = node("span", "ver-chevron");
   chevron.setAttribute("aria-hidden", "true");
   chevron.innerHTML = iconChevronDown(14);
-  const copyLink = document.createElement("button");
+  const copyLink = node("button");
   copyLink.type = "button";
   copyLink.className = "ver-copy-link";
   copyLink.innerHTML = iconCopy(15);
@@ -166,47 +152,41 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   function makeCard(row) {
     const { version, files, updated, status } = row;
-    const opt = document.createElement("option");
+    const opt = node("option");
     opt.value = version;
-    const card = document.createElement("section");
-    card.className = "ver-card collapsed";
+    const card = node("section", "ver-card collapsed");
     card.dataset.version = version;
 
-    const head = document.createElement("button");
+    const head = node("button");
     head.type = "button";
     head.className = "ver-card-head";
     head.setAttribute("aria-expanded", "false");
-    const headLeft = document.createElement("span");
-    headLeft.className = "ver-card-title";
-    const verNumber = document.createElement("span");
-    verNumber.className = "ver-number mono";
+    const headLeft = node("span", "ver-card-title");
+    const verNumber = node("span", "ver-number mono");
     headLeft.appendChild(verNumber);
 
     const badgeKey = badgeFor(row);
     let badge;
     if (badgeKey) {
-      badge = document.createElement("span");
+      badge = node("span");
       badge.className = "ver-badge";
       if (version === latest) badge.classList.add("badge-latest");
       if (status) badge.classList.add("badge-" + status);
       headLeft.appendChild(badge);
     }
 
-    const headRight = document.createElement("span");
-    headRight.className = "ver-card-meta tabular";
+    const headRight = node("span", "ver-card-meta tabular");
 
     if (updated) {
       const date = new Date(updated);
-      const dateSpan = document.createElement("span");
-      dateSpan.className = "mono";
+      const dateSpan = node("span", "mono");
       dateSpan.textContent = day(date);
       headRight.appendChild(dateSpan);
     }
-    const count = document.createElement("span");
+    const count = node("span");
     headRight.append(count, chevron.cloneNode(true));
     head.append(headLeft, headRight);
-    const bar = document.createElement("div");
-    bar.className = "ver-card-bar";
+    const bar = node("div", "ver-card-bar");
     const link = copyLink.cloneNode(true);
     bar.append(head, link);
     card.appendChild(bar);
@@ -251,7 +231,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     } catch (err) {
       if (signal.aborted) return;
       box.dataset.message = errorKey(err);
-      const retry = document.createElement("button");
+      const retry = node("button");
       retry.type = "button";
       retry.className = "link-btn";
       box.appendChild(retry);
@@ -275,12 +255,12 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     item.head.setAttribute("aria-expanded", String(open));
     item.card.classList.toggle("collapsed", !open);
     if (open) {
-      item.choose = document.createElement("button");
+      item.choose = node("button");
       item.choose.type = "button";
       item.choose.className = "link-btn ver-use";
       translateChoice(item);
       item.card.append(item.choose);
-      item.box = document.createElement("div");
+      item.box = node("div");
       enqueue(item);
       item.card.appendChild(item.box);
     } else {

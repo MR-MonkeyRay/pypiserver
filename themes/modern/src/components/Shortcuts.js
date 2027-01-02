@@ -1,3 +1,4 @@
+import { node } from "../lib/dom.js";
 import { home, pageOf, project } from "../lib/site.js";
 import { t } from "../lib/i18n.js";
 import { watchEffect } from "../lib/state.js";
@@ -16,33 +17,31 @@ function pinned(storageKey = key) {
 }
 
 export function createShortcuts(indexState, query) {
-  const list = document.createElement("div");
-  list.className = "rail-shortcuts";
+  const list = node("div", "rail-shortcuts");
   let recorded = false;
   const opened = { favorites: true, recent: false };
   const append = (items, recent) => {
     if (!items.length) return;
-    const label = document.createElement("summary");
+    const label = node("summary");
     const type = recent ? "recent" : "favorites";
     label.textContent = t(type);
-    const group = document.createElement("details");
+    const group = node("details");
     group.dataset.section = type;
     group.open = opened[type];
     group.ontoggle = () => { if (group.isConnected) opened[type] = group.open; };
-    const body = document.createElement("div");
+    const body = node("div");
     group.append(label, body);
     for (const name of items) {
-      const link = document.createElement("a");
+      const link = node("a");
       link.href = pageOf(name);
       link.className = "rail-pkg-link";
-      const text = document.createElement("span");
-      text.className = "rail-pkg-name";
+      const text = node("span", "rail-pkg-name");
       text.textContent = link.title = name;
       link.append(text);
       body.append(link);
     }
     if (recent) {
-      const clear = document.createElement("button");
+      const clear = node("button");
       clear.type = "button";
       clear.className = "group-more";
       clear.textContent = t("clearRecent");
@@ -86,8 +85,7 @@ export function createShortcuts(indexState, query) {
 }
 
 export function createPin(name, refresh) {
-  const button = document.createElement("button");
-  button.className = "pkg-pin";
+  const button = node("button", "pkg-pin");
   button.type = "button";
   button.innerHTML = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8" fill="none"><path d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7L12 18l-6.2 3.4 1.2-7-5.1-5 7-1Z"/></svg>';
   const render = () => {

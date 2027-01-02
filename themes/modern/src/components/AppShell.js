@@ -1,3 +1,4 @@
+import { node } from "../lib/dom.js";
 import { loadIndex, projects } from "../lib/api.js";
 import { createPackageGroups } from "./PackageGroups.js";
 import { createShortcuts } from "./Shortcuts.js";
@@ -80,10 +81,8 @@ export function createAppShell({ initialNames = [] }) {
     filteredEntries.value = words ? searchIndexed(idx, words) : idx;
   });
 
-  const shell = document.createElement("div");
-  shell.className = "app-shell";
-  const divider = document.createElement("div");
-  divider.className = "rail-divider";
+  const shell = node("div", "app-shell");
+  const divider = node("div", "rail-divider");
   divider.setAttribute("role", "separator");
   divider.setAttribute("aria-orientation", "vertical");
   divider.setAttribute("aria-controls", "package-rail");
@@ -125,10 +124,9 @@ export function createAppShell({ initialNames = [] }) {
     }
   }
   const brandIcon = (size) => {
-    const mark = document.createElement("span");
-    mark.className = "brand-mark";
+    const mark = node("span", "brand-mark");
     if (/^data:image\/(?:png|webp|jpeg);base64,[a-z0-9+/]+=*$/i.test(logo)) {
-      const image = document.createElement("img");
+      const image = node("img");
       image.alt = "";
       image.width = image.height = 28;
       image.src = logo;
@@ -138,50 +136,42 @@ export function createAppShell({ initialNames = [] }) {
     return mark;
   };
 
-  const mobileBar = document.createElement("header");
-  mobileBar.className = "mobile-topbar";
-  const mobileBrand = document.createElement("a");
-  mobileBrand.className = "rail-brand";
+  const mobileBar = node("header", "mobile-topbar");
+  const mobileBrand = node("a", "rail-brand");
   mobileBrand.href = home;
   const mobileBrandMark = brandIcon(15);
-  const mobileBrandTitle = document.createElement("span");
-  mobileBrandTitle.className = "brand-title";
+  const mobileBrandTitle = node("span", "brand-title");
   mobileBrand.append(mobileBrandMark, mobileBrandTitle);
 
-  const mobileMenuBtn = document.createElement("button");
+  const mobileMenuBtn = node("button");
   mobileMenuBtn.type = "button";
   mobileMenuBtn.className = "mobile-menu-btn";
-  const mobileMenuIcon = document.createElement("span");
+  const mobileMenuIcon = node("span");
   mobileMenuIcon.style.display = "inline-flex";
   mobileMenuIcon.innerHTML = iconMenu(15);
-  const mobileMenuText = document.createElement("span");
+  const mobileMenuText = node("span");
   mobileMenuBtn.append(mobileMenuIcon, mobileMenuText);
   mobileMenuBtn.setAttribute("aria-controls", "package-rail");
   mobileMenuBtn.addEventListener("click", () => { drawerOpen.value = true; });
   mobileBar.append(mobileBrand, mobileMenuBtn);
 
-  const backdrop = document.createElement("div");
-  backdrop.className = "rail-backdrop";
+  const backdrop = node("div", "rail-backdrop");
   backdrop.addEventListener("click", () => {
     drawerOpen.value = false;
     langMenuOpen.value = false;
   });
 
-  const rail = document.createElement("aside");
-  rail.className = "rail";
+  const rail = node("aside", "rail");
   rail.id = "package-rail";
 
-  const brandRow = document.createElement("div");
-  brandRow.className = "rail-brand-row";
-  const brandLink = document.createElement("a");
-  brandLink.className = "rail-brand";
+  const brandRow = node("div", "rail-brand-row");
+  const brandLink = node("a", "rail-brand");
   brandLink.href = home;
   const brandMark = brandIcon(16);
-  const brandTitle = document.createElement("span");
-  brandTitle.className = "brand-title";
+  const brandTitle = node("span", "brand-title");
   brandLink.append(brandMark, brandTitle);
 
-  const closeBtn = document.createElement("button");
+  const closeBtn = node("button");
   closeBtn.type = "button";
   closeBtn.className = "rail-close-btn";
   closeBtn.innerHTML = iconX(15);
@@ -189,13 +179,11 @@ export function createAppShell({ initialNames = [] }) {
   brandRow.append(brandLink, closeBtn);
 
   // Search Box (type="text" + role="searchbox" prevents duplicate native clear button)
-  const searchForm = document.createElement("form");
-  searchForm.className = "rail-search";
+  const searchForm = node("form", "rail-search");
   searchForm.setAttribute("role", "search");
-  const searchIcon = document.createElement("span");
-  searchIcon.className = "rail-search-icon";
+  const searchIcon = node("span", "rail-search-icon");
   searchIcon.innerHTML = iconSearch(14);
-  const searchInput = document.createElement("input");
+  const searchInput = node("input");
   searchInput.type = "text";
   searchInput.inputMode = "search";
   searchInput.enterKeyHint = "search";
@@ -207,11 +195,10 @@ export function createAppShell({ initialNames = [] }) {
   searchInput.spellcheck = false;
   searchInput.value = initialQ;
 
-  const kbd = document.createElement("kbd");
-  kbd.className = "rail-kbd mono";
+  const kbd = node("kbd", "rail-kbd mono");
   kbd.textContent = "/";
 
-  const clearBtn = document.createElement("button");
+  const clearBtn = node("button");
   clearBtn.type = "button";
   clearBtn.className = "rail-clear-btn";
   clearBtn.innerHTML = iconX(14);
@@ -274,14 +261,11 @@ export function createAppShell({ initialNames = [] }) {
   searchForm.append(searchIcon, searchInput, kbd, clearBtn);
 
   // Package List Section with Current Project Count Pill
-  const pkgSec = document.createElement("div");
-  pkgSec.className = "rail-pkg-section";
-  const pkgSecHead = document.createElement("div");
-  pkgSecHead.className = "rail-sec-head";
-  const pkgSecLabel = document.createElement("span");
-  const pkgSecCount = document.createElement("span");
-  pkgSecCount.className = "rail-sec-count mono";
-  const orderBtn = document.createElement("button");
+  const pkgSec = node("div", "rail-pkg-section");
+  const pkgSecHead = node("div", "rail-sec-head");
+  const pkgSecLabel = node("span");
+  const pkgSecCount = node("span", "rail-sec-count mono");
+  const orderBtn = node("button");
   orderBtn.type = "button";
   orderBtn.className = "rail-order";
   orderBtn.addEventListener("click", () => {
@@ -291,14 +275,13 @@ export function createAppShell({ initialNames = [] }) {
     } catch {}
     say(t(descending.value ? "sortedDown" : "sortedUp", t("project")));
   });
-  const toggleAll = document.createElement("button");
+  const toggleAll = node("button");
   toggleAll.type = "button";
   toggleAll.className = "rail-fold";
   toggleAll.innerHTML = iconChevronDown(15);
   pkgSecHead.append(pkgSecLabel, pkgSecCount, orderBtn, toggleAll);
 
-  const pkgListEl = document.createElement("nav");
-  pkgListEl.className = "rail-pkg-list";
+  const pkgListEl = node("nav", "rail-pkg-list");
   pkgSec.addEventListener("keydown", (event) => {
     if (!event.target.matches(".rail-pkg-link, .group-more")) return;
     if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -320,49 +303,42 @@ export function createAppShell({ initialNames = [] }) {
     }
     (target || searchInput).focus();
   });
-  const emptyNoteEl = document.createElement("div");
-  emptyNoteEl.className = "rail-empty-note";
+  const emptyNoteEl = node("div", "rail-empty-note");
   const shortcuts = createShortcuts(indexState, normalizedQuery);
   pkgSec.append(shortcuts.list, pkgSecHead, pkgListEl);
 
   // Redesigned Tactile Utility Controls (Left-Aligned: Language Capsule + Morphing Sun/Moon Icon)
-  const footer = document.createElement("div");
-  footer.className = "rail-footer";
+  const footer = node("div", "rail-footer");
 
-  const langPicker = document.createElement("div");
-  langPicker.className = "lang-picker";
+  const langPicker = node("div", "lang-picker");
 
-  const langBtn = document.createElement("button");
+  const langBtn = node("button");
   langBtn.type = "button";
   langBtn.className = "util-capsule-btn";
   langBtn.setAttribute("aria-haspopup", "menu");
-  const langBtnIcon = document.createElement("span");
+  const langBtnIcon = node("span");
   langBtnIcon.style.display = "inline-flex";
   langBtnIcon.innerHTML = iconTranslate(13);
-  const langBtnText = document.createElement("span");
-  const langBtnCaret = document.createElement("span");
-  langBtnCaret.className = "util-lang-caret";
+  const langBtnText = node("span");
+  const langBtnCaret = node("span", "util-lang-caret");
   langBtnCaret.innerHTML = iconChevronDown(11);
   langBtn.append(langBtnIcon, langBtnText, langBtnCaret);
 
-  const langMenu = document.createElement("div");
-  langMenu.className = "lang-menu";
+  const langMenu = node("div", "lang-menu");
   langMenu.setAttribute("role", "menu");
 
   const langOptionBtns = languages.map((item) => {
-    const opt = document.createElement("button");
+    const opt = node("button");
     opt.type = "button";
     opt.className = "lang-opt";
     opt.setAttribute("role", "menuitemradio");
     opt.setAttribute("lang", item.code);
-    const labelSpan = document.createElement("span");
+    const labelSpan = node("span");
     labelSpan.textContent = item.name;
-    const rightSpan = document.createElement("span");
-    rightSpan.className = "lang-opt-right";
-    const tagSpan = document.createElement("span");
-    tagSpan.className = "lang-opt-tag mono";
+    const rightSpan = node("span", "lang-opt-right");
+    const tagSpan = node("span", "lang-opt-tag mono");
     tagSpan.textContent = item.badge;
-    const checkSpan = document.createElement("span");
+    const checkSpan = node("span");
     checkSpan.style.display = "inline-flex";
     checkSpan.innerHTML = iconCheck(13);
     rightSpan.append(tagSpan, checkSpan);
@@ -421,7 +397,7 @@ export function createAppShell({ initialNames = [] }) {
 
   langPicker.append(langBtn, langMenu);
 
-  const themeBtn = document.createElement("button");
+  const themeBtn = node("button");
   themeBtn.type = "button";
   themeBtn.className = "util-icon-btn";
   themeBtn.innerHTML =
@@ -436,19 +412,15 @@ export function createAppShell({ initialNames = [] }) {
   footer.append(langPicker, themeBtn);
   rail.append(brandRow, searchForm, pkgSec, footer);
 
-  const mainPane = document.createElement("main");
-  mainPane.className = "main-pane";
+  const mainPane = node("main", "main-pane");
   mainPane.tabIndex = -1;
-  const mainInner = document.createElement("div");
-  mainInner.className = "main-inner";
-  const mainContent = document.createElement("div");
-  mainContent.className = "main-content";
+  const mainInner = node("div", "main-inner");
+  const mainContent = node("div", "main-content");
   const { footer: siteFooter } = createSiteFooter();
   mainInner.append(mainContent, siteFooter);
   mainPane.appendChild(mainInner);
 
-  const skip = document.createElement("a");
-  skip.className = "skip-nav";
+  const skip = node("a", "skip-nav");
   skip.href = "#main-content";
   mainPane.id = "main-content";
   skip.addEventListener("click", (event) => {

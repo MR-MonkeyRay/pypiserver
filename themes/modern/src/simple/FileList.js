@@ -1,6 +1,6 @@
 import FileName from "../components/FileName.js";
 import { iconCopy, iconDownload, iconFile } from "../components/icons.js";
-import { appendParts } from "../lib/dom.js";
+import { appendParts, node } from "../lib/dom.js";
 import { bytes, day } from "../lib/format.js";
 import { filterFiles, fileTags } from "../lib/file_filters.js";
 import { t } from "../lib/i18n.js";
@@ -27,10 +27,9 @@ function toggleDetails(button, file) {
   const previous = row.querySelector(".file-info");
   button.setAttribute("aria-expanded", String(!previous));
   if (previous) return previous.remove();
-  const info = document.createElement("div");
-  info.className = "file-info mono";
+  const info = node("div", "file-info mono");
   const add = (value) => {
-    const line = document.createElement("div");
+    const line = node("div");
     line.textContent = value;
     info.append(line);
   };
@@ -42,7 +41,7 @@ function toggleDetails(button, file) {
   }
   if (file.hash) add((file.algorithm || "sha256").toUpperCase() + ": " + file.hash);
   for (const [label, value] of [["copyFileName", file.name], ["copyFileUrl", publicUrl(file.href, loc().href).href]]) {
-    const copy = document.createElement("button");
+    const copy = node("button");
     copy.type = "button";
     copy.className = "btn-hash";
     copy.dataset.label = label;
@@ -56,8 +55,7 @@ function toggleDetails(button, file) {
 
 function createRowRenderer() {
   // Parse the static icons once. File names and URLs are never interpolated into markup.
-  const template = document.createElement("div");
-  template.className = "file-row";
+  const template = node("div", "file-row");
   template.innerHTML = `<div class="file-main">
     <span class="file-icon">${iconFile(15)}</span><a class="file-name-link mono"></a>
   </div><div class="file-actions tabular">
@@ -78,8 +76,7 @@ function createRowRenderer() {
     translateAction(details);
     appendParts(link, FileName({ name: file.name }));
     if (file.yanked != null) {
-      const note = document.createElement("span");
-      note.className = "file-yanked";
+      const note = node("span", "file-yanked");
       note.append(t("yanked"), file.yanked ? ": " + file.yanked : "");
       link.after(note);
     }
@@ -111,9 +108,8 @@ const filterSelects = [
 ];
 
 function createFileFilters(files, tags, state, onChange) {
-  const wrap = document.createElement("div");
-  wrap.className = "file-filter-toolbar";
-  const name = document.createElement("input");
+  const wrap = node("div", "file-filter-toolbar");
+  const name = node("input");
   name.type = "text";
   name.setAttribute("role", "searchbox");
   name.autocomplete = "off";
@@ -123,21 +119,20 @@ function createFileFilters(files, tags, state, onChange) {
   name.addEventListener("input", () => onChange({ ...state, name: name.value }, true));
   wrap.appendChild(name);
   const selects = [];
-  const advanced = document.createElement("details");
-  const summary = document.createElement("summary");
+  const advanced = node("details");
+  const summary = node("summary");
   advanced.append(summary);
   for (const [key, labelKey] of filterSelects) {
     const values = [...new Set(tags.flatMap(tag => tag[key] ?? tag.platforms.map(p => p[key])))].sort();
     if (values.length < 2 && !state[key]) continue;
     if (state[key] && !values.includes(state[key])) values.push(state[key]);
-    const select = document.createElement("select");
-    select.className = "file-filter-select mono";
+    const select = node("select", "file-filter-select mono");
     select.dataset.filter = key;
-    const all = document.createElement("option");
+    const all = node("option");
     all.value = "";
     select.appendChild(all);
     for (const value of values) {
-      const option = document.createElement("option");
+      const option = node("option");
       option.value = value;
       option.textContent = value;
       select.appendChild(option);
@@ -147,26 +142,24 @@ function createFileFilters(files, tags, state, onChange) {
     (key === "abi" || key === "platform" ? advanced : wrap).appendChild(select);
     selects.push([select, labelKey]);
   }
-  const universal = document.createElement("input");
+  const universal = node("input");
   universal.type = "checkbox";
   advanced.open = Boolean(state.universal || state.platform || state.abi);
   universal.checked = Boolean(state.universal);
   universal.addEventListener("change", () => onChange({ ...state, universal: universal.checked }));
-  const text = document.createElement("span");
+  const text = node("span");
   if (state.universal || selects.some(([select]) => [...select.options].some(opt => opt.value === "any"))) {
-    const label = document.createElement("label");
-    label.className = "ver-stable";
+    const label = node("label", "ver-stable");
     label.append(universal, text);
     advanced.append(label);
   }
   if (advanced.childElementCount > 1) wrap.append(advanced);
-  const reset = document.createElement("button");
+  const reset = node("button");
   reset.type = "button";
   reset.className = "btn-ghost file-filter-reset";
   reset.addEventListener("click", () => onChange({}));
   wrap.appendChild(reset);
-  const count = document.createElement("span");
-  count.className = "file-filter-count tabular";
+  const count = node("span", "file-filter-count tabular");
   count.setAttribute("role", "status");
   wrap.appendChild(count);
   return {
@@ -202,8 +195,7 @@ export function mountFileList(item, files, onChange, clearIfInside) {
   box.classList.remove("ver-files-status");
   box.removeAttribute("role");
   box.replaceChildren();
-  const results = document.createElement("div");
-  results.className = "file-filter-results";
+  const results = node("div", "file-filter-results");
   const limit = 50;
   let offset, matches;
   const filePages = pageButtons(delta => {

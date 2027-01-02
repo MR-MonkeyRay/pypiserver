@@ -1,3 +1,4 @@
+import { node } from "../lib/dom.js";
 import { copyText } from "../components/clipboard.js";
 import { iconCheck, iconCopy } from "../components/icons.js";
 import { t } from "../lib/i18n.js";
@@ -37,11 +38,10 @@ export function releaseCopy() {
     const ok = await copyText(value);
     if (id !== copyId || !action.isConnected || item.card.hidden) return;
     if (!ok) {
-      manual = document.createElement("label");
+      manual = node("label");
       manual.className = link ? "ver-link-manual" : "hash-manual";
       manual.dataset.message = link ? "copyLinkFailed" : action.dataset.label ? "manualFile" : "copyFailed";
-      const input = document.createElement("input");
-      input.className = "mono";
+      const input = node("input", "mono");
       input.readOnly = true;
       input.value = value;
       const message = t(manual.dataset.message);

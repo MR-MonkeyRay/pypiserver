@@ -1,12 +1,12 @@
+import { node } from "../lib/dom.js";
 import { t } from "../lib/i18n.js";
 
 export function pageButtons(change) {
-  const root = document.createElement("div");
-  root.className = "directory-pages release-pages";
-  const range = document.createElement("span");
+  const root = node("div", "directory-pages release-pages");
+  const range = node("span");
   range.setAttribute("role", "status");
   function button(delta) {
-    const el = document.createElement("button");
+    const el = node("button");
     el.type = "button";
     el.className = "btn-ghost";
     el.onclick = () => change(delta);

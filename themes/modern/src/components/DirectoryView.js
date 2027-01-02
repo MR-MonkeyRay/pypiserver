@@ -2,7 +2,7 @@
    Shares pre-indexed search results from AppShell
    and keeps <table>/<thead> persistent so sorting preserves keyboard focus. */
 import { directoryRows } from "../lib/directory.js";
-import { appendParts } from "../lib/dom.js";
+import { appendParts, node } from "../lib/dom.js";
 import { bytes } from "../lib/format.js";
 import { language, t } from "../lib/i18n.js";
 import { relativeTime } from "../lib/relative_time.js";
@@ -52,28 +52,21 @@ export function mountDirectoryView(ctx) {
     setSort(col, cur.key === col.key ? -cur.way : col.firstWay);
   };
 
-  const toolbar = document.createElement("div");
-  toolbar.className = "sec-toolbar";
-  const titleGroup = document.createElement("div");
-  titleGroup.className = "sec-title-group";
-  const titleEl = document.createElement("h1");
-  titleEl.className = "sec-title";
-  const countPill = document.createElement("span");
-  countPill.className = "count-pill tabular";
-  const clearFilterBtn = document.createElement("button");
+  const toolbar = node("div", "sec-toolbar");
+  const titleGroup = node("div", "sec-title-group");
+  const titleEl = node("h1", "sec-title");
+  const countPill = node("span", "count-pill tabular");
+  const clearFilterBtn = node("button");
   clearFilterBtn.type = "button";
   clearFilterBtn.className = "link-btn";
   clearFilterBtn.addEventListener("click", clearQuery);
   titleGroup.append(titleEl, countPill, clearFilterBtn);
 
-  const controls = document.createElement("div");
-  controls.className = "directory-controls";
-  const mobileSort = document.createElement("div");
-  mobileSort.className = "mobile-sort";
-  const sortSelect = document.createElement("select");
-  sortSelect.className = "ctrl-select";
+  const controls = node("div", "directory-controls");
+  const mobileSort = node("div", "mobile-sort");
+  const sortSelect = node("select", "ctrl-select");
   const sortOptions = COLUMNS.filter((c) => c.sortable).map((col) => {
-    const opt = document.createElement("option");
+    const opt = node("option");
     opt.value = col.key;
     sortSelect.appendChild(opt);
     return { col, opt };
@@ -83,7 +76,7 @@ export function mountDirectoryView(ctx) {
     setSort(col);
   });
 
-  const sortDirBtn = document.createElement("button");
+  const sortDirBtn = node("button");
   sortDirBtn.type = "button";
   sortDirBtn.className = "btn-ghost";
   sortDirBtn.addEventListener("click", () => {
@@ -93,7 +86,7 @@ export function mountDirectoryView(ctx) {
   controls.append(mobileSort);
   toolbar.append(titleGroup, controls);
 
-  const bodyArea = document.createElement("div");
+  const bodyArea = node("div");
   bodyArea.addEventListener("click", (e) => {
     if (e.target.closest("a, button") || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const tr = e.target.closest("tr[data-pkg]");
@@ -101,14 +94,12 @@ export function mountDirectoryView(ctx) {
   });
 
   // Persistent table shell preserves focus on sort header buttons
-  const tableWrap = document.createElement("div");
-  tableWrap.className = "table-card";
-  const table = document.createElement("table");
-  table.className = "reg-table";
-  const thead = document.createElement("thead");
-  const hr = document.createElement("tr");
+  const tableWrap = node("div", "table-card");
+  const table = node("table", "reg-table");
+  const thead = node("thead");
+  const hr = node("tr");
   const headerRefs = COLUMNS.map((col) => {
-    const th = document.createElement("th");
+    const th = node("th");
     th.scope = "col";
     if (col.alignRight) th.classList.add("r");
     if (col.cls) th.classList.add(col.cls);
@@ -116,11 +107,11 @@ export function mountDirectoryView(ctx) {
     let labelSpan = null;
     let iconSpan = null;
     if (col.sortable) {
-      btn = document.createElement("button");
+      btn = node("button");
       btn.type = "button";
       btn.className = "th-sort-btn";
-      labelSpan = document.createElement("span");
-      iconSpan = document.createElement("span");
+      labelSpan = node("span");
+      iconSpan = node("span");
       iconSpan.style.display = "inline-flex";
       btn.append(labelSpan, iconSpan);
       btn.addEventListener("click", () => toggleSort(col));
@@ -130,15 +121,14 @@ export function mountDirectoryView(ctx) {
     return { col, th, btn, labelSpan, iconSpan };
   });
   thead.appendChild(hr);
-  const tbody = document.createElement("tbody");
+  const tbody = node("tbody");
   table.append(thead, tbody);
   tableWrap.appendChild(table);
 
-  const compact = document.createElement("label");
-  compact.className = "directory-compact";
-  const check = document.createElement("input");
+  const compact = node("label", "directory-compact");
+  const check = node("input");
   check.type = "checkbox";
-  const compactText = document.createElement("span");
+  const compactText = node("span");
   compact.append(check, compactText);
   controls.appendChild(compact);
   try {
@@ -154,12 +144,10 @@ export function mountDirectoryView(ctx) {
 
   let offset = 0;
   const pagers = [controls, bodyArea].map((parent) => {
-    const nav = document.createElement("nav");
-    nav.className = "directory-pages tabular";
-    const range = document.createElement("span");
+    const nav = node("nav", "directory-pages tabular");
+    const range = node("span");
     const step = (delta) => {
-      const button = document.createElement("button");
-      button.className = "btn-ghost";
+      const button = node("button", "btn-ghost");
       button.type = "button";
       button.innerHTML = iconChevronDown(14);
       button.addEventListener("click", () => {
@@ -271,8 +259,7 @@ export function mountDirectoryView(ctx) {
     for (const { nav } of pagers) nav.hidden = entries.length <= PAGE_SIZE;
     if (st.loading && (sort.key !== "name" || !entries.length)) {
       for (const { nav } of pagers) nav.hidden = true;
-      const loading = document.createElement("p");
-      loading.className = "dir-note";
+      const loading = node("p", "dir-note");
       loading.setAttribute("role", "status");
       loading.textContent = t("loading");
       bodyArea.replaceChildren(loading);
@@ -281,14 +268,11 @@ export function mountDirectoryView(ctx) {
 
     if (st.locked) {
       toolbar.style.display = "none";
-      const card = document.createElement("div");
-      card.className = "state-card notice";
+      const card = node("div", "state-card notice");
       card.innerHTML = `<div style="color:var(--accent)">${iconLock(24)}</div>`;
-      const h2 = document.createElement("h2");
-      h2.className = "state-title";
+      const h2 = node("h2", "state-title");
       h2.textContent = t("signInToSee");
-      const signInLink = document.createElement("a");
-      signInLink.className = "btn-primary";
+      const signInLink = node("a", "btn-primary");
       signInLink.href = simple;
       signInLink.textContent = t("signIn");
       card.append(h2, signInLink);
@@ -298,12 +282,10 @@ export function mountDirectoryView(ctx) {
 
     if (st.failed && !allCount) {
       toolbar.style.display = "none";
-      const card = document.createElement("div");
-      card.className = "state-card";
-      const h2 = document.createElement("h2");
-      h2.className = "state-title";
+      const card = node("div", "state-card");
+      const h2 = node("h2", "state-title");
       h2.textContent = t(st.message || "indexFailed");
-      const retryBtn = document.createElement("button");
+      const retryBtn = node("button");
       retryBtn.type = "button";
       retryBtn.className = "btn-primary";
       retryBtn.innerHTML = `${iconRetry(14)}<span>${t("retry")}</span>`;
@@ -315,10 +297,8 @@ export function mountDirectoryView(ctx) {
 
     if (!st.loading && allCount === 0) {
       toolbar.style.display = "none";
-      const card = document.createElement("div");
-      card.className = "state-card";
-      const h2 = document.createElement("h2");
-      h2.className = "state-title";
+      const card = node("div", "state-card");
+      const h2 = node("h2", "state-title");
       h2.textContent = t("empty");
       card.appendChild(h2);
       bodyArea.replaceChildren(card);
@@ -328,12 +308,10 @@ export function mountDirectoryView(ctx) {
     toolbar.style.display = "";
 
     if (!st.loading && baseEntries.length === 0) {
-      const card = document.createElement("div");
-      card.className = "state-card";
-      const h2 = document.createElement("h2");
-      h2.className = "state-title";
+      const card = node("div", "state-card");
+      const h2 = node("h2", "state-title");
       h2.textContent = t("noMatch");
-      const btn = document.createElement("button");
+      const btn = node("button");
       btn.type = "button";
       btn.className = "btn-ghost";
       btn.textContent = t("clearFilter");
@@ -364,22 +342,20 @@ export function mountDirectoryView(ctx) {
     for (let i = offset; i < end; i += 1) {
       const { name: pkgName, key: normKey } = rowAt(i);
       const facts = map?.get(pkgName);
-      const tr = document.createElement("tr");
+      const tr = node("tr");
       tr.dataset.pkg = pkgName;
 
-      const tdName = document.createElement("td");
-      const a = document.createElement("a");
-      a.className = "pkg-name-link";
+      const tdName = node("td");
+      const a = node("a", "pkg-name-link");
       if (pkgName === focused) restoreFocus = a;
       a.href = pageOf(pkgName);
       a.setAttribute("data-project-link", "");
       appendParts(a, MarkedName({ name: pkgName, key: normKey, words }));
       tdName.appendChild(a);
 
-      const tdVer = document.createElement("td");
+      const tdVer = node("td");
       if (facts?.version) {
-        const badge = document.createElement("span");
-        badge.className = "badge-ver mono";
+        const badge = node("span", "badge-ver mono");
         badge.textContent = facts.version;
         tdVer.appendChild(badge);
       } else {
@@ -387,19 +363,16 @@ export function mountDirectoryView(ctx) {
         tdVer.className = "cell-muted";
       }
 
-      const tdCount = document.createElement("td");
-      tdCount.className = "r mono cell-muted";
+      const tdCount = node("td", "r mono cell-muted");
       tdCount.textContent = facts?.versions != null ? String(facts.versions) : "—";
 
-      const tdSize = document.createElement("td");
-      tdSize.className = "r mono cell-muted hide-md";
+      const tdSize = node("td", "r mono cell-muted hide-md");
       tdSize.textContent = facts?.size != null ? bytes(facts.size) : "—";
 
-      const tdDate = document.createElement("td");
-      tdDate.className = "r tabular cell-muted hide-sm";
+      const tdDate = node("td", "r tabular cell-muted hide-sm");
       const stamp = facts?.time && Date.parse(facts.time);
       if (Number.isFinite(stamp)) {
-        const time = document.createElement("time");
+        const time = node("time");
         time.dateTime = facts.time;
         time.title = exact.format(stamp);
         tdDate.appendChild(time);

@@ -1,3 +1,4 @@
+import { node } from "../lib/dom.js";
 export async function copyText(text) {
   try {
     if (navigator.clipboard?.writeText) {
@@ -6,7 +7,7 @@ export async function copyText(text) {
     }
   } catch {}
   try {
-    const ta = document.createElement("textarea");
+    const ta = node("textarea");
     ta.value = text;
     ta.setAttribute("readonly", "");
     ta.style.position = "fixed";

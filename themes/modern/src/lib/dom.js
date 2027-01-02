@@ -1,3 +1,9 @@
+export function node(tag, className) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  return element;
+}
+
 export function h(tag, children = "") {
   return { tag, children };
 }
