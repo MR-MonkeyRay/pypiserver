@@ -22,6 +22,35 @@ def directory(tmp_path, request):
             client.app._pypiserver_config.backend.backend.cache_manager.close()
 
 
+@pytest.mark.parametrize(
+    "backend,count,paged",
+    [
+        ("cached-dir", 1, False),
+        ("cached-dir", 180, True),
+        ("simple-dir", 180, False),
+    ],
+)
+def test_directory_initial_response(tmp_path, backend, count, paged):
+    names = [f"{'x' * 190}{i:03}" for i in range(count)]
+    for name in names:
+        (tmp_path / f"{name}-1.zip").touch()
+    client = webtest.TestApp(app(roots=[tmp_path], backend_arg=backend))
+    try:
+        url = "/projects.json?view=directory"
+        response = client.get(url)
+        if paged:
+            assert response.json == {"names": names}
+        else:
+            assert "names" not in response.json
+            assert list(response.json["projects"]) == names
+        client.get(
+            url, headers={"If-None-Match": response.headers["ETag"]}, status=304
+        )
+    finally:
+        if backend == "cached-dir":
+            client.app._pypiserver_config.backend.backend.cache_manager.close()
+
+
 def test_global_search_sort_and_paging(directory):
     def names(query):
         return list(directory.get("/projects.json?" + query).json["projects"])
