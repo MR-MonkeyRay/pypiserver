@@ -13,7 +13,7 @@ export function translateAction(action) {
     action.title = t("downloadWhat", action.download);
     action.setAttribute("aria-label", action.title);
   } else if (action.matches(".file-toggle")) {
-    action.setAttribute("aria-label", t("fileDetails") + ": " + action.nextElementSibling.download);
+    action.setAttribute("aria-label", t("fileDetails") + ": " + action.nextElementSibling.textContent);
   } else {
     const label = action.dataset.label;
     action.setAttribute("aria-label", label ? t(label) : t("copyHash", action.name, action.nextElementSibling.download));
@@ -57,7 +57,7 @@ function createRowRenderer() {
   // Parse the static icons once. File names and URLs are never interpolated into markup.
   const template = node("div", "file-row");
   template.innerHTML = `<div class="file-main">
-    <button type="button" class="file-toggle" aria-expanded="false">${iconChevronDown(15)}</button><a class="file-name-link mono"></a>
+    <button type="button" class="file-toggle" aria-expanded="false">${iconChevronDown(15)}</button><span class="file-name mono"></span>
   </div><div class="file-actions tabular">
     <span class="file-meta mono"><span></span><span></span></span>
     <button type="button" class="btn-hash mono">${iconCopy(12)}<span></span></button>
@@ -66,21 +66,21 @@ function createRowRenderer() {
 
   return (file) => {
     const row = template.cloneNode(true);
-    const link = row.querySelector(".file-name-link");
+    const name = row.querySelector(".file-name");
     const [meta, hash, download] = row.lastElementChild.children;
     const toggle = row.querySelector(".file-toggle");
     row.onclick = event => {
       if (!event.target.closest("a, .btn-hash, .file-info, .hash-manual")) toggleDetails(toggle, file);
     };
     const [size, date] = meta.children;
-    link.href = download.href = file.href;
-    link.download = download.download = file.name;
+    download.href = file.href;
+    download.download = file.name;
+    appendParts(name, FileName({ name: file.name }));
     translateAction(toggle);
-    appendParts(link, FileName({ name: file.name }));
     if (file.yanked != null) {
       const note = node("span", "file-yanked");
       note.append(t("yanked"), file.yanked ? ": " + file.yanked : "");
-      link.after(note);
+      name.after(note);
     }
     if (file.size != null) size.textContent = bytes(file.size);
     else size.remove();
@@ -115,7 +115,7 @@ export function mountFileList(item, files, clearIfInside) {
   const filePages = pageButtons(delta => {
     offset += delta * limit;
     draw();
-    results.querySelector("a").focus();
+    results.querySelector(".file-toggle").focus();
   });
   function draw() {
     clearIfInside(results);

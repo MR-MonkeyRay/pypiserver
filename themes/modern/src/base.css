@@ -1915,7 +1915,7 @@ body:not([data-project=""]) .in-index {
   color: var(--accent);
 }
 
-.file-name-link {
+.file-name {
   min-width: 0;
   font-size: 13px;
   font-weight: 500;
@@ -1923,12 +1923,6 @@ body:not([data-project=""]) .in-index {
   line-height: 1.45;
   overflow-wrap: anywhere;
   word-break: break-word;
-  transition: color 130ms ease;
-}
-
-.file-name-link:hover {
-  color: var(--accent);
-  text-decoration: underline;
 }
 
 .file-actions {

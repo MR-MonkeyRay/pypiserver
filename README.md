@@ -1508,10 +1508,10 @@ Search across releases, or browse 20 at a time. Each open release shows up to
 open next. Options come from loaded files. Filter by filename, format, Python
 tag, system, CPU, ABI or platform tag. Collapse the panel to remove individual
 filters, or use **Clear all**. Tag matches do not guarantee compatibility.
-Copy a version link to share its file filters without passing
-credentials. Click the file row to show or hide the file URL, size, timestamp
-and available hash. Click the filename or download icon to save it. Use
-**Refresh versions and files** to see changes immediately.
+Copy a version link to share its file filters without passing credentials.
+Click the filename or row to show or hide file details. To save the file,
+click the download icon. Use **Refresh versions and files** to see changes
+immediately.
 
 The theme supports Simplified Chinese, Traditional Chinese and English. Pages
 follow the system color scheme. The light/dark toggle changes only the current

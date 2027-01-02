@@ -114,7 +114,7 @@ def test_directory_navigation(page):
     search.fill("demo==1.0")
     search.press("Enter")
     expect(page.locator(".cmd-code")).to_contain_text("demo==1.0")
-    expect(page.locator(".file-name-link")).to_contain_text("1.0-3")
+    expect(page.locator(".file-name")).to_contain_text("1.0-3")
     page.locator(".breadcrumb a").click()
     expect(page.locator("tbody tr")).to_have_count(100)
 
@@ -180,9 +180,19 @@ def test_pin_download_and_unavailable_release(page):
     page.locator(".cmd-copy-btn").click()
     expect(page.locator(".cmd-copy-btn")).to_have_text("Copied")
     assert page.evaluate("navigator.clipboard.readText()").endswith("demo==39")
+    downloads = []
+    page.on("download", downloads.append)
+    name = older.locator(".file-name")
+    name.click()
+    expect(older.locator(".file-info")).to_be_visible()
+    name.click()
+    expect(older.locator(".file-info")).to_have_count(0)
+    assert not downloads
     with page.expect_download() as info:
-        older.locator(".file-name-link").click()
+        older.locator(".btn-dl").click()
+    assert info.value.suggested_filename == "demo-39.zip"
     assert info.value.path().read_bytes() == b"archive"
+    assert downloads == [info.value]
     expect(older.locator(".file-info")).to_have_count(0)
     page.goto("/simple/demo/#41")
     expect(page.locator(".file-yanked")).to_contain_text("missing dependency")
@@ -208,11 +218,11 @@ def test_release_pin_is_not_a_wheel_build(page):
     expect(page.locator(".cmd-code")).to_contain_text("demo==40")
     open_search("post==1.0-3")
     expect(page.locator(".cmd-code")).to_contain_text("post==1.0.post3")
-    expect(page.locator(".file-name-link")).to_have_text("post-1.0.post3.zip")
+    expect(page.locator(".file-name")).to_have_text("post-1.0.post3.zip")
     open_search("post-1.0-3-py3-none-any.whl")
     expect(page.locator(".install-target")).to_have_text("Install target: 1.0")
     expect(page.locator(".cmd-code")).to_have_text(re.compile(r"post==1\.0$"))
-    expect(page.locator(".file-name-link")).to_have_text(
+    expect(page.locator(".file-name")).to_have_text(
         "post-1.0-3-py3-none-any.whl"
     )
 
@@ -223,7 +233,7 @@ def test_available_source_and_missing_wheel_build(page):
     search = page.locator(".rail-search-input")
     search.fill("mixed==1.0")
     search.press("Enter")
-    expect(page.locator(".file-name-link")).to_have_text("mixed-1.0.zip")
+    expect(page.locator(".file-name")).to_have_text("mixed-1.0.zip")
     expect(page.locator(".cmd-code")).to_have_text(re.compile(r"mixed==1\.0$"))
     page.goto("/simple/mixed/#1.0-3")
     expect(page.locator(".install-target")).to_contain_text("Yanked release")
@@ -261,7 +271,7 @@ def test_file_filters_and_shared_links(page):
     expect(page.locator(".file-row")).to_have_count(1)
     page.locator(".file-meta").click()
     info = page.locator(".file-info")
-    filename = page.locator(".file-name-link").text_content()
+    filename = page.locator(".file-name").text_content()
     expect(info).to_contain_text("musllinux")
     expect(info).not_to_contain_text(filename)
     expect(info).to_contain_text("0 B · 2024-01-02 00:04:05")
@@ -335,7 +345,7 @@ def test_filter_choices_merge_only_open_releases(page):
     expect(file_format).to_be_visible()
     expect(page.locator('[data-filter="os"]')).to_be_hidden()
     file_format.select_option("wheel")
-    expect(page.locator(".file-name-link")).to_have_text(
+    expect(page.locator(".file-name")).to_have_text(
         "mixed-1.0-3-py3-none-any.whl"
     )
     older.click()
@@ -343,7 +353,7 @@ def test_filter_choices_merge_only_open_releases(page):
     expect(page.get_by_text("No matching files")).to_be_visible()
     page.locator(".file-filter-reset").click()
     expect(page.locator(".file-filter-toggle")).to_be_hidden()
-    expect(page.locator(".file-name-link")).to_have_text("mixed-1.0.post4.zip")
+    expect(page.locator(".file-name")).to_have_text("mixed-1.0.post4.zip")
 
 
 def test_shared_file_filters_on_mobile(page):
