@@ -4,6 +4,15 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+2.6.6 (2027-01-02)
+------------------
+
+- Share one collapsible file filter across open releases in the modern theme.
+  Remove individual filters, see matching counts per release and share the
+  selection without loading files from unopened releases.
+- Follow the system color scheme by default. Manual light and dark switches
+  now apply only to the current page.
+
 2.6.5 (2027-01-02)
 ------------------
 
