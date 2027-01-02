@@ -2238,6 +2238,8 @@ body:not([data-project=""]) .in-index {
 .file-filter-toolbar summary { cursor: pointer; color: var(--accent); font-size: 13px; padding-block: 7px; }
 .file-filter-toolbar details { max-width: 100%; }
 .file-filter-toolbar details select { max-width: 100%; margin: 0 6px 6px 0; }
+.file-info { flex-basis: 100%; min-width: 0; font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.file-info .btn-hash { margin: 6px 8px 0 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after,
   ::view-transition-group(*),

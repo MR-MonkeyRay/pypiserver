@@ -11,6 +11,7 @@ import { filterFiles, fileTags } from "../lib/file_filters.js";
 import { t } from "../lib/i18n.js";
 import { installProblem } from "../lib/install.js";
 import { versionLabel } from "../lib/release_files.js";
+import { publicUrl } from "../lib/release_url.js";
 import { say } from "../lib/say.js";
 import { hist, host, loc, project, simple, untrusted } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
@@ -21,10 +22,46 @@ function translateAction(action) {
   if (action.matches(".btn-dl")) {
     action.title = t("downloadWhat", action.download);
     action.setAttribute("aria-label", action.title);
+  } else if (action.matches(".file-details")) {
+    action.textContent = t("fileDetails");
+    action.setAttribute("aria-label", action.textContent + ": " + action.nextElementSibling.download);
   } else {
-    action.setAttribute("aria-label", t("copyHash", action.name, action.nextElementSibling.download));
-    if (action.classList.contains("copied")) action.lastElementChild.textContent = t("copied");
+    const label = action.dataset.label;
+    action.setAttribute("aria-label", label ? t(label) : t("copyHash", action.name, action.nextElementSibling.nextElementSibling.download));
+    action.lastElementChild.textContent = action.classList.contains("copied") ? t("copied") : label ? t(label) : action.name;
   }
+}
+
+function toggleDetails(button, file) {
+  const row = button.closest(".file-row");
+  const previous = row.querySelector(".file-info");
+  button.setAttribute("aria-expanded", String(!previous));
+  if (previous) return previous.remove();
+  const info = document.createElement("div");
+  info.className = "file-info mono";
+  const add = (value) => {
+    const line = document.createElement("div");
+    line.textContent = value;
+    info.append(line);
+  };
+  add(file.name);
+  add([file.size != null && file.size + " B", file.upload_time_iso_8601 || file.date?.toISOString()].filter(Boolean).join(" · "));
+  if (file.name.endsWith(".whl")) {
+    const [python, abi, platform] = file.name.slice(0, -4).split("-").slice(-3);
+    add("Python: " + python + " · ABI: " + abi + " · " + platform);
+  }
+  if (file.hash) add((file.algorithm || "sha256").toUpperCase() + ": " + file.hash);
+  for (const [label, value] of [["copyFileName", file.name], ["copyFileUrl", publicUrl(file.href, loc().href).href]]) {
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "btn-hash";
+    copy.dataset.label = label;
+    copy.value = value;
+    copy.innerHTML = iconCopy(12) + "<span></span>";
+    translateAction(copy);
+    info.append(copy);
+  }
+  row.append(info);
 }
 
 function createRowRenderer() {
@@ -36,16 +73,19 @@ function createRowRenderer() {
   </div><div class="file-actions tabular">
     <span class="file-meta mono"><span></span><span></span></span>
     <button type="button" class="btn-hash mono">${iconCopy(12)}<span></span></button>
+    <button type="button" class="link-btn file-details" aria-expanded="false"></button>
     <a class="btn-dl">${iconDownload(17)}</a>
   </div>`;
 
   return (file) => {
     const row = template.cloneNode(true);
     const link = row.querySelector(".file-name-link");
-    const [meta, hash, download] = row.lastElementChild.children;
+    const [meta, hash, details, download] = row.lastElementChild.children;
+    details.onclick = () => toggleDetails(details, file);
     const [size, date] = meta.children;
     link.href = download.href = file.href;
     link.download = download.download = file.name;
+    translateAction(details);
     appendParts(link, FileName({ name: file.name }));
     if (file.yanked != null) {
       const note = document.createElement("span");
@@ -356,8 +396,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   let manualLink;
   async function copyVersionLink(item) {
-    const url = new URL(loc().href);
-    url.username = url.password = url.search = "";
+    const url = publicUrl(loc().href);
     url.hash = encodeURIComponent(item.version);
     const ok = await copyText(url.href);
     if (!item.link.isConnected || item.card.hidden) return;
@@ -390,7 +429,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     clearTimeout(copyTimer);
     copied.classList.remove("copied");
     copied.innerHTML = `${iconCopy(12)}<span></span>`;
-    copied.lastElementChild.textContent = copied.name;
+    translateAction(copied);
     copied = null;
   }
 
@@ -407,7 +446,8 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       input.className = "mono";
       input.readOnly = true;
       input.value = action.value;
-      label.append(t("copyFailed"), input);
+      label.dataset.message = action.dataset.label ? "manualFile" : "copyFailed";
+      label.append(t(label.dataset.message), input);
       row.appendChild(label);
       input.focus();
       input.select();
@@ -416,7 +456,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     copied = action;
     action.classList.add("copied");
     action.innerHTML = `${iconCheck(12)}<span>${t("copied")}</span>`;
-    say(t("copiedWhat", action.name));
+    say(t("copiedWhat", action.name || t(action.dataset.label)));
     copyTimer = setTimeout(clearCopy, 1600);
   }
 
@@ -560,7 +600,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     } else if (action.matches(".ver-use")) {
       setVersionFilter(item.version);
       verSelect.focus();
-    } else if (action.matches(".link-btn")) {
+    } else if (action.matches(".ver-files-status .link-btn")) {
       item.head.focus({ preventScroll: true });
       enqueue(item);
     } else if (action.matches(".btn-hash")) {
@@ -681,10 +721,10 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       translateChoice(item);
       if (item.box.classList.contains("ver-files-status")) translateStatus(item.box);
       else {
-        item.box.querySelectorAll(".btn-dl, .btn-hash").forEach(translateAction);
+        item.box.querySelectorAll(".btn-dl, .btn-hash, .file-details").forEach(translateAction);
         item.translateFilters?.();
         for (const note of item.box.querySelectorAll(".file-yanked")) note.firstChild.data = t("yanked");
-        for (const label of item.box.querySelectorAll(".hash-manual")) label.firstChild.data = t("copyFailed");
+        for (const label of item.box.querySelectorAll(".hash-manual")) label.firstChild.data = t(label.dataset.message);
       }
     }
   });

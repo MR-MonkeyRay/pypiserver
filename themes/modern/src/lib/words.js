@@ -1,4 +1,8 @@
 export default {
+  fileDetails: ["详情", "詳情", "Details"],
+  copyFileName: ["复制文件名", "複製檔名", "Copy filename"],
+  copyFileUrl: ["复制文件地址", "複製檔案網址", "Copy file URL"],
+  manualFile: ["复制失败，请手动复制", "複製失敗，請手動複製", "Copy failed. Copy the selected text manually."],
   fileAbi: ["ABI", "ABI", "ABI"],
   filePlatform: ["平台标签", "平台標籤", "Platform tag"],
   advancedFiles: ["高级筛选", "進階篩選", "Advanced filters"],
