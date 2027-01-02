@@ -506,55 +506,88 @@ def _representative(packages, version):
     return source or first
 
 
-def _release_version(version, name):
-    # Wheel build tags belong in release keys, not in PEP 440 checks.
-    if "-" in version:
-        filename = os.path.basename(name).removesuffix(".asc")
+_ReleaseVersion = namedtuple("_ReleaseVersion", "key version release status")
+
+
+def _release_file_priority(pkg):
+    # A source post-release and a wheel build can share the same raw key.
+    # Prefer an available wheel in that case, independent of listing order.
+    return (
+        not pkg.relfn.endswith(".asc"),
+        pkg.yanked is None,
+        "-" in pkg.version and pkg.relfn.endswith((".whl", ".whl.asc")),
+    )
+
+
+def _release_version(pkg):
+    status = None
+    if pkg.relfn.endswith(".asc"):
+        status = "signature"
+    elif pkg.yanked is not None:
+        status = "yanked"
+    if "-" in pkg.version:
+        filename = os.path.basename(pkg.relfn).removesuffix(".asc")
         if wheel := wheel_file_re.match(filename):
-            return wheel["ver"]
-    return version
+            return _release_info(
+                pkg.version, wheel["ver"], wheel["build"], status
+            )
+    return _release_info(pkg.version, pkg.version, None, status)
 
 
-def _release_status(release):
+@lru_cache(maxsize=4096)
+def _release_info(version, release, build, status):
+    # Wheel builds break ties within a release, unlike PEP 440 post releases.
+    build_key = ()
+    if build:
+        number, suffix = re.fullmatch(r"(\d+)(.*)", build).groups()
+        build_key = (int(number), suffix)
     try:
-        return "prerelease" if Version(release).is_prerelease else "stable"
+        parsed = Version(release)
     except InvalidVersion:
-        return None
+        key = (False, parse_version(release), build_key, version)
+    else:
+        key = (True, parsed, build_key, version)
+        if status is None:
+            status = "prerelease" if parsed.is_prerelease else "stable"
+    return _ReleaseVersion(key, version, release, status)
+
+
+# Keep the historical legacy fallback ahead of prereleases, not stable.
+_recommendation_priority = {
+    "stable": 4,
+    None: 3,
+    "prerelease": 2,
+    "yanked": 1,
+    "signature": 0,
+}
 
 
 def _latest_version(candidates):
-    fallback = None
-    for version, status in candidates:
-        # Keep legacy versions eligible without labelling them stable.
-        if status != "prerelease":
-            return version
-        if fallback is None:
-            fallback = version
-    return fallback
+    return max(
+        candidates,
+        key=lambda row: (_recommendation_priority[row.status], row.key),
+    )
 
 
 def _summary_entry(packages):
     versions = {}
-    all_versions = set()
     for pkg in packages:
-        all_versions.add(pkg.version)
-        if pkg.yanked is None and not pkg.relfn.endswith(".asc"):
-            versions[pkg.version] = pkg.relfn
-    if not versions:
-        # Preserve the historical version field for signature-only projects.
-        version = None
-        if all(pkg.relfn.endswith(".asc") for pkg in packages):
-            version = max(all_versions, key=parse_version)
-        return {"version": version, "versions": len(all_versions)}
-    if len(versions) == 1:
-        version = next(iter(versions))
+        version = pkg.version
+        if version in versions:
+            pkg = max(versions[version], pkg, key=_release_file_priority)
+        versions[version] = pkg
+    latest = _latest_version(map(_release_version, versions.values()))
+    entry = {"version": latest.version, "versions": len(versions)}
+    if latest.status == "signature":
+        # Preserve the historical display version without claiming file facts.
+        return entry
+    if latest.status in ("prerelease", "yanked"):
+        entry["status"] = latest.status
+    if latest.status == "yanked":
+        entry["version"] = None
     else:
-        version = _latest_version(
-            (v, _release_status(_release_version(v, versions[v])))
-            for v in sorted(versions, key=parse_version, reverse=True)
-        )
-    entry = {"version": version, "versions": len(all_versions)}
-    _set_file_facts(entry, _file_stat(_representative(packages, version)))
+        pkg = _representative(packages, latest.version)
+        _set_file_facts(entry, _file_stat(pkg))
     return entry
 
 
@@ -1064,32 +1097,30 @@ def _release_index(project):
 
 
 def _render_releases(project, base, releases):
+    rows = sorted(
+        (
+            _release_version(max(group.packages, key=_release_file_priority))
+            for group in releases.values()
+        ),
+        key=lambda row: row.key,
+        reverse=True,
+    )
     versions = []
-    for version in sorted(releases, key=parse_version, reverse=True):
-        group = releases[version]
-        release = _release_version(version, group.packages[0].relfn)
-        entry = {"version": version, "files": len(group.packages)}
-        if release != version:
-            entry["release"] = release
-        status = None
-        for pkg in group.packages:
-            if pkg.relfn.endswith(".asc"):
-                continue
-            if pkg.yanked is None:
-                status = _release_status(release)
-                break
-            status = "yanked"
-        else:
+    for row in rows:
+        group = releases[row.version]
+        entry = {"version": row.version, "files": len(group.packages)}
+        if row.release != row.version:
+            entry["release"] = row.release
+        if row.status in ("signature", "yanked"):
             entry["unavailable"] = True
-        if status:
-            entry["status"] = status
+        if row.status and row.status != "signature":
+            entry["status"] = row.status
         if group.updated is not None:
             entry["updated"] = _utc_timestamp(group.updated)
         versions.append(entry)
-    latest = _latest_version(
-        (entry["version"], entry.get("status"))
-        for entry in versions
-        if not entry.get("unavailable")
+    selected = _latest_version(rows)
+    latest = (
+        None if selected.status in ("signature", "yanked") else selected.version
     )
     return dumps({"latest": latest, "versions": versions})
 
