@@ -550,20 +550,6 @@ body:not([data-project=""]) .in-index {
   padding: 7px 8px;
   color: var(--text2);
 }
-.pkg-pin {
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  color: var(--muted);
-  border: none;
-  padding: 7px;
-  border-radius: 7px;
-  display: inline-flex;
-  cursor: pointer;
-}
-.pkg-pin:hover { background: var(--hover); }
-.pkg-pin[aria-pressed=true] svg { fill: #FCD34D; stroke: var(--badge2-fg); }
 
 .rail-order {
   display: inline-flex;
@@ -1584,13 +1570,6 @@ body:not([data-project=""]) .in-index {
   min-width: 0;
 }
 
-.pkg-title-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-
 .badge-stable,
 .badge-prerelease,
 .badge-yanked,
@@ -2198,10 +2177,10 @@ body:not([data-project=""]) .in-index {
   .cmd-tab, .cmd-copy-btn, .ctrl-select, .ver-search, .ver-stable,
   .rail-order, .rail-fold, .rail-close-btn, .rail-clear-btn, .rail-pkg-link,
   .group-more, .rail-pkg-list summary, .rail-shortcuts summary, .btn-hash,
-  .btn-ghost, .link-btn, .mobile-menu-btn, .pkg-pin, .util-capsule-btn,
+  .btn-ghost, .link-btn, .mobile-menu-btn, .util-capsule-btn,
   .util-icon-btn, .ver-copy-link, .file-filter-select, .file-filter-name,
   .directory-compact, .th-sort-btn, .lang-opt { min-height: 44px; }
-  .rail-fold, .rail-close-btn, .util-icon-btn, .pkg-pin, .ver-copy-link,
+  .rail-fold, .rail-close-btn, .util-icon-btn, .ver-copy-link,
   .directory-pages button { min-width: 44px; }
   .file-filter-name, .ver-search, .rail-search-input { font-size: 16px; }
   .file-filter-name { flex-basis: 100%; }

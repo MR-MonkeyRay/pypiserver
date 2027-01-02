@@ -1,7 +1,6 @@
 import { node } from "../lib/dom.js";
 /* Package detail: persistent release headers, file lists only for open versions. */
 import { createCommandDock } from "../components/CommandDock.js";
-import { createPin } from "../components/Shortcuts.js";
 import { iconChevronDown, iconCopy } from "../components/icons.js";
 import { errorKey } from "../lib/api.js";
 import { day } from "../lib/format.js";
@@ -35,12 +34,10 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   crumb.append(crumbAll, refresh);
 
   const header = node("header", "pkg-header");
-  const titleRow = node("div", "pkg-title-row");
   const h1 = node("h1", "pkg-h1");
   h1.textContent = project;
   const latestBadge = node("span");
   const latestStable = versions.find((row) => row.status === "stable")?.version;
-  titleRow.append(h1, createPin(project, ctx.refreshShortcuts));
 
   const factsRow = node("div", "pkg-facts tabular");
   const counts = node("span");
@@ -50,7 +47,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const warning = node("div", "ver-warning");
   warning.setAttribute("role", "alert");
   const unknown = ref(false);
-  header.append(titleRow, warning, target, factsRow);
+  header.append(h1, warning, target, factsRow);
 
   const toolbar = node("div", "ver-toolbar");
   toolbar.style.display = versions.length > 1 ? "" : "none";

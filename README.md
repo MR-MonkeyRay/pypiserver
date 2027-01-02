@@ -1484,14 +1484,13 @@ In the [`modern` theme](themes/modern), press `/`, `Ctrl+K` or `Cmd+K` to
 search. Enter opens an exact or unique match. Paste `name==version` or a
 wheel filename to jump to a release. Use the arrow keys to choose among
 matches. The directory shows 100 packages per page. Jump by page number or
-switch to favorites or recent updates. Size and time refer to a representative
+switch to recent updates. Size and time refer to a representative
 file, not the total storage used by a project. Hover over a relative date for
 the timestamp.
 
 Click an initial to fold its group or use the arrow beside A–Z to fold or
 expand all groups. Drag the sidebar divider to resize it and double-click to
-reset it. Star a package on its project page to pin it in the sidebar. Your
-browser stores favorites and the ten most recently viewed packages per
+reset it. Your browser stores the ten most recently viewed packages per
 repository. Use **Clear history** under **Recently viewed** to remove visits.
 
 Open a package to see `pip` and `uv` commands using `--extra-index-url`.

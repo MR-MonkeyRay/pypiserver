@@ -289,8 +289,7 @@ export function createAppShell() {
     (target || searchInput).focus();
   });
   const emptyNoteEl = node("div", "rail-empty-note");
-  const shortcuts = createShortcuts(indexState, normalizedQuery);
-  pkgSec.append(shortcuts.list, pkgSecHead, pkgListEl);
+  pkgSec.append(createShortcuts(indexState, normalizedQuery), pkgSecHead, pkgListEl);
 
   // Redesigned Tactile Utility Controls (Left-Aligned: Language Capsule + Morphing Sun/Moon Icon)
   const footer = node("div", "rail-footer");
@@ -522,7 +521,6 @@ export function createAppShell() {
     divider.setAttribute("aria-label", divider.title);
     rail.setAttribute("aria-label", t("sidebar"));
     searchForm.setAttribute("aria-label", t("find"));
-    shortcuts.list.setAttribute("aria-label", t("shortcuts"));
     closeBtn.setAttribute("aria-label", t("close"));
     searchInput.placeholder = t("find");
     searchInput.title = t("searchHint");
@@ -589,8 +587,6 @@ export function createAppShell() {
     mainPane,
     mainInner,
     mainContent,
-    refreshShortcuts: shortcuts.render,
-    favorites: shortcuts.favorites,
     query,
     normalizedQuery,
     filteredEntries,

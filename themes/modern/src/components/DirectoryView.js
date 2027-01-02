@@ -25,7 +25,6 @@ const COLUMNS = [
 export function mountDirectoryView(ctx) {
   const {
     mainContent,
-    favorites,
     normalizedQuery,
     filteredEntries,
     indexState,
@@ -33,7 +32,7 @@ export function mountDirectoryView(ctx) {
     refreshIndex,
     clearQuery,
   } = ctx;
-  const readScope = () => hist().state?.directory?.scope || "all";
+  const readScope = () => hist().state?.directory?.scope === "updated" ? "updated" : "all";
   const scope = ref(readScope());
   const newest = { key: "time", way: -1 };
   const sortBy = ref({ key: "name", way: 1 });
@@ -58,7 +57,7 @@ export function mountDirectoryView(ctx) {
   };
 
   const activeSort = () => scope.value === "updated" ? newest : sortBy.value;
-  const needsAll = () => scope.value === "favorites" || activeSort().key !== "name";
+  const needsAll = () => activeSort().key !== "name";
   refreshIndex(false, needsAll());
   const resetFilters = () => {
     scope.value = "all";
@@ -94,7 +93,7 @@ export function mountDirectoryView(ctx) {
   mobileSort.append(sortSelect, sortDirBtn);
   controls.append(mobileSort);
   const views = node("div", "directory-views");
-  const buttons = ["all", "favorites", "updated"].map(id => {
+  const buttons = ["all", "updated"].map(id => {
     const btn = node("button", "btn-ghost");
     btn.dataset.view = id;
     btn.onclick = () => { scope.value = id; };
@@ -291,7 +290,7 @@ export function mountDirectoryView(ctx) {
     const { key, way } = activeSort();
     for (const btn of buttons) {
       const id = btn.dataset.view;
-      btn.textContent = t(id === "favorites" ? id : `view_${id}`);
+      btn.textContent = t(`view_${id}`);
       btn.setAttribute("aria-pressed", String(scope.value === id));
     }
     copyLabel.textContent = copy.title = t("copyIndex");
@@ -338,7 +337,7 @@ export function mountDirectoryView(ctx) {
   });
 
   let controller;
-  let state, source, pins, entries, order, words, rowAt, cardLocale, map;
+  let state, entries, order, words, rowAt, cardLocale, map;
   const refresh = watchEffect(() => {
     if (returning) return;
     const st = indexState.value;
@@ -346,7 +345,6 @@ export function mountDirectoryView(ctx) {
     const query = normalizedQuery.value.key;
     const baseEntries = filteredEntries.value;
     const sort = activeSort();
-    const selected = scope.value === "favorites" ? favorites.value : null;
     if (st.paged && !st.loading && needsAll()) {
       refreshIndex(true, true);
       return;
@@ -355,19 +353,17 @@ export function mountDirectoryView(ctx) {
     const facts = st.loading || st.paged ? null : projects.value;
     // Both source and derived search results notify synchronously. Refresh a card
     // on language change, but leave the table's links and focus alone.
-    const unchanged = state === st && source === baseEntries && order === sort && (st.paged || map === facts) && selected === pins;
+    const unchanged = state === st && entries === baseEntries && order === sort && (st.paged || map === facts);
     if (unchanged && (rowAt || cardLocale === language.value)) return;
     controller?.abort();
-    const reset = order && (query !== words || sort !== order || Boolean(selected) !== Boolean(pins));
+    const reset = order && (query !== words || sort !== order);
     if (reset) {
       if (query === words) navigate(1);
       toolbar.scrollIntoView({ block: "nearest" });
     }
     state = st;
     map = facts;
-    source = baseEntries;
-    pins = selected;
-    entries = pins ? source.filter(item => pins.has(item.name)) : source;
+    entries = baseEntries;
     const page = directoryPage(requested, entries.length);
     offset = (page - 1) * pageSize;
     if (!st.loading && !st.failed && !st.locked && requested != null && String(requested) !== String(page)) navigate(page);
@@ -377,8 +373,8 @@ export function mountDirectoryView(ctx) {
     rowAt = null;
     dates.length = 0;
 
-    countPill.textContent = words || pins ? `${entries.length} / ${allCount}` : String(allCount);
-    clearFilterBtn.style.display = words || pins ? "" : "none";
+    countPill.textContent = words ? `${entries.length} / ${allCount}` : String(allCount);
+    clearFilterBtn.style.display = words ? "" : "none";
     for (const { nav } of pagers) nav.hidden = entries.length <= pageSize;
     if (st.loading) {
       for (const { nav } of pagers) nav.hidden = true;
@@ -434,7 +430,7 @@ export function mountDirectoryView(ctx) {
     if (!st.loading && entries.length === 0) {
       const card = node("div", "state-card");
       const h2 = node("h2", "state-title");
-      h2.textContent = t(pins && !words ? "noPins" : "noMatch");
+      h2.textContent = t("noMatch");
       const btn = node("button", "btn-ghost");
       btn.textContent = t("clearFilter");
       btn.addEventListener("click", resetFilters);
