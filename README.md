@@ -1481,9 +1481,12 @@ in Python. In Docker Compose, use
 or `--simple-template` files override the corresponding page only.
 
 In the [`modern` theme](themes/modern), press `/`, `Ctrl+K` or `Cmd+K` to
-search. Enter opens an exact or unique match. Use the arrow keys to choose
-among several results. The directory shows 100 packages per page. It remembers
-your sort order and row spacing. Hover over a relative date for the timestamp.
+search. Enter opens an exact or unique match. Paste `name==version` or a
+wheel filename to jump to a release. Use the arrow keys to choose among
+matches. The directory shows 100 packages per page. Jump by page number or
+switch to favorites or recent updates. Size and time refer to a representative
+file, not the total storage used by a project. Hover over a relative date for
+the timestamp.
 
 Click an initial to fold its group or use the arrow beside A–Z to fold or
 expand all groups. Drag the sidebar divider to resize it and double-click to
@@ -1492,15 +1495,23 @@ browser stores favorites and the ten most recently viewed packages per
 repository. Use **Clear history** under **Recently viewed** to remove visits.
 
 Open a package to see `pip` and `uv` commands using `--extra-index-url`.
-Click a version row to show its files, or copy a link to that version with the
-button beside it. The list distinguishes stable, prerelease and withdrawn
-versions. Search by version in projects with ten or more releases. Releases
-with ten or more files offer filename, format and wheel tag filters. A tag
-match does not guarantee compatibility. Click a filename or its download icon
-to save the file.
+Expanding another release does not change the command. Choose **Use version**
+to pin it. Completely withdrawn releases and signatures alone do not offer an
+install command. Pinning a version does not pin the source: pip considers all
+configured indexes, while uv normally uses the first index with that package.
+A missing package may also redirect to the upstream index.
+
+Search across releases, or browse 20 at a time. Each open release shows up to
+50 files per page. Filter by filename, format, Python tag, system or CPU. Use
+**Advanced filters** for ABI and platform tags. Tag matches do not guarantee
+compatibility. Copy a version link to share its file filters without passing
+credentials. Select **Details** for the file URL, size, timestamp and available
+hash. Click the filename or download icon to save it. Use **Refresh versions
+and files** to see changes immediately.
 
 The theme supports Simplified Chinese, Traditional Chinese, English, and light
-and dark modes. To customize a copy of the templates, set
+and dark modes. Choose **Use system** to resume automatic switching after a
+manual change. To customize a copy of the templates, set
 `window.PYPISERVER_CONFIG` before the bundled script. `logo` accepts a base64
 PNG, JPEG or WebP data URL; `accent` and `darkAccent` accept `#RRGGBB` colors
 for the light and dark themes, respectively.
@@ -1547,6 +1558,16 @@ npm test
 npm run build
 npm run check
 ```
+
+For browser regression checks, run the following from the repository root in
+an environment with the test dependencies, Playwright and Chromium installed:
+
+```shell
+python -m pytest themes/modern/browser_checks.py
+```
+
+The tests use a temporary repository on localhost. Set `TEST_CHROME` to use
+an existing Chromium executable instead of Playwright's default browser.
 
 To write your own, start from something like this `simple.html`:
 
