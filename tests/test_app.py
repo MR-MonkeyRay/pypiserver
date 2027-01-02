@@ -315,6 +315,9 @@ import sys, webtest
 from pypiserver import app
 from pypiserver._metrics import metrics
 client = webtest.TestApp(app(roots=[sys.argv[1]], backend_arg='cached-dir'))
+client.get('/')
+client.head('/')
+client.post('/', {':action': 'file_upload'}, status=401)
 client.get('/simple/demo/?private-value')
 client.get('/simple/demo/')
 url = '/packages/demo-1.zip'
@@ -347,7 +350,9 @@ client.app._pypiserver_config.backend.backend.cache_manager.close()
         assert len(lines) == 2
         assert "private-value" not in result.stderr
         counts = json.loads(lines[-1])
-        assert counts["requests"] == 7
+        assert counts["requests"] == 10
+        assert counts["home_requests"] == 2
+        assert counts["responses_401"] == 1
         assert counts["project_requests"] == 2
         assert counts["download_requests"] == 4
         assert 0 < counts["project_request_seconds"] <= counts["request_seconds"]

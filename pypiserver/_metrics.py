@@ -55,7 +55,7 @@ class Metrics:
                     counters = self._values
                     counters["requests"] += 1
                     counters["request_seconds"] += elapsed
-                    if group:
+                    if group and environ["REQUEST_METHOD"] in ("GET", "HEAD"):
                         counters[group + "_requests"] += 1
                         counters[group + "_request_seconds"] += elapsed
                     counters["responses_" + status[:3]] += 1
