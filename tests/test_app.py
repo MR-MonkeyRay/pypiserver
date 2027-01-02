@@ -1240,6 +1240,17 @@ def test_browser_shell_and_release_files(tmp_path, kind, monkeypatch):
     browser = {"Sec-Fetch-Dest": "document", "Accept": "text/html"}
     url = "/simple/demo/"
     try:
+        directory = client.get("/simple/", headers=browser)
+        assert "Sec-Fetch-Dest" in directory.headers["Vary"]
+        assert directory.html.select_one("#links a")["href"] == "?full=1"
+        plain = client.get("/simple/?full=1", headers=browser)
+        assert plain.html.select_one("a[href='demo/']").text == "demo"
+        legacy = client.get("/simple/", headers={"Accept": "text/html"})
+        assert legacy.html.select_one("#links a[href='demo/']")
+        install = {**browser, "Accept": "application/vnd.pypi.simple.v1+html"}
+        assert client.get("/simple/", headers=install).html.select_one(
+            "a[href='demo/']"
+        )
         shell = client.get(url, headers=browser)
         assert "Sec-Fetch-Dest" in shell.headers["Vary"]
         assert shell.html.select_one("#links a")["href"] == "?full=1"

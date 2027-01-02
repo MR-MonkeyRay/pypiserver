@@ -457,12 +457,23 @@ def handle_rpc():
 def simpleindex():
     backend = config.backend
     custom = _custom_page()
+    if custom and 'data-directory="lazy"' in custom:
+        response.set_header("Vary", "Accept, Sec-Fetch-Dest")
+        if request.query.get("full") == "1":
+            custom = None
+        elif request.headers.get("Sec-Fetch-Dest") in ("document", "iframe"):
+            return _conditional(_directory_shell(custom))
     revision = backend.project_revision()
     if revision is None:
         page = _render_index(backend, custom)
     else:
         page = _cached_index(backend, revision, custom)
     return _conditional(page)
+
+
+@lru_cache(maxsize=1)
+def _directory_shell(custom):
+    return _representation('<a href="?full=1">All projects</a>', custom)
 
 
 def _file_stat(pkg):

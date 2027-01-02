@@ -36,9 +36,7 @@ start((stage) => {
     stage.appendChild(ctx.shell);
     showProject(ctx);
   } else {
-    const links = [...document.querySelectorAll("#links a")];
-    const names = links.map((a) => a.textContent.trim()).filter(Boolean);
-    const ctx = createAppShell({ initialNames: names });
+    const ctx = createAppShell();
     ctx.mainContent.appendChild(createCommandDock({
       storageKey: "pypi_setup_tool",
       getChoices: () => ({

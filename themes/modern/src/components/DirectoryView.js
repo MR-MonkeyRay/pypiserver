@@ -397,7 +397,10 @@ export function mountDirectoryView(ctx) {
       const retryBtn = node("button", "btn-primary");
       retryBtn.innerHTML = `${iconRetry(14)}<span>${t("retry")}</span>`;
       retryBtn.addEventListener("click", () => refreshIndex(true));
-      card.append(h2, retryBtn);
+      const full = node("a", "link-btn");
+      full.href = simple + "?full=1";
+      full.textContent = t("pkgList");
+      card.append(h2, retryBtn, full);
       bodyArea.replaceChildren(card);
       return;
     }

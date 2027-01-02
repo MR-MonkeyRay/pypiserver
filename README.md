@@ -1505,10 +1505,10 @@ and dark modes. To customize a copy of the templates, set
 PNG, JPEG or WebP data URL; `accent` and `darkAccent` accept `#RRGGBB` colors
 for the light and dark themes, respectively.
 
-The modern project page loads a version summary first, then requests files
-only for expanded versions. Collapse a version to release its rows. Without
-JavaScript, follow **All files** for the full index. Installers receive all
-package links as usual.
+The modern directory loads project data separately from the page. The project
+page requests files only for expanded releases. Without JavaScript, follow
+**All projects** or **All files** to open the full index. Installers continue
+to receive complete project and file lists.
 
 `GET /projects/<project>/releases` lists versions, file counts and update
 times. `GET /projects/<project>/releases/<version>/files` returns file names,
