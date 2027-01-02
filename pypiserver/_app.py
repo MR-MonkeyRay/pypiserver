@@ -1068,9 +1068,12 @@ def server_static(filename):
         package.relfn,
         root=package.root,
         mimetype=mimetypes.guess_type(filename)[0],
+        mutable=config.overwrite,
     )
     if "download" in config.authenticate:
         result.set_header("Cache-Control", "private, no-cache")
+    elif config.overwrite:
+        result.set_header("Cache-Control", "public, no-cache")
     elif config.cache_control and result.status_code in (200, 206, 304):
         result.set_header(
             "Cache-Control", f"public, max-age={config.cache_control}"

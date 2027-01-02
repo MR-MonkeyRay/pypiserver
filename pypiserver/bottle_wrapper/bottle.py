@@ -2489,7 +2489,8 @@ def _file_iter_range(fp, offset, bytes, maxread=256*1024):
         yield part
 
 
-def static_file(filename, root, mimetype='auto', download=False, charset='UTF-8'):
+def static_file(filename, root, mimetype='auto', download=False, charset='UTF-8',
+                mutable=False):
     """ Open a file in a safe way and return :exc:`HTTPResponse` with status
         code 200, 305, 403 or 404. The ``Content-Type``, ``Content-Encoding``,
         ``Content-Length`` and ``Last-Modified`` headers are set if possible.
@@ -2507,6 +2508,7 @@ def static_file(filename, root, mimetype='auto', download=False, charset='UTF-8'
             original filename is used (default: False).
         :param charset: The charset to use for files with a ``text/*``
             mime-type. (default: UTF-8)
+        :param mutable: Require an ETag for revalidation of replaceable files.
     """
 
     root = os.path.abspath(root) + os.sep
@@ -2543,32 +2545,49 @@ def static_file(filename, root, mimetype='auto', download=False, charset='UTF-8'
             body = open(filename, 'rb')
             stats = os.fstat(body.fileno())
     except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        if body: body.close()
         return HTTPError(404, "File does not exist.")
     except PermissionError:
+        if body: body.close()
         return HTTPError(403, "You do not have permission to access this file.")
     headers['Content-Length'] = clen = stats.st_size
-    lm = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime(stats.st_mtime))
-    headers['Last-Modified'] = lm
+    headers['Last-Modified'] = http_date(stats.st_mtime)
+    headers['ETag'] = '"%x-%x-%x-%x-%x"' % (
+        stats.st_dev, stats.st_ino, stats.st_size,
+        stats.st_mtime_ns, stats.st_ctime_ns,
+    )
 
-    ims = request.environ.get('HTTP_IF_MODIFIED_SINCE')
-    if ims:
-        ims = parse_date(ims.split(";")[0].strip())
-    if ims is not None and ims >= int(stats.st_mtime):
+    inm = request.environ.get('HTTP_IF_NONE_MATCH')
+    if inm is not None:
+        matched = inm.strip() == '*' or any(
+            match[1] == headers['ETag']
+            for match in re.finditer(r'(?:^|,)\s*(?:W/)?("[^"]*")\s*(?=,|$)', inm)
+        )
+    else:
+        ims = request.environ.get('HTTP_IF_MODIFIED_SINCE', '')
+        since = parse_date(ims.split(';', 1)[0]) if ims else None
+        matched = not mutable and since is not None and since >= int(stats.st_mtime)
+    if matched:
         if body: body.close()
-        headers['Date'] = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
+        headers['Date'] = http_date(time.time())
         return HTTPResponse(status=304, **headers)
 
-    headers["Accept-Ranges"] = "bytes"
+    headers['Accept-Ranges'] = 'bytes'
     status, offset, end = 200, 0, clen
-    if 'HTTP_RANGE' in request.environ:
+    # A date cannot distinguish two publications within one second. Only
+    # resume a conditional download against an exact strong validator.
+    guard = request.environ.get('HTTP_IF_RANGE')
+    if ('HTTP_RANGE' in request.environ and request.method == 'GET'
+            and (guard is None or guard.strip() == headers['ETag'])):
         selected = next(parse_range_header(request.environ['HTTP_RANGE'], clen), None)
         if not selected:
             if body: body.close()
-            return HTTPError(416, "Requested Range Not Satisfiable")
+            return HTTPError(416, 'Requested Range Not Satisfiable',
+                             headers={'Content-Range': 'bytes */%d' % clen})
         status = 206
         offset, end = selected
-        headers["Content-Range"] = "bytes %d-%d/%d" % (offset, end-1, clen)
-        headers["Content-Length"] = str(end-offset)
+        headers['Content-Range'] = 'bytes %d-%d/%d' % (offset, end-1, clen)
+        headers['Content-Length'] = str(end-offset)
     if body:
         # gevent emulates sendfile with 8 KiB reads. Only Gunicorn's native
         # path is known to honor both the seek offset and Content-Length.

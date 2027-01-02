@@ -902,6 +902,10 @@ and time to headers by route without recording package names or query strings.
 No extra endpoint or background collector is required.
 
 `--cache-control AGE` enables public download caching for AGE seconds.
+With `--overwrite`, public downloads instead require revalidation with an
+ETag: two uploads can share a modification timestamp. To resume a download,
+send the previous strong ETag in `If-Range`. A stale tag or a date requests
+an entire fresh copy instead of mixing bytes from different uploads.
 With `download` authentication, responses instead use `private, no-cache`:
 shared caches must not store them and clients must revalidate. Purge previously
 cached public downloads before enabling authentication or upgrading a private
