@@ -11,7 +11,7 @@ import { filterFiles, fileTags } from "../lib/file_filters.js";
 import { t } from "../lib/i18n.js";
 import { installProblem } from "../lib/install.js";
 import { versionLabel } from "../lib/release_files.js";
-import { publicUrl } from "../lib/release_url.js";
+import { parseHash, publicUrl, releaseHash } from "../lib/release_url.js";
 import { say } from "../lib/say.js";
 import { hist, host, loc, project, simple, untrusted } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
@@ -120,9 +120,7 @@ const filterSelects = [
   ["platform", "filePlatform"],
 ];
 
-function createFileFilters(files, onChange) {
-  const tags = files.map(fileTags);
-  let state = {};
+function createFileFilters(files, tags, state, onChange) {
   const wrap = document.createElement("div");
   wrap.className = "file-filter-toolbar";
   const name = document.createElement("input");
@@ -131,8 +129,8 @@ function createFileFilters(files, onChange) {
   name.autocomplete = "off";
   name.spellcheck = false;
   name.className = "file-filter-name";
-  const update = () => onChange(filterFiles(files, state, tags));
-  name.addEventListener("input", () => { state.name = name.value; update(); });
+  name.value = state.name || "";
+  name.addEventListener("input", () => onChange({ ...state, name: name.value }, true));
   wrap.appendChild(name);
   const selects = [];
   const advanced = document.createElement("details");
@@ -140,7 +138,8 @@ function createFileFilters(files, onChange) {
   advanced.append(summary);
   for (const [key, labelKey] of filterSelects) {
     const values = [...new Set(tags.flatMap(tag => tag[key] ?? tag.platforms.map(p => p[key])))].sort();
-    if (values.length < 2) continue;
+    if (values.length < 2 && !state[key]) continue;
+    if (state[key] && !values.includes(state[key])) values.push(state[key]);
     const select = document.createElement("select");
     select.className = "file-filter-select mono";
     select.dataset.filter = key;
@@ -153,15 +152,18 @@ function createFileFilters(files, onChange) {
       option.textContent = value;
       select.appendChild(option);
     }
-    select.addEventListener("change", () => { state[key] = select.value; update(); });
+    select.value = state[key] || "";
+    select.addEventListener("change", () => onChange({ ...state, [key]: select.value }));
     (key === "abi" || key === "platform" ? advanced : wrap).appendChild(select);
     selects.push([select, labelKey]);
   }
   const universal = document.createElement("input");
   universal.type = "checkbox";
-  universal.addEventListener("change", () => { state.universal = universal.checked; update(); });
+  advanced.open = Boolean(state.universal || state.platform || state.abi);
+  universal.checked = Boolean(state.universal);
+  universal.addEventListener("change", () => onChange({ ...state, universal: universal.checked }));
   const text = document.createElement("span");
-  if (selects.some(([select]) => [...select.options].some(opt => opt.value === "any"))) {
+  if (state.universal || selects.some(([select]) => [...select.options].some(opt => opt.value === "any"))) {
     const label = document.createElement("label");
     label.className = "ver-stable";
     label.append(universal, text);
@@ -171,13 +173,7 @@ function createFileFilters(files, onChange) {
   const reset = document.createElement("button");
   reset.type = "button";
   reset.className = "btn-ghost file-filter-reset";
-  reset.addEventListener("click", () => {
-    state = {};
-    universal.checked = false;
-    name.value = "";
-    for (const [select] of selects) select.value = "";
-    update();
-  });
+  reset.addEventListener("click", () => onChange({}));
   wrap.appendChild(reset);
   const count = document.createElement("span");
   count.className = "file-filter-count tabular";
@@ -185,6 +181,12 @@ function createFileFilters(files, onChange) {
   wrap.appendChild(count);
   return {
     wrap,
+    set(next) {
+      state = next;
+      if (name.value !== (state.name || "")) name.value = state.name || "";
+      universal.checked = Boolean(state.universal);
+      for (const [select] of selects) select.value = state[select.dataset.filter] || "";
+    },
     translate(total, matched) {
       summary.textContent = t("advancedFiles");
       text.textContent = t("includeUniversal");
@@ -379,6 +381,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     cards.set(version, { version, release, status, files, opt, card, head, link, verNumber, badge, badgeKey, count, problem: installProblem(row) });
   }
 
+  let filters;
   const selectedVer = ref(readHash());
   const dock = createCommandDock({
     storageKey: "pypi_pkg_tool",
@@ -397,7 +400,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   let manualLink;
   async function copyVersionLink(item) {
     const url = publicUrl(loc().href);
-    url.hash = encodeURIComponent(item.version);
+    url.hash = releaseHash(item.version, filters);
     const ok = await copyText(url.href);
     if (!item.link.isConnected || item.card.hidden) return;
     manualLink?.remove();
@@ -514,10 +517,27 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
         }
       }
     }
-    const controls = files.length > 1 ? createFileFilters(files, render) : null;
-    if (controls) box.append(controls.wrap);
     box.append(results);
-    await render(files);
+    let controls, tags;
+    item.filter = (keep) => {
+      const active = Object.values(filters).some(Boolean);
+      if (keep && controls) controls.set(filters);
+      else {
+        controls?.wrap.remove();
+        controls = null;
+        if (files.length > 1 || active) {
+          tags ??= files.map(fileTags);
+          controls = createFileFilters(files, tags, filters, (next, typing) => {
+            filters = next;
+            writeHash(typing);
+            for (const row of cards.values()) row.filter?.(row === item);
+          });
+          box.prepend(controls.wrap);
+        }
+      }
+      return render(active ? filterFiles(files, filters, tags) : files);
+    };
+    await item.filter();
   }
 
   // Bound concurrent requests and yield even when every response is cached.
@@ -566,6 +586,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       item.box.remove();
       item.box = null;
       item.translateFilters = null;
+      item.filter = null;
     }
   }
 
@@ -653,13 +674,19 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   }
 
   function readHash() {
-    unknown.value = false;
-    try {
-      const version = decodeURIComponent(loc().hash.slice(1));
-      if (cards.has(version)) return version;
-    } catch {}
-    unknown.value = Boolean(loc().hash);
-    return "";
+    const state = parseHash(loc().hash);
+    filters = state.filters;
+    unknown.value = state.version !== "" && !cards.has(state.version);
+    return unknown.value ? "" : state.version;
+  }
+
+  function writeHash(replace = false) {
+    const url = new URL(loc().href);
+    url.hash = releaseHash(selectedVer.value, filters);
+    if (url.href === loc().href) return;
+    const history = hist();
+    if (replace) history.replaceState(history.state, "", url);
+    else history.pushState(history.state, "", url);
   }
 
   function setVersionFilter(version) {
@@ -667,21 +694,14 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     unknown.value = false;
     applyFilter(version, !changed && Boolean(version));
     if (!changed) return;
-    if (version) {
-      loc().hash = encodeURIComponent(version);
-      say(t("switched", versionLabel(version)));
-    } else {
-      try {
-        const url = new URL(loc().href);
-        url.hash = "";
-        hist().replaceState(hist().state, "", url);
-      } catch {}
-    }
+    writeHash();
+    if (version) say(t("switched", versionLabel(version)));
   }
 
   window.addEventListener("hashchange", () => {
     const version = readHash();
-    if (version !== selectedVer.value) applyFilter(version);
+    applyFilter(version);
+    for (const item of cards.values()) item.filter?.();
   });
   applyFilter(selectedVer.value);
 
