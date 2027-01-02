@@ -1,4 +1,5 @@
 export default {
+  unknownVersion: ["链接中的版本不存在，已返回默认视图。", "連結中的版本不存在，已返回預設畫面。", "Version not found. Showing the default view."],
   releaseYanked: ["此版本已撤回，无法安装", "此版本已撤回，無法安裝", "Yanked release · installation unavailable"],
   signatureOnly: ["仅有签名文件，无法安装", "僅有簽章檔案，無法安裝", "Signatures only · no installable files"],
   noInstall: ["没有可安装的版本", "沒有可安裝的版本", "No installable release"],

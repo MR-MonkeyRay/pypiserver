@@ -175,7 +175,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   factsRow.append(counts);
   const target = document.createElement("strong");
   target.className = "install-target";
-  header.append(titleRow, target, factsRow);
+  const warning = document.createElement("div");
+  warning.className = "ver-warning";
+  warning.setAttribute("role", "alert");
+  const unknown = ref(false);
+  header.append(titleRow, warning, target, factsRow);
 
   const toolbar = document.createElement("div");
   toolbar.className = "ver-toolbar";
@@ -590,15 +594,18 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   }
 
   function readHash() {
+    unknown.value = false;
     try {
       const version = decodeURIComponent(loc().hash.slice(1));
       if (cards.has(version)) return version;
     } catch {}
+    unknown.value = Boolean(loc().hash);
     return "";
   }
 
   function setVersionFilter(version) {
-    const changed = version !== selectedVer.value;
+    const changed = version !== selectedVer.value || unknown.value;
+    unknown.value = false;
     applyFilter(version, !changed && Boolean(version));
     if (!changed) return;
     if (version) {
@@ -624,7 +631,10 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     const version = selectedVer.value || initial;
     const problem = version ? cards.get(version).problem : "noInstall";
     dock.hidden = Boolean(problem);
-    target.textContent = problem ? t(problem) : t("installTarget", versionLabel(version));
+    const label = version ? versionLabel(version) : "";
+    warning.textContent = unknown.value ? t("unknownVersion") : "";
+    target.textContent = problem ? [label, t(problem)].filter(Boolean).join(" · ") : t("installTarget", label);
+    document.title = [project, label, t("site")].filter(Boolean).join(" - ");
     if (latestBadge.parentNode) {
       const key = cards.get(latest).badgeKey;
       latestBadge.textContent = key === "latest" ? t("latestVersion", latest) : `${t(key)} ${latest}`;
@@ -640,6 +650,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     if (manualLink) manualLink.firstChild.data = t("copyLinkFailed");
     for (const item of cards.values()) {
       const label = versionLabel(item.version);
+      item.card.classList.toggle("is-target", !problem && item.version === version);
       item.link.title = t("copyVersionLink", label);
       item.link.setAttribute("aria-label", item.link.title);
       if (item.badge) item.badge.textContent = t(item.badgeKey);

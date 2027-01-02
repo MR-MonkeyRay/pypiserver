@@ -2232,6 +2232,9 @@ body:not([data-project=""]) .in-index {
 .ver-use:disabled { text-decoration: none; cursor: default; }
 .cmd-dock[hidden] { display: none; }
 .file-yanked { flex-shrink: 1; overflow-wrap: anywhere; }
+.ver-warning:empty { display: none; }
+.ver-warning { color: var(--danger); font-size: 13px; }
+.ver-card.is-target { border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after,
   ::view-transition-group(*),

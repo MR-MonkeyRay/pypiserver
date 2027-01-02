@@ -548,7 +548,7 @@ export function createAppShell({ initialNames = [] }) {
   // Effect 5: Chrome i18n & project counts (zero sidebar link teardown on language change)
   watchEffect(() => {
     const siteTitle = t("site");
-    document.title = project ? `${project} - ${siteTitle}` : siteTitle;
+    if (!project) document.title = siteTitle;
     brandTitle.textContent = siteTitle;
     mobileBrandTitle.textContent = siteTitle;
     skip.textContent = t("skipNav");
