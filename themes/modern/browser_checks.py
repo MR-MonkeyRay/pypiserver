@@ -1,6 +1,7 @@
 """Optional Playwright checks against a real, isolated modern repository."""
 
 import os
+import re
 from threading import Thread
 from wsgiref.simple_server import make_server
 
@@ -78,12 +79,19 @@ def test_directory_navigation(page):
     assert "projects.json" not in requests
     assert any("limit=100" in path for path in requests)
     search = page.locator(".rail-search-input")
-    search.fill("company")
+    pending = []
+    page.route("**/projects.json?q=company&*", pending.append, times=1)
+    with page.expect_request("**/projects.json?q=company&*"):
+        search.fill("company")
     number = page.locator(".page-number").first
     number.fill("3")
+    pending[0].continue_()
+    expect(page.locator("tbody .badge-ver")).to_have_count(100)
+    expect(number).to_have_value("3")
     number.press("Enter")
+    expect(number).to_have_value("3")
     search.fill("Company ")
-    assert "page=3" in page.url
+    expect(page).to_have_url(re.compile(r"[?&]q=Company&page=3$"))
     link = page.locator(".pkg-name-link").nth(36)
     link.click()
     expect(page.locator(".file-row")).to_have_count(1)

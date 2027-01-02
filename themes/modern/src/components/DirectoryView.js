@@ -488,7 +488,7 @@ export function mountDirectoryView(ctx) {
     let restoreFocus;
     const end = Math.min(offset + pageSize, entries.length);
     for (const { prev, range, next, input, pages } of pagers) {
-      input.value = offset / pageSize + 1;
+      if (!loaded) input.value = offset / pageSize + 1;
       input.max = Math.ceil(entries.length / pageSize);
       pages.textContent = `/ ${input.max}`;
       prev.disabled = !offset;
