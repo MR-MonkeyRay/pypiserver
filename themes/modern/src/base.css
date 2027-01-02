@@ -584,6 +584,9 @@ body:not([data-project=""]) .in-index {
   color: var(--text2);
 }
 .pkg-pin {
+  flex: none;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   color: var(--muted);
   border: none;
@@ -1592,9 +1595,8 @@ body:not([data-project=""]) .in-index {
 
 .pkg-title-row {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -1619,14 +1621,16 @@ body:not([data-project=""]) .in-index {
   color: var(--danger);
 }
 
-.pkg-title-row .ver-badge {
+.pkg-facts .ver-badge {
   white-space: normal;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
 
 .pkg-h1 {
+  min-width: 0;
   margin: 0;
+  text-wrap: balance;
   font-size: clamp(21px, 2.6vw, 26px);
   line-height: 1.25;
   font-weight: 700;
@@ -1639,15 +1643,10 @@ body:not([data-project=""]) .in-index {
 .pkg-facts {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px 14px;
   flex-wrap: wrap;
   font-size: 13px;
   color: var(--muted);
-}
-
-.fact-dot {
-  opacity: 0.45;
-  user-select: none;
 }
 
 /* Versions Toolbar */

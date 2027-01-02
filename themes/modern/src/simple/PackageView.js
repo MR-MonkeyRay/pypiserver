@@ -167,18 +167,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   const factsRow = document.createElement("div");
   factsRow.className = "pkg-facts tabular";
-  const versionsFactSpan = document.createElement("span");
-  const factDot1 = document.createElement("span");
-  factDot1.className = "fact-dot";
-  factDot1.textContent = "·";
-  const filesFactSpan = document.createElement("span");
-  const factDot2 = document.createElement("span");
-  factDot2.className = "fact-dot";
-  factDot2.textContent = "·";
-  factDot2.hidden = true;
+  const counts = document.createElement("span");
   const updatedFactSpan = document.createElement("span");
-  updatedFactSpan.hidden = true;
-  factsRow.append(versionsFactSpan, factDot1, filesFactSpan, factDot2, updatedFactSpan);
+  factsRow.append(counts);
   header.append(titleRow, factsRow);
 
   const toolbar = document.createElement("div");
@@ -292,7 +283,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       headLeft.appendChild(badge);
       if (isLatest) {
         latestBadge.className = `${badge.className} mono`;
-        titleRow.appendChild(latestBadge);
+        factsRow.prepend(latestBadge);
       }
     }
 
@@ -331,7 +322,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       };
     },
   });
-  if (newest) updatedFactSpan.hidden = factDot2.hidden = false;
+  if (newest) factsRow.append(updatedFactSpan);
   mainContent.append(crumb, header, dock, toolbar, noMatches, stack);
 
   let manualLink;
@@ -611,8 +602,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       const key = cards.get(latest).badgeKey;
       latestBadge.textContent = key === "latest" ? t("latestVersion", latest) : `${t(key)} ${latest}`;
     }
-    versionsFactSpan.textContent = t("versions", cards.size);
-    filesFactSpan.textContent = t("files", fileCount);
+    counts.textContent = `${t("versions", cards.size)} · ${t("files", fileCount)}`;
     if (newest) updatedFactSpan.textContent = t("updatedAt", day(newest));
     verSelect.setAttribute("aria-label", t("chooseVersion"));
     search.placeholder = t("findVersion");
