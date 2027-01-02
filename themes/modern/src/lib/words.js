@@ -1,6 +1,5 @@
 export default {
   refresh: ["刷新版本和文件", "重新整理版本和檔案", "Refresh versions and files"],
-  systemTheme: ["跟随系统", "跟隨系統", "Use system"],
   sidebar: ["索引侧栏", "索引側欄", "Index sidebar"],
   pagesBottom: ["包列表底部分页", "套件清單底部分頁", "Package pages below the table"],
   pageNumber: ["页码", "頁碼", "Page number"],

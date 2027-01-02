@@ -6,7 +6,7 @@ import { language, languages, speak, t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
 import { buildSearchIndex, home, loc, pageOf, parseSearch, project, searchIndexed, simple } from "../lib/site.js";
 import { ref, shallowRef, watchEffect } from "../lib/state.js";
-import { automatic, effectiveTheme, toggleAdaptiveTheme } from "../lib/theme.js";
+import { effectiveTheme, toggleAdaptiveTheme } from "../lib/theme.js";
 import { createSiteFooter } from "./SiteFooter.js";
 import {
   iconCheck,
@@ -387,13 +387,7 @@ export function createAppShell() {
     say(t("themeChanged", t(next === "light" ? "themeToLight" : "themeToDark")));
   });
 
-  const system = node("button", "link-btn");
-  system.onclick = () => {
-    toggleAdaptiveTheme(system, true);
-    say(t("systemTheme"));
-    themeBtn.focus();
-  };
-  footer.append(langPicker, system, themeBtn);
+  footer.append(langPicker, themeBtn);
   rail.append(brandRow, searchForm, pkgSec, footer);
 
   const mainPane = node("main", "main-pane");
@@ -495,8 +489,6 @@ export function createAppShell() {
   // Effect 3: Adaptive theme button state ONLY (zero DOM list churn on theme toggle)
   watchEffect(() => {
     const isDark = effectiveTheme.value === "dark";
-    system.hidden = automatic.value;
-    system.textContent = t("systemTheme");
     const themeTip = t(isDark ? "switchToLight" : "switchToDark");
     themeBtn.title = themeTip;
     themeBtn.setAttribute("aria-label", themeTip);

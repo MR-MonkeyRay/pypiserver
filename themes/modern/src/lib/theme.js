@@ -8,56 +8,20 @@ const reducedMql = typeof globalThis.matchMedia === "function"
   ? globalThis.matchMedia("(prefers-reduced-motion: reduce)")
   : null;
 
-function readSaved() {
-  try {
-    const v = localStorage.getItem("theme");
-    if (v === "light" || v === "dark") return v;
-  } catch {}
-  return null;
+export const effectiveTheme = ref(mql?.matches ? "dark" : "light");
+
+function applyTheme(theme) {
+  effectiveTheme.value = theme;
+  document.documentElement.dataset.theme = theme;
 }
 
-const systemTheme = () => mql?.matches ? "dark" : "light";
-const saved = readSaved();
-export const automatic = ref(!saved);
-export const effectiveTheme = ref(saved || systemTheme());
-
-function syncDom(theme) {
-  const root = globalThis.document?.documentElement;
-  if (root) root.dataset.theme = theme;
-}
-
-syncDom(effectiveTheme.value);
-
-globalThis.addEventListener?.("storage", ({ key }) => {
-  if (key && key !== "theme") return;
-  const choice = readSaved();
-  automatic.value = !choice;
-  effectiveTheme.value = choice || systemTheme();
-  syncDom(effectiveTheme.value);
+mql?.addEventListener?.("change", ({ matches }) => {
+  applyTheme(matches ? "dark" : "light");
 });
 
-if (mql?.addEventListener) {
-  mql.addEventListener("change", (e) => {
-    if (automatic.value) {
-      const next = e.matches ? "dark" : "light";
-      effectiveTheme.value = next;
-      syncDom(next);
-    }
-  });
-}
-
-export function toggleAdaptiveTheme(originEl, follow = false) {
-  const next = follow ? systemTheme() : effectiveTheme.value === "dark" ? "light" : "dark";
-  const apply = () => {
-    automatic.value = follow;
-    effectiveTheme.value = next;
-    syncDom(next);
-    try {
-      if (follow) localStorage.removeItem("theme");
-      else localStorage.setItem("theme", next);
-    } catch {}
-  };
-
+export function toggleAdaptiveTheme(originEl) {
+  const next = effectiveTheme.value === "dark" ? "light" : "dark";
+  const apply = () => applyTheme(next);
   const doc = globalThis.document;
   const root = doc?.documentElement;
   if (

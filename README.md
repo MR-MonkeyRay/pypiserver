@@ -1511,9 +1511,10 @@ credentials. Click the file row to show or hide the file URL, size, timestamp
 and available hash. Click the filename or download icon to save it. Use
 **Refresh versions and files** to see changes immediately.
 
-The theme supports Simplified Chinese, Traditional Chinese, English, and light
-and dark modes. Choose **Use system** to resume automatic switching after a
-manual change. To customize a copy of the templates, set
+The theme supports Simplified Chinese, Traditional Chinese and English. Pages
+follow the system color scheme. The light/dark toggle changes only the current
+page until you reload or the system scheme changes. To customize a copy of the
+templates, set
 `window.PYPISERVER_CONFIG` before the bundled script. `logo` accepts a base64
 PNG, JPEG or WebP data URL; `accent` and `darkAccent` accept `#RRGGBB` colors
 for the light and dark themes, respectively.
