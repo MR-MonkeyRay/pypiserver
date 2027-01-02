@@ -9,7 +9,21 @@ export const ask = (url, options = {}) => fetch(url, {
   mode: "same-origin",
 });
 
-const list = (url, signal) => project === undefined ? ask(url, { signal }) : fetch(url, { mode: "same-origin", signal });
+export const errorKey = (error, fallback = "filesFailed") => ({
+  401: "signInToSee", 403: "forbidden", 404: "missingRelease", 503: "refreshing",
+})[error?.status] || fallback;
+
+async function list(url, signal) {
+  const get = () => project === undefined ? ask(url, { signal }) : fetch(url, { mode: "same-origin", signal });
+  let reply = await get();
+  if (reply.status === 503 && reply.headers.get("Retry-After") === "1") {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    signal?.throwIfAborted();
+    reply = await get();
+  }
+  if (!reply.ok) throw reply;
+  return reply;
+}
 const weight = ({ size, upload_time_iso_8601: time }) => ({ size, date: time ? new Date(time) : null });
 
 /** Name -> { version, size, day, time, versions } */
@@ -20,8 +34,6 @@ export const loadIndex = (again) => {
   if (again) index = null;
   const namesOnly = Boolean(project);
   return index ||= list(`${home}projects.json${namesOnly ? "?names=1" : ""}`).then(async (reply) => {
-    if (reply.status === 401 || reply.status === 403) return { locked: true };
-    if (!reply.ok) return { failed: true };
     const data = await reply.json();
     if (namesOnly) return { names: data.names };
     const all = data.projects;
@@ -40,7 +52,8 @@ export const loadIndex = (again) => {
     }
     projects.value = map;
     return { names };
-  }).catch(() => ({ failed: true }));
+  }).catch(error => error.status === 401 || error.status === 403
+    ? { locked: true } : { failed: true, message: errorKey(error, "indexFailed") });
 };
 
 const priority = (file) => /-any\.whl$/i.test(file.name) ? 0 : /\.whl$/i.test(file.name) ? 1 : /\.(zip|tgz|tar\.\w+)$/i.test(file.name) ? 2 : 3;
@@ -48,7 +61,6 @@ const priority = (file) => /-any\.whl$/i.test(file.name) ? 0 : /\.whl$/i.test(fi
 export const loadReleases = async (name) => {
   const url = `${home}projects/${encodeURIComponent(name)}/releases`;
   const reply = await list(url);
-  if (!reply.ok) throw new Error(reply.statusText);
   const { latest, versions } = await reply.json();
   const recent = new Map();
   const loadFiles = async (version, signal) => {
@@ -60,7 +72,6 @@ export const loadReleases = async (name) => {
     }
     const path = version === "其他文件" ? "" : `/${encodeURIComponent(version)}`;
     const response = await list(`${url}${path}/files`, signal);
-    if (!response.ok) throw new Error(response.statusText);
     const { files } = await response.json();
     signal.throwIfAborted();
     for (const file of files) {

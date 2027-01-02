@@ -3,7 +3,7 @@ import { mountDirectoryView } from "../components/DirectoryView.js";
 import { createCommandDock } from "../components/CommandDock.js";
 import { host, project, simple, untrusted } from "../lib/site.js";
 import { start } from "../lib/start.js";
-import { loadReleases } from "../lib/api.js";
+import { errorKey, loadReleases } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
 import { mountPackageView } from "./PackageView.js";
 
@@ -16,7 +16,7 @@ async function showProject(ctx) {
   let data;
   try {
     data = await loadReleases(project);
-  } catch {
+  } catch (error) {
     const retry = document.createElement("button");
     retry.className = "btn-ghost";
     retry.textContent = t("retry");
@@ -25,7 +25,7 @@ async function showProject(ctx) {
     full.className = "link-btn";
     full.href = "?full=1";
     full.textContent = t("fullIndex");
-    status.replaceChildren(t("indexFailed"), " ", retry, " ", full);
+    status.replaceChildren(t(errorKey(error, "releasesFailed")), " ", retry, " ", full);
     return;
   }
   status.remove();

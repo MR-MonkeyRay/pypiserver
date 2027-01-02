@@ -65,6 +65,7 @@ export function createAppShell({ initialNames = [] }) {
         loading: false,
         locked: false,
         failed: true,
+        message: res.message,
         names: initialNames,
         indexed: buildSearchIndex(initialNames),
       };

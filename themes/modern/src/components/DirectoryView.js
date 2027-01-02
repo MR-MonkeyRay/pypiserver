@@ -302,7 +302,7 @@ export function mountDirectoryView(ctx) {
       card.className = "state-card";
       const h2 = document.createElement("h2");
       h2.className = "state-title";
-      h2.textContent = t("indexFailed");
+      h2.textContent = t(st.message || "indexFailed");
       const retryBtn = document.createElement("button");
       retryBtn.type = "button";
       retryBtn.className = "btn-primary";

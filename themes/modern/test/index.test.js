@@ -66,6 +66,17 @@ test("an aborted or failed file request can be retried", async (ctx) => {
   assert.equal((await data.loadFiles("1", signal))[0].size, 3);
 });
 
+test("retry a busy index once, without retrying missing or forbidden releases", async (ctx) => {
+  const { errorKey } = await import("../src/lib/api.js");
+  const statuses = [503, 503, 404, 403, 401];
+  ctx.mock.method(globalThis, "fetch", async () => new Response(null, {
+    status: statuses.shift(), headers: { "Retry-After": "1" },
+  }));
+  for (const key of ["refreshing", "missingRelease", "forbidden", "signInToSee"]) {
+    await assert.rejects(loadReleases("demo"), error => errorKey(error) === key);
+  }
+});
+
 test("search ranks exact and prefix matches and highlights the original separators", () => {
   const words = normal("A.B");
   assert.deepEqual(search(["my-a.b", "a_b_new", "A--B", "other"], words), ["A--B", "a_b_new", "my-a.b"]);
