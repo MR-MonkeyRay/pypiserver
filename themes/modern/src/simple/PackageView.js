@@ -498,31 +498,32 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     }
     if (signal.aborted) return;
     renderRow ??= createRowRenderer();
-    box.style.setProperty("--rows", files.length);
     box.classList.remove("ver-files-status");
     box.removeAttribute("role");
     box.replaceChildren();
-    let generation = 0;
     const results = document.createElement("div");
     results.className = "file-filter-results";
-    async function render(visible) {
-      const current = ++generation;
+    const limit = 50;
+    let offset, matches;
+    const filePages = pageButtons(delta => {
+      offset += delta * limit;
+      draw();
+      results.querySelector("a").focus();
+    });
+    function draw() {
       if (results.contains(copied || manual || null)) clearCopy();
-      results.replaceChildren();
-      item.translateFilters = controls && (() => controls.translate(files.length, visible.length));
-      item.translateFilters?.();
-      for (let i = 0; i < visible.length;) {
-        const batch = document.createDocumentFragment();
-        const end = Math.min(i + 64, visible.length);
-        while (i < end) batch.appendChild(renderRow(visible[i++]));
-        results.appendChild(batch);
-        if (i < visible.length) {
-          await nextFrame();
-          if (current !== generation || item.box !== box) return;
-        }
-      }
+      const batch = document.createDocumentFragment();
+      const end = Math.min(offset + limit, matches.length);
+      for (let i = offset; i < end; i++) batch.appendChild(renderRow(matches[i]));
+      results.replaceChildren(batch);
+      box.style.setProperty("--rows", end - offset);
+      filePages.update(offset, end, matches.length);
     }
-    box.append(results);
+    item.translateFilters = () => {
+      controls?.translate(files.length, matches.length);
+      filePages.translate();
+    };
+    box.append(results, filePages.root);
     let controls, tags;
     item.filter = (keep) => {
       const active = Object.values(filters).some(Boolean);
@@ -541,9 +542,12 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
           box.prepend(controls.wrap);
         }
       }
-      return render(active ? filterFiles(files, filters, tags) : files);
+      matches = active ? filterFiles(files, filters, tags) : files;
+      offset = 0;
+      draw();
+      item.translateFilters();
     };
-    await item.filter();
+    item.filter();
   }
 
   // Bound concurrent requests and yield even when every response is cached.
