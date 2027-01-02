@@ -209,6 +209,11 @@ export function createAppShell() {
     if (!frame) frame = requestAnimationFrame(flush);
   });
   searchInput.addEventListener("blur", () => { if (frame) flush(); });
+  const edge = (group, down) => {
+    const key = down ? "firstElementChild" : "lastElementChild";
+    const item = group.lastElementChild[key];
+    return item.classList.contains("rail-block") ? item[key] : item;
+  };
   searchInput.addEventListener("keydown", (event) => {
     if (event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Escape" && searchInput.value) {
@@ -220,8 +225,7 @@ export function createAppShell() {
       if (!groups.length) return;
       event.preventDefault();
       const down = event.key === "ArrowDown";
-      const body = groups[down ? 0 : groups.length - 1].lastElementChild;
-      (down ? body.firstElementChild : body.lastElementChild).focus();
+      edge(groups[down ? 0 : groups.length - 1], down).focus();
     }
   });
 
@@ -280,11 +284,15 @@ export function createAppShell() {
     const down = event.key === "ArrowDown";
     const step = down ? "nextElementSibling" : "previousElementSibling";
     let target = event.target[step];
+    const block = event.target.parentElement;
+    if (!target && block.classList.contains("rail-block")) {
+      target = block[step]?.[down ? "firstElementChild" : "lastElementChild"];
+    }
     if (!target) {
       const groups = Array.from(pkgSec.querySelectorAll("details[open]"));
       const index = groups.indexOf(event.target.closest("details"));
       const group = groups[index + (down ? 1 : -1)];
-      target = group?.lastElementChild[down ? "firstElementChild" : "lastElementChild"];
+      if (group) target = edge(group, down);
     }
     (target || searchInput).focus();
   });

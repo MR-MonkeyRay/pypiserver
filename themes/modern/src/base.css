@@ -651,7 +651,20 @@ body:not([data-project=""]) .in-index {
   transition: background-color 140ms ease, color 140ms ease;
 }
 
-.rail-pkg-link::before {
+.rail-block {
+  --row-height: 31px;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--rows) * var(--row-height));
+}
+.rail-block .rail-pkg-link {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: calc(var(--row-height) - 10px);
+}
+
+.rail-pkg-link.active::before {
   content: "";
   position: absolute;
   left: 0;
@@ -660,9 +673,6 @@ body:not([data-project=""]) .in-index {
   width: 3px;
   border-radius: 999px;
   background: var(--accent);
-  opacity: 0;
-  transform: scaleY(0.4);
-  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-spring);
 }
 
 .rail-pkg-link:hover {
@@ -678,11 +688,6 @@ body:not([data-project=""]) .in-index {
   background: var(--accent-soft);
   color: var(--accent-soft-ink);
   font-weight: 600;
-}
-
-.rail-pkg-link.active::before {
-  opacity: 1;
-  transform: scaleY(1);
 }
 
 .rail-pkg-name {
@@ -2188,6 +2193,7 @@ body:not([data-project=""]) .in-index {
   .directory-pages button { min-width: 44px; }
   .ver-search, .rail-search-input { font-size: 16px; }
   .rail-search-input { min-height: 44px; padding-right: 48px; }
+  .rail-block { --row-height: 44px; }
   .rail-clear-btn { min-width: 44px; }
   .file-row { padding-inline: 10px; }
   .ver-card-meta { gap: 5px; flex-wrap: wrap; justify-content: flex-end; }

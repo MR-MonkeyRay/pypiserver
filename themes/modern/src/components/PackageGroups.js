@@ -7,7 +7,7 @@ import { iconChevronDown } from "./icons.js";
 const key = `pypi_groups:${home}`;
 const anchorKey = `pypi_rail_anchor:${home}`;
 
-function packageLink(entry, words) {
+function packageLink(entry) {
   const link = node("a", "rail-pkg-link");
   if (entry.name === project) {
     link.classList.add("active");
@@ -15,16 +15,22 @@ function packageLink(entry, words) {
   }
   link.href = pageOf(entry.name, entry.version);
   link.title = entry.name;
-  const label = node("span", "rail-pkg-name");
-  if (words) appendParts(label, MarkedName({ ...entry, words }));
-  else label.textContent = entry.name;
-  link.appendChild(label);
+  link.textContent = entry.name;
   return link;
 }
 
-function showGroup(group, members, words) {
+// Keep every link searchable and focusable, but skip layout for offscreen blocks.
+const blockSize = 64;
+function showGroup(group, members, observer) {
   const body = node("div");
-  for (const entry of members) body.append(packageLink(entry, words));
+  for (let i = 0; i < members.length; i += blockSize) {
+    const block = node("div", "rail-block");
+    const end = Math.min(i + blockSize, members.length);
+    block.style.setProperty("--rows", end - i);
+    for (let j = i; j < end; j++) block.append(packageLink(members[j]));
+    body.append(block);
+    observer.observe(block);
+  }
   group.appendChild(body);
 }
 
@@ -32,7 +38,28 @@ export function createPackageGroups(list, toggleAll) {
   let closed = new Set();
   try { closed = new Set(JSON.parse(localStorage.getItem(key))); } catch {}
   let groups = [];
-  let filtered = false;
+  let words = "";
+  let previous, reverse;
+  // Only links near the viewport need extra markup for the current query.
+  const visible = new Set();
+  const highlight = (block, term) => {
+    for (const link of block.children) {
+      if (!term) link.textContent = link.title;
+      else {
+        link.replaceChildren();
+        appendParts(link, MarkedName({ name: link.title, words: term }));
+      }
+    }
+  };
+  const observer = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!target.isConnected) continue;
+      if (isIntersecting) {
+        visible.add(target);
+        if (words) highlight(target, words);
+      } else if (visible.delete(target) && words) highlight(target, "");
+    }
+  }, { root: list, rootMargin: "600px" });
   let revealCurrent = true;
   // Keep the selected link in place when the recent history changes height.
   list.addEventListener("click", (event) => {
@@ -49,7 +76,7 @@ export function createPackageGroups(list, toggleAll) {
     toggleAll.setAttribute("aria-label", toggleAll.title);
   };
   const save = () => {
-    if (!filtered) {
+    if (!words) {
       try { localStorage.setItem(key, JSON.stringify([...closed])); } catch {}
     }
     updateLabels();
@@ -59,8 +86,20 @@ export function createPackageGroups(list, toggleAll) {
     for (const item of groups) item.setOpen(expand);
     save();
   };
-  const render = (entries, words, descending, empty) => {
-    filtered = Boolean(words);
+  const render = (entries, query, descending, empty) => {
+    // Shared prefixes often change only the highlighted substring.
+    const same = descending === reverse && previous?.length === entries.length &&
+      entries.every((entry, i) => entry === previous[i]) && groups.every(item => item.group.open);
+    previous = entries;
+    reverse = descending;
+    words = query;
+    if (same && entries.length && (words || (!closed.size && !project))) {
+      for (const block of visible) highlight(block, words);
+      list.scrollTop = 0;
+      return;
+    }
+    observer.disconnect();
+    visible.clear();
     groups = [];
     toggleAll.hidden = !entries.length;
     if (!entries.length) {
@@ -79,9 +118,16 @@ export function createPackageGroups(list, toggleAll) {
       const setOpen = (open) => {
         if (group.open === open) return;
         group.open = open;
-        if (open) showGroup(group, members, words);
-        else group.lastElementChild.remove();
-        if (!filtered) {
+        if (open) {
+          showGroup(group, members, observer);
+        } else {
+          for (const block of group.lastElementChild.children) {
+            observer.unobserve(block);
+            visible.delete(block);
+          }
+          group.lastElementChild.remove();
+        }
+        if (!words) {
           if (members.some(({ name }) => name === project)) revealCurrent = false;
           if (open) closed.delete(letter);
           else closed.add(letter);
@@ -92,8 +138,8 @@ export function createPackageGroups(list, toggleAll) {
         setOpen(!group.open);
         save();
       };
-      group.open = filtered || !closed.has(letter) || (revealCurrent && members.some(({ name }) => name === project));
-      if (group.open) showGroup(group, members, words);
+      group.open = Boolean(words) || !closed.has(letter) || (revealCurrent && members.some(({ name }) => name === project));
+      if (group.open) showGroup(group, members, observer);
       groups.push({ group, setOpen });
       frag.append(group);
     }
