@@ -19,13 +19,22 @@ const indexUrl = new URL(place, currentLoc.href || String(currentLoc));
 indexUrl.username = indexUrl.password = "";
 export const simple = indexUrl.href;
 export const home = new URL("../", simple).href;
-export const pageOf = (proj) => `${simple}${proj}/`;
+export const pageOf = (proj, version) => `${simple}${proj}/${version ? `#${encodeURIComponent(version)}` : ""}`;
 
 const parsedHome = new URL(home);
 export const host = parsedHome.host;
 export const untrusted = parsedHome.protocol === "http:" && !/^(localhost|127(?:\.\d+){3}|\[::1\])$/.test(parsedHome.hostname);
 
 export const normal = (value) => value.trim().toLowerCase().replace(/[-_.]+/g, "-");
+
+export function parseSearch(value) {
+  const text = value.trim();
+  const spec = text.match(/^([\w.-]+)\s*==\s*(v?\d[\w.!+-]*)$/i);
+  // The release API includes a wheel's optional build tag in the version key.
+  const wheel = !spec && text.match(/^([\w.]+)-(v?\d[\w.!+]*(?:-\d\w*)?)-[\w.]+-[\w.]+-[\w.]+\.whl$/i);
+  const match = spec || wheel;
+  return { key: normal(match ? match[1] : text), version: match?.[2] };
+}
 
 export const buildSearchIndex = (names) => names.map((name) => ({ name, key: normal(name) }));
 
@@ -44,8 +53,12 @@ export function groupByInitial(entries, descending) {
   return [...groups].sort(([a], [b]) => a < b ? -direction : direction);
 }
 
-export const searchIndexed = (indexed, words) => {
+export const searchIndexed = (indexed, words, version) => {
   if (!words) return indexed;
+  if (version) {
+    const entry = indexed.find(item => item.key === words);
+    return entry ? [{ ...entry, version }] : [];
+  }
   const exact = [], prefix = [], sub = [];
   for (let i = 0; i < indexed.length; i += 1) {
     const entry = indexed[i];

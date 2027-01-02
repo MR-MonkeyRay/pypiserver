@@ -1,4 +1,5 @@
 export default {
+  searchHint: ["输入包名、包名==版本或完整 wheel 文件名", "輸入套件名稱、套件名稱==版本或完整 wheel 檔名", "Enter a package, name==version or full wheel filename"],
   expandBatch: ["展开本页 ({0})", "展開本頁 ({0})", "Expand this page ({0})"],
   stopLoading: ["停止加载", "停止載入", "Stop loading"],
   fileDetails: ["详情", "詳情", "Details"],

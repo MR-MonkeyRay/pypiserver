@@ -90,7 +90,7 @@ export function mountDirectoryView(ctx) {
   bodyArea.addEventListener("click", (e) => {
     if (e.target.closest("a, button") || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const tr = e.target.closest("tr[data-pkg]");
-    if (tr) loc().href = pageOf(tr.dataset.pkg);
+    if (tr) loc().href = tr.querySelector("a").href;
   });
 
   // Persistent table shell preserves focus on sort header buttons
@@ -233,7 +233,7 @@ export function mountDirectoryView(ctx) {
   watchEffect(() => {
     const st = indexState.value;
     const allCount = st.names.length;
-    const query = normalizedQuery.value;
+    const query = normalizedQuery.value.key;
     const baseEntries = filteredEntries.value;
     const sort = sortBy.value;
     // The API publishes metadata before the corresponding names arrive in the shell.
@@ -340,7 +340,7 @@ export function mountDirectoryView(ctx) {
     dates.length = 0;
     const frag = document.createDocumentFragment();
     for (let i = offset; i < end; i += 1) {
-      const { name: pkgName, key: normKey } = rowAt(i);
+      const { name: pkgName, key: normKey, version } = rowAt(i);
       const facts = map?.get(pkgName);
       const tr = node("tr");
       tr.dataset.pkg = pkgName;
@@ -348,7 +348,7 @@ export function mountDirectoryView(ctx) {
       const tdName = node("td");
       const a = node("a", "pkg-name-link");
       if (pkgName === focused) restoreFocus = a;
-      a.href = pageOf(pkgName);
+      a.href = pageOf(pkgName, version);
       a.setAttribute("data-project-link", "");
       appendParts(a, MarkedName({ name: pkgName, key: normKey, words }));
       tdName.appendChild(a);

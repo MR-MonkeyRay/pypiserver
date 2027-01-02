@@ -4,7 +4,7 @@ import { createPackageGroups } from "./PackageGroups.js";
 import { createShortcuts } from "./Shortcuts.js";
 import { language, languages, speak, t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
-import { buildSearchIndex, hist, home, loc, normal, pageOf, project, searchIndexed, simple } from "../lib/site.js";
+import { buildSearchIndex, hist, home, loc, pageOf, parseSearch, project, searchIndexed, simple } from "../lib/site.js";
 import { ref, shallowRef, watchEffect } from "../lib/state.js";
 import { effectiveTheme, toggleAdaptiveTheme } from "../lib/theme.js";
 import { createSiteFooter } from "./SiteFooter.js";
@@ -25,7 +25,7 @@ export function createAppShell({ initialNames = [] }) {
   const currentLoc = loc();
   const initialQ = new URLSearchParams(currentLoc.search || "").get("q") || "";
   const query = ref(initialQ);
-  const normalizedQuery = ref(normal(initialQ));
+  const normalizedQuery = ref(parseSearch(initialQ));
   const drawerOpen = ref(false);
   const narrow = matchMedia("(max-width: 879px)");
   const langMenuOpen = ref(false);
@@ -77,8 +77,8 @@ export function createAppShell({ initialNames = [] }) {
   // Single pre-indexed search computation shared by sidebar rail and DirectoryView
   watchEffect(() => {
     const idx = indexState.value.indexed;
-    const words = normalizedQuery.value;
-    filteredEntries.value = words ? searchIndexed(idx, words) : idx;
+    const { key, version } = normalizedQuery.value;
+    filteredEntries.value = searchIndexed(idx, key, version);
   });
 
   const shell = node("div", "app-shell");
@@ -217,7 +217,9 @@ export function createAppShell({ initialNames = [] }) {
 
   const setQueryValue = (val) => {
     query.value = val;
-    normalizedQuery.value = normal(val);
+    const term = parseSearch(val);
+    const previous = normalizedQuery.value;
+    if (term.key !== previous.key || term.version !== previous.version) normalizedQuery.value = term;
     syncUrlQuery(val);
   };
 
@@ -245,11 +247,12 @@ export function createAppShell({ initialNames = [] }) {
 
   searchForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    const w = normalizedQuery.value;
+    const w = normalizedQuery.value.key;
     const matches = filteredEntries.value;
     if (!w) return;
     if (matches.length === 1 || matches[0]?.key === w) {
-      loc().href = pageOf(matches[0].name);
+      drawerOpen.value = false;
+      loc().href = pageOf(matches[0].name, matches[0].version);
     } else if (project) {
       loc().href = `${simple}?q=${encodeURIComponent(query.value.trim())}`;
     } else {
@@ -529,6 +532,7 @@ export function createAppShell({ initialNames = [] }) {
     rail.setAttribute("aria-label", t("pkgList"));
     closeBtn.setAttribute("aria-label", t("close"));
     searchInput.placeholder = t("find");
+    searchInput.title = t("searchHint");
     searchInput.setAttribute("aria-label", t("find"));
     clearBtn.setAttribute("aria-label", t("clearFilter"));
 
@@ -550,7 +554,7 @@ export function createAppShell({ initialNames = [] }) {
     const st = indexState.value;
     const totalCount = st.names.length;
     const matchedCount = filteredEntries.value.length;
-    const hasWords = Boolean(normalizedQuery.value);
+    const hasWords = Boolean(normalizedQuery.value.key);
 
     pkgSecLabel.textContent = t("pkgList");
     pkgListEl.setAttribute("aria-label", t("pkgList"));
@@ -573,7 +577,7 @@ export function createAppShell({ initialNames = [] }) {
   });
 
   const groups = createPackageGroups(pkgListEl, toggleAll);
-  watchEffect(() => groups.render(filteredEntries.value, normal(searchInput.value), descending.value, emptyNoteEl));
+  watchEffect(() => groups.render(filteredEntries.value, parseSearch(searchInput.value).key, descending.value, emptyNoteEl));
   watchEffect(groups.translate);
 
   return {

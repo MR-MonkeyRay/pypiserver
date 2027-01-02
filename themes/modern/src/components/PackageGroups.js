@@ -15,7 +15,7 @@ function packageLink(entry, words) {
     link.classList.add("active");
     link.setAttribute("aria-current", "page");
   }
-  link.href = pageOf(entry.name);
+  link.href = pageOf(entry.name, entry.version);
   link.title = entry.name;
   const label = node("span", "rail-pkg-name");
   appendParts(label, MarkedName({ ...entry, words }));

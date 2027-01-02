@@ -67,7 +67,7 @@ export function createShortcuts(indexState, query) {
       recent = [project, ...recent.filter(name => name !== project)].slice(0, 10);
       try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch {}
     }
-    if (query.value) return;
+    if (query.value.key) return;
     append(pinned().filter(name => names.includes(name)), false);
     append(recent, true);
     if (section) {
