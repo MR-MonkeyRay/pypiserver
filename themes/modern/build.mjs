@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { gzipSync } from "node:zlib";
 
+if (Number(process.versions.node.split(".")[0]) < 18) {
+  throw Error("Building the modern theme requires Node.js 18 or newer");
+}
+
 const root = dirname(fileURLToPath(import.meta.url));
 const srcRoot = join(root, "src");
 const checking = process.argv.includes("--check");
@@ -326,7 +330,7 @@ const save = (name, text) => {
     if (!existsSync(target) || readFileSync(target, "utf8") !== text) {
       problems.push(`${name} does not match the sources: run "npm run build"`);
     }
-  } else {
+  } else if (!existsSync(target) || readFileSync(target, "utf8") !== text) {
     writeFileSync(target, text);
   }
 };

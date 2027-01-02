@@ -10,14 +10,20 @@ $:
           image: node:24-bookworm-slim
           script: sh bin/ci.sh theme
         - &setup
-          name: Install uv
-          script: python -m pip install uv==0.12.22
+          name: Install build tools
+          script: |
+            apt-get update
+            apt-get install -y --no-install-recommends nodejs
+            python -m pip install uv==0.12.22
         - &check
           name: Check formatting, lint and types
           script: sh bin/ci.sh check
         - &test
           name: Run tests
           script: sh bin/ci.sh test
+        - &dist
+          name: Verify wheel and source installs without Node.js
+          script: sh bin/ci.sh dist
 
   pull_request: *ci
 
@@ -36,6 +42,7 @@ main:
         - *setup
         - *check
         - *test
+        - *dist
         - name: Fetch release history and tags
           script: |
             if [ "$(git rev-parse --is-shallow-repository)" = true ]; then

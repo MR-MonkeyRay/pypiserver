@@ -647,11 +647,14 @@ with `--ignore-installed`
 pip install pypiserver --pre -I
 ```
 
-You can even install the latest **pypiserver** directly from *github* with the
-following command, assuming you have *git* installed on your **PATH**
+To install this fork from Git, put Git and Node.js 18 or later on your `PATH`.
+The Python build generates the modern theme automatically. To install without
+Node.js, use the `.whl` or `pypiserver-X.Y.Z.tar.gz` asset from a
+[release](https://github.com/MR-MonkeyRay/pypiserver/releases), not the
+repository snapshot marked **Source code**.
 
 ```shell
-pip install git+git://github.com/pypiserver/pypiserver.git
+pip install git+https://github.com/MR-MonkeyRay/pypiserver.git
 ```
 
 ## Recipes
@@ -1494,8 +1497,8 @@ reset it. Your browser stores the ten most recently viewed packages per
 repository. Use **Clear history** under **Recently viewed** to remove visits.
 
 Open a package to see `pip` and `uv` commands using `--extra-index-url`.
-Expanding another release does not change the command. Select a version in
-**Filter version** to pin it. Withdrawn releases and signatures alone do not offer an
+Expanding another release does not change the command. Use the version
+dropdown to pin it. Withdrawn releases and signatures alone do not offer an
 install command. Pinning a version does not pin the source: pip considers all
 configured indexes, while uv normally uses the first index with that package.
 A missing package may also redirect to the upstream index.
@@ -1544,17 +1547,19 @@ change. It refreshes affected projects on the next request and rebuilds the
 summary after a full rescan. Use `simple-dir` for filesystems without reliable
 change notifications.
 
-The two self-contained pages are built from
-[`themes/modern/src`](themes/modern/src) with zero runtime or npm dependencies
-(see [`LICENSES.txt`](themes/modern/LICENSES.txt)). The server only needs the
-built pages. To modify them, edit the sources and rebuild with Node.js 18 or
-later:
+Release wheels, source distributions and Docker images include both
+self-contained pages. Running `--theme modern` needs no Node.js or npm.
+
+In a Git checkout, `pip install .` and `pip install -e .` build the pages
+with Node.js 18 or later. Before running directly from source or after
+editing [`themes/modern/src`](themes/modern/src), run `make theme` (or
+`node themes/modern/build.mjs`). The generated `welcome.html` and
+`simple.html` stay out of Git. No npm dependencies are required (see
+[`LICENSES.txt`](themes/modern/LICENSES.txt)).
 
 ```shell
 cd themes/modern
-npm ci
 npm test
-npm run build
 npm run check
 ```
 
@@ -1649,7 +1654,7 @@ It can come handy when you are exposing `pypi-server` through a proxy or ingress
 To create a copy of the repository, use
 
 ```shell
-git clone https://github.com/pypiserver/pypiserver.git
+git clone https://github.com/MR-MonkeyRay/pypiserver.git
 cd pypiserver
 ```
 

@@ -4,6 +4,8 @@ Branch pushes and pull requests run checks and tests on [GitHub](https://github.
 
 ## Publish a version
 
+Use Node.js 18 or later when building from Git. Run `sh bin/ci.sh dist` to test both distributions locally. Before tagging, each publisher installs both packages without Node.js and checks the modern home page, index, project page and download.
+
 1. On `develop`, update `CHANGES.rst` and run `uv run --locked --group test python bin/bumpver.py X.Y.Z` with the new stable version. Review the version and date in `pypiserver/__init__.py` and `README.md`.
 2. Commit the changes, push `develop` to both remotes and open a pull request to each `main`. Do not create or push a tag yourself.
 3. Merge after checks pass. Each host independently builds and checks the distributions, creates `vX.Y.Z` on its tested `main` commit, pushes the multi-platform image and publishes the release files using its built-in credentials.

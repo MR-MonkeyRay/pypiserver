@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+import sys
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -175,7 +176,8 @@ def publish(api, github, repo, tag, registry, auth):
     if response.status_code != 404:
         release = response.raise_for_status().json()
     prefix = f"pypiserver-{tag[1:]}"
-    missing = {f"{prefix}.tar.gz", f"{prefix}-py3-none-any.whl"}
+    packages = (f"{prefix}-py3-none-any.whl", f"{prefix}.tar.gz")
+    missing = set(packages)
     for asset in (release or {}).get("assets") or []:
         name = asset["name"]
         if name in missing:
@@ -202,8 +204,11 @@ def publish(api, github, repo, tag, registry, auth):
     with TemporaryDirectory() as dist:
         if missing:
             subprocess.run(["uv", "build", "--out-dir", dist], check=True)
-            paths = [Path(dist, name) for name in sorted(missing)]
-            subprocess.run(["twine", "check", *paths], check=True)
+            built = [Path(dist, name) for name in packages]
+            subprocess.run(["twine", "check", *built], check=True)
+            checker = Path(__file__).with_name("check_dist.py")
+            subprocess.run([sys.executable, checker, *built], check=True)
+            paths = [path for path in built if path.name in missing]
         # Reserve the exact tested commit before pushing any versioned image.
         if not tagged:
             if github:

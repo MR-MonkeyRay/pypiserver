@@ -1,3 +1,9 @@
+FROM --platform=$BUILDPLATFORM node:24-alpine AS theme
+WORKDIR /theme
+COPY themes/modern/build.mjs .
+COPY themes/modern/src src
+RUN node build.mjs
+
 FROM python:3.14-alpine3.23 AS base
 
 # Copy the requirements & code and install them
@@ -24,7 +30,8 @@ RUN apk add --no-cache --virtual .build-deps \
 # - do this separately from deps so that when developing, every change does not
 #   require reinstalling deps
 COPY pypiserver pypiserver
-COPY themes/modern themes/modern
+COPY hatch_build.py .
+COPY --from=theme /theme/welcome.html /theme/simple.html /theme/LICENSES.txt themes/modern/
 COPY README.md .
 RUN python -m pip install --no-warn-script-location --prefix=/install .
 
