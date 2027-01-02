@@ -160,7 +160,6 @@ export function mountDirectoryView(ctx) {
   });
   thead.appendChild(hr);
   const tbody = node("tbody");
-  const caption = table.createCaption();
   table.append(thead, tbody);
   tableWrap.appendChild(table);
 
@@ -279,7 +278,6 @@ export function mountDirectoryView(ctx) {
     copy.setAttribute("aria-label", copy.title);
     for (const cell of tbody.querySelectorAll("[data-label]")) cell.dataset.label = t("versions", Number(cell.textContent));
     if (manual.isConnected) manual.firstChild.data = t("copyLinkFailed");
-    caption.textContent = t("fileFacts");
 
     titleEl.textContent = t("pkgList");
     clearFilterBtn.textContent = t("clearFilter");
