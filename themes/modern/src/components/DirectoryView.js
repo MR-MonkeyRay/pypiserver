@@ -72,7 +72,6 @@ export function mountDirectoryView(ctx) {
   clearFilterBtn.addEventListener("click", resetFilters);
   titleGroup.append(titleEl, countPill, clearFilterBtn);
 
-  const controls = node("div", "directory-controls");
   const mobileSort = node("div", "mobile-sort");
   const sortSelect = node("select", "ctrl-select");
   const sortOptions = COLUMNS.filter((c) => c.sortable).map((col) => {
@@ -91,7 +90,6 @@ export function mountDirectoryView(ctx) {
     toggleSort(COLUMNS.find((c) => c.key === activeSort().key));
   });
   mobileSort.append(sortSelect, sortDirBtn);
-  controls.append(mobileSort);
   const views = node("div", "directory-views");
   const buttons = ["all", "updated"].map(id => {
     const btn = node("button", "btn-ghost");
@@ -124,7 +122,7 @@ export function mountDirectoryView(ctx) {
     timer = setTimeout(() => { copyLabel.textContent = copy.title; }, 1600);
   };
   views.append(copy);
-  toolbar.append(titleGroup, controls, views);
+  toolbar.append(titleGroup, mobileSort, views);
 
   const bodyArea = node("div");
   bodyArea.addEventListener("click", (e) => {
@@ -208,40 +206,36 @@ export function mountDirectoryView(ctx) {
       renderPage();
       toolbar.scrollIntoView({ block: "start" });
       tbody.querySelector("a").focus({ preventScroll: true });
-      say(pagers[0].range.textContent);
+      say(range.textContent);
     }
-    for (const pager of pagers) pager.input.value = page;
+    input.value = page;
   };
-  const pagers = [controls, bodyArea].map((parent) => {
-    const nav = node("nav", "directory-pages tabular");
-    const range = node("span");
-    const form = node("form");
-    form.noValidate = true;
-    const input = node("input", "ctrl-select page-number");
-    input.type = "number";
-    input.inputMode = "numeric";
-    input.autocomplete = "off";
-    input.min = 1;
-    const pages = node("span");
-    const go = node("button", "link-btn");
-    go.type = "submit";
-    form.append(input, pages, go);
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      jump(input.value || offset / pageSize + 1);
-    };
-    const step = (delta) => {
-      const button = node("button", "btn-ghost");
-      button.innerHTML = iconChevronDown(14);
-      button.addEventListener("click", () => jump(offset / pageSize + 1 + delta));
-      return button;
-    };
-    const prev = step(-1);
-    const next = step(1);
-    nav.append(prev, form, range, next);
-    parent.appendChild(nav);
-    return { nav, prev, range, next, input, pages, go };
-  });
+  const nav = node("nav", "directory-pages tabular");
+  const range = node("span");
+  const form = node("form");
+  form.noValidate = true;
+  const input = node("input", "ctrl-select page-number");
+  input.type = "number";
+  input.inputMode = "numeric";
+  input.autocomplete = "off";
+  input.min = 1;
+  const pages = node("span");
+  const go = node("button", "link-btn");
+  go.type = "submit";
+  form.append(input, pages, go);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    jump(input.value || offset / pageSize + 1);
+  };
+  const step = (delta) => {
+    const button = node("button", "btn-ghost");
+    button.innerHTML = iconChevronDown(14);
+    button.addEventListener("click", () => jump(offset / pageSize + 1 + delta));
+    return button;
+  };
+  const prev = step(-1);
+  const next = step(1);
+  nav.append(prev, form, range, next);
 
   const dates = [];
   let relative, exact;
@@ -290,15 +284,13 @@ export function mountDirectoryView(ctx) {
     sortDirBtn.title = t(way > 0 ? "orderDesc" : "orderAsc");
     sortDirBtn.setAttribute("aria-label", sortDirBtn.title);
     sortDirBtn.innerHTML = iconSort(way, 13);
-    for (const { nav, prev, next, input, go } of pagers) {
-      input.setAttribute("aria-label", t("pageNumber"));
-      go.textContent = t("pageGo");
-      nav.setAttribute("aria-label", t(nav === pagers[0].nav ? "pagesTop" : "pagesBottom"));
-      prev.title = t("previousPage");
-      next.title = t("nextPage");
-      prev.setAttribute("aria-label", prev.title);
-      next.setAttribute("aria-label", next.title);
-    }
+    input.setAttribute("aria-label", t("pageNumber"));
+    go.textContent = t("pageGo");
+    nav.setAttribute("aria-label", t("pagesBottom"));
+    prev.title = t("previousPage");
+    next.title = t("nextPage");
+    prev.setAttribute("aria-label", prev.title);
+    next.setAttribute("aria-label", next.title);
 
     table.setAttribute("aria-label", t("pkgList"));
     for (const hRef of headerRefs) {
@@ -355,9 +347,7 @@ export function mountDirectoryView(ctx) {
 
     countPill.textContent = words ? `${entries.length} / ${allCount}` : String(allCount);
     clearFilterBtn.style.display = words ? "" : "none";
-    for (const { nav } of pagers) nav.hidden = entries.length <= pageSize;
     if (st.loading) {
-      for (const { nav } of pagers) nav.hidden = true;
       const loading = node("p", "dir-note");
       loading.setAttribute("role", "status");
       loading.textContent = t("loading");
@@ -422,7 +412,7 @@ export function mountDirectoryView(ctx) {
     rowAt = directoryRows(entries, map, order);
     renderPage();
     if (bodyArea.firstChild !== tableWrap) {
-      bodyArea.replaceChildren(tableWrap, pagers[1].nav);
+      bodyArea.replaceChildren(tableWrap, nav);
     }
     if (!st.loading && top != null) {
       scroller().scrollTop = top;
@@ -465,8 +455,9 @@ export function mountDirectoryView(ctx) {
     const focused = tbody.contains(document.activeElement) ? document.activeElement.closest("tr").dataset.pkg : null;
     let restoreFocus;
     const end = Math.min(offset + pageSize, entries.length);
-    for (const { prev, range, next, input, pages } of pagers) {
-      if (!loaded) input.value = offset / pageSize + 1;
+    if (!loaded) {
+      nav.hidden = entries.length <= pageSize;
+      input.value = offset / pageSize + 1;
       input.max = Math.ceil(entries.length / pageSize);
       pages.textContent = `/ ${input.max}`;
       prev.disabled = !offset;

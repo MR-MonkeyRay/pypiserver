@@ -1186,12 +1186,11 @@ body:not([data-project=""]) .in-index {
   gap: 6px;
 }
 
-.main-content:has(.directory-controls) { container-type: inline-size; }
+.main-content:has(.mobile-sort) { container-type: inline-size; }
 @container (max-width: 692px) {
-  .directory-controls .mobile-sort { display: inline-flex; }
+  .mobile-sort { display: inline-flex; }
 }
 
-.directory-controls,
 .directory-pages:not([hidden]) {
   display: flex;
   align-items: center;
@@ -1199,10 +1198,6 @@ body:not([data-project=""]) .in-index {
   gap: 8px;
   color: var(--muted);
   font-size: 12px;
-}
-
-.directory-controls {
-  gap: 12px;
 }
 
 .table-card + .directory-pages {

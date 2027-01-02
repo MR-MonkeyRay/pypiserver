@@ -93,7 +93,7 @@ def test_directory_navigation(page):
     page.route("**/projects.json?q=company&*", pending.append, times=1)
     with page.expect_request("**/projects.json?q=company&*"):
         search.fill("company")
-    number = page.locator(".page-number").first
+    number = page.locator(".page-number")
     number.fill("3")
     pending[0].continue_()
     expect(page.locator("tbody .badge-ver")).to_have_count(100)
@@ -114,6 +114,26 @@ def test_directory_navigation(page):
     expect(page.locator(".file-name-link")).to_contain_text("1.0-3")
     page.locator(".breadcrumb a").click()
     expect(page.locator("tbody tr")).to_have_count(100)
+
+
+def test_directory_pages_only_below_multiple_pages(page):
+    page.goto("/")
+    pager = page.locator(".directory-pages")
+    expect(pager).to_have_count(1)
+    expect(page.locator(".table-card + .directory-pages")).to_be_visible()
+    search = page.locator(".rail-search-input")
+    search.fill("library-00")
+    expect(page.locator("tbody .badge-ver")).to_have_count(100)
+    expect(pager).to_be_hidden()
+    search.fill("no-such-package")
+    expect(page.locator("tbody tr")).to_have_count(0)
+    expect(pager).to_be_hidden()
+    search.clear()
+    expect(pager).to_be_visible()
+    pager.get_by_role("button", name="Next page").click()
+    expect(page.locator(".page-number")).to_have_value("2")
+    pager.get_by_role("button", name="Previous page").click()
+    expect(page.locator(".page-number")).to_have_value("1")
 
 
 def test_descending_exact_search(page):
