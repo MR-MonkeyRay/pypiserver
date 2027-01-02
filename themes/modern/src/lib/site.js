@@ -38,19 +38,25 @@ export function parseSearch(value) {
 
 export const buildSearchIndex = (names) => names.map((name) => ({ name, key: normal(name) }));
 
+const grouped = new WeakMap();
+
 export function groupByInitial(entries, descending) {
-  const groups = new Map();
-  for (const entry of entries) {
-    const first = entry.key[0];
-    const initial = /[0-9]/.test(first) ? "0–9" : first.toUpperCase();
-    if (!groups.has(initial)) groups.set(initial, []);
-    groups.get(initial).push(entry);
+  let groups = grouped.get(entries);
+  if (!groups) {
+    const buckets = new Map();
+    for (const entry of entries) {
+      const first = entry.key[0];
+      const letter = /[0-9]/.test(first) ? "0–9" : first.toUpperCase();
+      if (!buckets.has(letter)) buckets.set(letter, []);
+      buckets.get(letter).push(entry);
+    }
+    groups = [...buckets].sort(([a], [b]) => a < b ? -1 : 1);
+    for (const [, members] of groups) {
+      members.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    }
+    grouped.set(entries, groups);
   }
-  const direction = descending ? -1 : 1;
-  for (const members of groups.values()) {
-    members.sort((a, b) => a.key < b.key ? -direction : a.key > b.key ? direction : 0);
-  }
-  return [...groups].sort(([a], [b]) => a < b ? -direction : direction);
+  return descending ? groups.map(([letter, members]) => [letter, members.slice().reverse()]).reverse() : groups;
 }
 
 export const searchIndexed = (indexed, words, version) => {
@@ -60,27 +66,26 @@ export const searchIndexed = (indexed, words, version) => {
     return entry ? [{ ...entry, version }] : [];
   }
   const exact = [], prefix = [], sub = [];
-  for (let i = 0; i < indexed.length; i += 1) {
-    const entry = indexed[i];
+  for (const entry of indexed) {
     const k = entry.key;
     if (k === words) exact.unshift(entry);
     else if (k.startsWith(words)) prefix.push(entry);
     else if (k.includes(words)) sub.push(entry);
   }
-  return exact.concat(prefix, sub);
+  const ranked = exact.concat(prefix, sub);
+  if (ranked.length > 1) {
+    // Preserve input order for equally ranked directory hits, and rail order within initials.
+    const groups = [];
+    for (const [letter, members] of groupByInitial(indexed)) {
+      const matches = members.filter(item => item.key.includes(words));
+      if (matches.length) groups.push([letter, matches]);
+    }
+    grouped.set(ranked, groups);
+  }
+  return ranked;
 };
 
-export const search = (names, words) => {
-  if (!words) return [...names];
-  const exact = [], prefix = [], rest = [];
-  for (const item of names) {
-    const key = normal(item);
-    if (key === words) exact.unshift(item);
-    else if (key.startsWith(words)) prefix.push(item);
-    else if (key.includes(words)) rest.push(item);
-  }
-  return exact.concat(prefix, rest);
-};
+export const search = (names, words) => searchIndexed(buildSearchIndex(names), words).map(item => item.name);
 
 export function formatCopyright(raw, year = new Date().getFullYear()) {
   const text = String(raw || "").trim();

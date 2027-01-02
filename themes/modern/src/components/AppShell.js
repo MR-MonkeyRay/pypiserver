@@ -43,42 +43,30 @@ export function createAppShell({ initialNames = [] }) {
   } catch {}
 
   const refreshIndex = async (again = false) => {
-    indexState.value = { ...indexState.value, loading: true, failed: false };
+    if (again) indexState.value = { ...indexState.value, loading: true, failed: false };
     const res = await loadIndex(again);
-    if (res.names) {
-      indexState.value = {
-        loading: false,
-        locked: false,
-        failed: false,
-        names: res.names,
-        indexed: buildSearchIndex(res.names),
-      };
-    } else if (res.locked) {
-      indexState.value = {
-        loading: false,
-        locked: true,
-        failed: false,
-        names: initialNames,
-        indexed: buildSearchIndex(initialNames),
-      };
-    } else {
-      indexState.value = {
-        loading: false,
-        locked: false,
-        failed: true,
-        message: res.message,
-        names: initialNames,
-        indexed: buildSearchIndex(initialNames),
-      };
-    }
+    const prev = indexState.value;
+    const names = res.names || initialNames;
+    const same = names === prev.names || (names.length === prev.names.length && names.every((n, i) => n === prev.names[i]));
+    indexState.value = {
+      loading: false,
+      failed: Boolean(res.failed),
+      locked: Boolean(res.locked),
+      names,
+      indexed: same ? prev.indexed : buildSearchIndex(names),
+    };
   };
-  refreshIndex(false);
+  refreshIndex();
 
   // Single pre-indexed search computation shared by sidebar rail and DirectoryView
+  let lastIndex, lastTerm;
   watchEffect(() => {
     const idx = indexState.value.indexed;
-    const { key, version } = normalizedQuery.value;
-    filteredEntries.value = searchIndexed(idx, key, version);
+    const term = normalizedQuery.value;
+    if (idx === lastIndex && term === lastTerm) return;
+    lastIndex = idx;
+    lastTerm = term;
+    filteredEntries.value = searchIndexed(idx, term.key, term.version);
   });
 
   const shell = node("div", "app-shell");
@@ -209,7 +197,10 @@ export function createAppShell({ initialNames = [] }) {
   clearBtn.className = "rail-clear-btn";
   clearBtn.innerHTML = iconX(14);
 
+  let frame;
   const setQueryValue = (val) => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
     if (searchInput.value !== val) searchInput.value = val;
     query.value = val;
     const term = parseSearch(val);
@@ -217,13 +208,18 @@ export function createAppShell({ initialNames = [] }) {
     if (term.key !== previous.key || term.version !== previous.version) normalizedQuery.value = term;
   };
 
-  searchInput.addEventListener("input", () => setQueryValue(searchInput.value));
+  const flush = () => setQueryValue(searchInput.value);
+  searchInput.addEventListener("input", () => {
+    if (!frame) frame = requestAnimationFrame(flush);
+  });
+  searchInput.addEventListener("blur", () => { if (frame) flush(); });
   searchInput.addEventListener("keydown", (event) => {
     if (event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Escape" && searchInput.value) {
       event.stopPropagation();
       clearBtn.click();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      flush();
       const groups = pkgSec.querySelectorAll("details[open]");
       if (!groups.length) return;
       event.preventDefault();
@@ -240,6 +236,7 @@ export function createAppShell({ initialNames = [] }) {
 
   searchForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    flush();
     const w = normalizedQuery.value.key;
     const matches = filteredEntries.value;
     if (!w) return;
@@ -553,13 +550,16 @@ export function createAppShell({ initialNames = [] }) {
       checkSpan.style.width = isCur ? "auto" : "0";
     }
 
+    pkgSecLabel.textContent = t("pkgList");
+    pkgListEl.setAttribute("aria-label", t("pkgList"));
+  });
+
+  watchEffect(() => {
     const st = indexState.value;
     const totalCount = st.names.length;
     const matchedCount = filteredEntries.value.length;
     const hasWords = Boolean(normalizedQuery.value.key);
 
-    pkgSecLabel.textContent = t("pkgList");
-    pkgListEl.setAttribute("aria-label", t("pkgList"));
     pkgSecCount.textContent = hasWords
       ? `${matchedCount}/${totalCount}`
       : (totalCount || !st.loading ? String(totalCount) : "…");
@@ -579,7 +579,15 @@ export function createAppShell({ initialNames = [] }) {
   });
 
   const groups = createPackageGroups(pkgListEl, toggleAll);
-  watchEffect(() => groups.render(filteredEntries.value, parseSearch(searchInput.value).key, descending.value, emptyNoteEl));
+  let previous, reverse;
+  watchEffect(() => {
+    const entries = filteredEntries.value;
+    const direction = descending.value;
+    if (entries === previous && direction === reverse) return;
+    previous = entries;
+    reverse = direction;
+    groups.render(entries, normalizedQuery.value.key, direction, emptyNoteEl);
+  });
   watchEffect(groups.translate);
 
   return {

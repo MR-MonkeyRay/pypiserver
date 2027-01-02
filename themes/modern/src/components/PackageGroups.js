@@ -27,7 +27,7 @@ function packageLink(entry, words) {
 function showGroup(group, members, words) {
   const at = words ? -1 : members.findIndex(({ name }) => name === project);
   let start = Math.max(0, Math.min(members.length - batch, at - Math.floor(batch / 2)));
-  let end = Math.min(start + batch, members.length);
+  let end = Math.min(start + (words ? 8 : batch), members.length);
   const body = node("div");
   const more = (before) => {
     const button = node("button", "group-more");

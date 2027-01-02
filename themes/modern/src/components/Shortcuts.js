@@ -58,6 +58,10 @@ export function createShortcuts(indexState, query) {
   };
   const render = () => {
     const { names } = indexState.value;
+    if (query.value.key && (!project || recorded)) {
+      if (list.firstChild) list.replaceChildren();
+      return;
+    }
     const focus = document.activeElement;
     const section = list.contains(focus) && focus.closest("details")?.dataset.section;
     list.replaceChildren();
