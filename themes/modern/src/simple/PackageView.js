@@ -30,7 +30,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const crumb = node("nav", "breadcrumb");
   const crumbAll = node("a");
   crumbAll.href = simple;
-  crumb.appendChild(crumbAll);
+  const refresh = node("button", "link-btn");
+  refresh.onclick = () => location.reload();
+  crumb.append(crumbAll, refresh);
 
   const header = node("header", "pkg-header");
   const titleRow = node("div", "pkg-title-row");
@@ -441,6 +443,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   watchEffect(() => {
     crumbAll.textContent = t("backToPackages");
+    refresh.textContent = t("refresh");
     const version = selectedVer.value || initial;
     const problem = installProblem(releases.get(version));
     dock.hidden = Boolean(problem);

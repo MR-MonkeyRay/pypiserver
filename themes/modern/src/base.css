@@ -1595,6 +1595,8 @@ body:not([data-project=""]) .in-index {
   flex-wrap: wrap;
 }
 
+.breadcrumb button { margin-inline-start: auto; }
+
 .breadcrumb a::before {
   content: "←";
   margin-right: 6px;

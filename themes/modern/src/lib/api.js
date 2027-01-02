@@ -59,11 +59,12 @@ export const loadReleases = async (name) => {
   const recent = new Map();
   const loadFiles = async (version, signal) => {
     const cached = recent.get(version);
-    if (cached) {
+    if (cached && performance.now() - cached.at < 30000) {
       recent.delete(version);
       recent.set(version, cached);
-      return cached;
+      return cached.files;
     }
+    recent.delete(version);
     const path = version === "其他文件" ? "" : `/${encodeURIComponent(version)}`;
     const response = await list(`${url}${path}/files`, signal);
     const { files } = await response.json();
@@ -76,7 +77,7 @@ export const loadReleases = async (name) => {
     }
     files.sort((a, b) => priority(a) - priority(b));
     if (recent.size === 8) recent.delete(recent.keys().next().value);
-    recent.set(version, files);
+    recent.set(version, { files, at: performance.now() });
     return files;
   };
   for (const row of versions) {

@@ -49,6 +49,20 @@ test("release files load on demand, preserve build tags and evict the least rece
   assert.deepEqual(requests.slice(9), [`${url}/2%2Blinux/files`, `${url}/files`]);
 });
 
+test("a reopened file list revalidates after its short reuse window", async (ctx) => {
+  let now = 0, size = 2;
+  ctx.mock.method(performance, "now", () => now);
+  ctx.mock.method(globalThis, "fetch", async url => Response.json(url.endsWith("/releases")
+    ? { latest: "1", versions: [{ version: "1" }] }
+    : { files: [{ name: "demo-1.zip", href: "/packages/demo-1.zip", size }] }));
+  const { loadFiles } = await loadReleases("demo");
+  const { signal } = new AbortController();
+  assert.equal((await loadFiles("1", signal))[0].size, 2);
+  size = 3;
+  now = 31000;
+  assert.equal((await loadFiles("1", signal))[0].size, 3);
+});
+
 test("an aborted or failed file request can be retried", async (ctx) => {
   let tries = 0;
   ctx.mock.method(globalThis, "fetch", async (url) => {

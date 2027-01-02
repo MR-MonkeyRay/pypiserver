@@ -1,4 +1,5 @@
 export default {
+  refresh: ["刷新版本和文件", "重新整理版本和檔案", "Refresh versions and files"],
   systemTheme: ["跟随系统", "跟隨系統", "Use system"],
   sidebar: ["索引侧栏", "索引側欄", "Index sidebar"],
   shortcuts: ["收藏与最近浏览", "收藏與最近瀏覽", "Favorites and recently viewed"],
