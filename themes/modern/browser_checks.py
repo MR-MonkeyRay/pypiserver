@@ -27,6 +27,10 @@ def repository(tmp_path_factory):
     (root / "old-2.0.zip").touch()
     (root / "old-1.0-3-py3-none-any.whl").touch()
     (root / "old-1.0-3-py3-none-any.whl.yanked").write_text("withdrawn")
+    (root / "mixed-1.0.zip").touch()
+    (root / "mixed-1.0-3-py3-none-any.whl").touch()
+    (root / "mixed-1.0-3-py3-none-any.whl.yanked").touch()
+    (root / "mixed-1.0.post4.zip").touch()
     (root / "post-1.0.post3.zip").touch()
     (root / "post-1.0-3-py3-none-any.whl").touch()
     (root / "signed-1.zip.asc").touch()
@@ -187,6 +191,22 @@ def test_release_pin_is_not_a_wheel_build(page):
     expect(page.locator(".file-name-link")).to_have_text(
         "post-1.0-3-py3-none-any.whl"
     )
+
+
+def test_available_source_and_missing_wheel_build(page):
+    page.goto("/simple/")
+    expect(page.locator("tbody .badge-ver")).to_have_count(100)
+    search = page.locator(".rail-search-input")
+    search.fill("mixed==1.0")
+    search.press("Enter")
+    expect(page.locator(".file-name-link")).to_have_text("mixed-1.0.zip")
+    expect(page.locator(".cmd-code")).to_have_text(re.compile(r"mixed==1\.0$"))
+    page.goto("/simple/mixed/#1.0-3")
+    expect(page.locator(".install-target")).to_contain_text("Yanked release")
+    expect(page.locator(".cmd-dock")).to_be_hidden()
+    page.goto("/simple/mixed/#1.0-4")
+    expect(page.locator(".ver-warning")).to_contain_text("Version not found")
+    expect(page.locator(".cmd-dock")).to_be_hidden()
 
 
 def test_pin_yanked_build_does_not_offer_newer_release(page):

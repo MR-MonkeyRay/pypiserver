@@ -402,10 +402,19 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     const state = parseHash(loc().hash);
     filters = state.filters;
     let version = state.version;
-    if (version && !releases.has(version)) {
-      const pin = version.replace(/^==/, "");
-      const key = postRelease(pin);
-      version = versions.find(row => postRelease(row.release) === key)?.version;
+    if (version?.startsWith("==")) {
+      const key = postRelease(version.slice(2));
+      version = undefined;
+      for (const row of versions) {
+        if (postRelease(row.release) !== key) continue;
+        version ??= row.version;
+        if (!installProblem(row)) {
+          version = row.version;
+          break;
+        }
+      }
+    } else if (version && !releases.has(version)) {
+      version = versions.find(row => row.release === version)?.version;
     }
     unknown.value = version == null;
     return version || "";
