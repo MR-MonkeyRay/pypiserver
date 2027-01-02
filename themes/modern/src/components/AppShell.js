@@ -21,7 +21,7 @@ import {
   iconX,
 } from "./icons.js";
 
-export function createAppShell({ initialNames = [] }) {
+export function createAppShell() {
   const currentLoc = loc();
   const initialQ = new URLSearchParams(currentLoc.search || "").get("q") || "";
   const query = ref(initialQ);
@@ -33,8 +33,8 @@ export function createAppShell({ initialNames = [] }) {
     loading: true,
     locked: false,
     failed: false,
-    names: initialNames,
-    indexed: buildSearchIndex(initialNames),
+    names: [],
+    indexed: [],
   });
   const filteredEntries = shallowRef([]);
   const descending = ref(false);
@@ -46,7 +46,7 @@ export function createAppShell({ initialNames = [] }) {
     if (again) indexState.value = { ...indexState.value, loading: true, failed: false };
     const res = await loadIndex(again);
     const prev = indexState.value;
-    const names = res.names || initialNames;
+    const names = res.names || [];
     const same = names === prev.names || (names.length === prev.names.length && names.every((n, i) => n === prev.names[i]));
     indexState.value = {
       loading: false,

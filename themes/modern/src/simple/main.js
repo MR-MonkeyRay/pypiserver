@@ -32,7 +32,7 @@ async function showProject(ctx) {
 
 start((stage) => {
   if (project) {
-    const ctx = createAppShell({ initialNames: [] });
+    const ctx = createAppShell();
     stage.appendChild(ctx.shell);
     showProject(ctx);
   } else {

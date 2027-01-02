@@ -3,7 +3,7 @@ import { mountDirectoryView } from "../components/DirectoryView.js";
 import { start } from "../lib/start.js";
 
 start((stage) => {
-  const ctx = createAppShell({ initialNames: [] });
+  const ctx = createAppShell();
   mountDirectoryView(ctx);
   stage.appendChild(ctx.shell);
 });
