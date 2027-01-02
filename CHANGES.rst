@@ -4,6 +4,13 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+2.6.4 (2027-01-02)
+------------------
+
+- Keep the favorite button beside long package names in the modern theme.
+- Separate file sizes and dates from download controls on project pages.
+- Keep the selected package in place when navigating from the sidebar.
+
 2.6.3 (2027-01-01)
 ------------------
 
