@@ -1192,7 +1192,6 @@ body:not([data-project=""]) .in-index {
 }
 
 .directory-controls,
-.directory-compact,
 .directory-pages:not([hidden]) {
   display: flex;
   align-items: center;
@@ -1204,17 +1203,6 @@ body:not([data-project=""]) .in-index {
 
 .directory-controls {
   gap: 12px;
-}
-
-.directory-compact {
-  gap: 5px;
-  cursor: pointer;
-  min-height: 30px;
-}
-
-.directory-compact input {
-  margin: 0;
-  accent-color: var(--accent);
 }
 
 .table-card + .directory-pages {
@@ -1408,7 +1396,6 @@ body:not([data-project=""]) .in-index {
     gap: 4px 10px;
     border-bottom: 1px solid var(--border);
   }
-  .reg-table.compact tbody tr { padding-block: 5px; }
   .table-card .reg-table tbody td { border: 0; padding: 0; min-width: 0; text-align: left; }
   .reg-table td:first-child { grid-column: 1 / -1; }
   .reg-table td:nth-child(3) { font-size: 0; }
@@ -1463,10 +1450,6 @@ body:not([data-project=""]) .in-index {
   padding: 10.5px 14px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
-}
-
-.reg-table.compact td {
-  padding-block: 5px;
 }
 
 .reg-table tbody tr:last-child td {
@@ -2179,7 +2162,7 @@ body:not([data-project=""]) .in-index {
   .group-more, .rail-pkg-list summary, .rail-shortcuts summary, .btn-hash,
   .btn-ghost, .link-btn, .mobile-menu-btn, .util-capsule-btn,
   .util-icon-btn, .ver-copy-link, .file-filter-select, .file-filter-name,
-  .directory-compact, .th-sort-btn, .lang-opt { min-height: 44px; }
+  .th-sort-btn, .lang-opt { min-height: 44px; }
   .rail-fold, .rail-close-btn, .util-icon-btn, .ver-copy-link,
   .directory-pages button { min-width: 44px; }
   .file-filter-name, .ver-search, .rail-search-input { font-size: 16px; }

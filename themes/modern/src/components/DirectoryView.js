@@ -164,23 +164,6 @@ export function mountDirectoryView(ctx) {
   table.append(thead, tbody);
   tableWrap.appendChild(table);
 
-  const compact = node("label", "directory-compact");
-  const check = node("input");
-  check.type = "checkbox";
-  const compactText = node("span");
-  compact.append(check, compactText);
-  controls.appendChild(compact);
-  try {
-    check.checked = localStorage.getItem("pypi_directory_compact") === "true";
-  } catch {}
-  table.classList.toggle("compact", check.checked);
-  check.addEventListener("change", () => {
-    table.classList.toggle("compact", check.checked);
-    try {
-      localStorage.setItem("pypi_directory_compact", String(check.checked));
-    } catch {}
-  });
-
   const params = () => new URLSearchParams(loc().search);
   const narrow = matchMedia("(max-width: 879px)");
   const scroller = () => narrow.matches ? document.scrollingElement : ctx.mainPane;
@@ -275,7 +258,6 @@ export function mountDirectoryView(ctx) {
     exact = new Intl.DateTimeFormat(language.value, { dateStyle: "medium", timeStyle: "medium" });
     for (const { time, stamp } of dates) time.title = exact.format(stamp);
     updateDates();
-    compactText.textContent = t("compactRows");
   });
   const refreshDates = () => {
     if (!document.hidden && dates.length) updateDates();
