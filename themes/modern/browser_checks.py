@@ -23,6 +23,7 @@ def repository(tmp_path_factory):
         (root / f"demo-40-cp311-abi3-linux_{i}.whl").touch()
     (root / "demo-40-cp313-cp313t-musllinux_1_2_x86_64.whl").touch()
     (root / "demo-1.0-3-py3-none-any.whl").touch()
+    (root / "company-1.0.zip").touch()
     (root / "signed-1.zip.asc").touch()
     application = app(
         roots=[root],
@@ -104,6 +105,20 @@ def test_directory_navigation(page):
     expect(page.locator(".file-name-link")).to_contain_text("1.0-3")
     page.locator(".breadcrumb a").click()
     expect(page.locator("tbody tr")).to_have_count(100)
+
+
+def test_descending_exact_search(page):
+    page.goto("/simple/")
+    expect(page.locator("tbody .badge-ver")).to_have_count(100)
+    page.locator("th button").first.click()
+    expect(page.locator(".pkg-name-link").first).to_have_text("signed")
+    for term in ("company==1.0", "company-1.0-py3-none-any.whl"):
+        search = page.locator(".rail-search-input")
+        search.fill(term)
+        expect(page.locator(".pkg-name-link")).to_have_text(["company"])
+        expect(page.locator("tbody .badge-ver")).to_have_text(["1.0"])
+        search.clear()
+        expect(page.locator("tbody .badge-ver")).to_have_count(100)
 
 
 def test_saved_metadata_order_uses_one_summary(page):

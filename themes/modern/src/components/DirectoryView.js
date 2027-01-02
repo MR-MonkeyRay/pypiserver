@@ -475,7 +475,9 @@ export function mountDirectoryView(ctx) {
       const fail = error => {
         if (!signal.aborted) indexState.value = { ...state, failed: true, message: errorKey(error, "indexFailed") };
       };
-      loadPage(words, offset, pageSize, order.way, signal).then(rows => {
+      // A pin selects just the exact hit, ranked first in ascending order.
+      const pin = entries[0]?.version;
+      loadPage(words, offset, pin ? 1 : pageSize, pin ? 1 : order.way, signal).then(rows => {
         if (signal.aborted) return;
         map = new Map(Object.entries(rows));
         for (let i = offset; i < Math.min(offset + pageSize, entries.length); i++) {
