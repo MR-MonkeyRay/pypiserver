@@ -1831,6 +1831,7 @@ body:not([data-project=""]) .in-index {
 }
 
 .file-row {
+  cursor: pointer;
   padding: 10px 14px;
   border-top: 1px solid var(--border);
   display: flex;
@@ -1907,14 +1908,21 @@ body:not([data-project=""]) .in-index {
   flex: 1 1 0;
 }
 
-.file-icon {
+.file-toggle {
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 6px;
+  margin: -6px;
   color: var(--muted);
   display: inline-flex;
   flex: none;
-  transition: color 130ms ease;
 }
 
-.file-row:hover .file-icon {
+.file-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.file-info, .hash-manual { cursor: text; }
+
+.file-row:hover .file-toggle {
   color: var(--accent);
 }
 

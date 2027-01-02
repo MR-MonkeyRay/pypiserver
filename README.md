@@ -1505,9 +1505,9 @@ Search across releases, or browse 20 at a time. Each open release shows up to
 50 files per page. Filter by filename, format, Python tag, system or CPU. Use
 **Advanced filters** for ABI and platform tags. Tag matches do not guarantee
 compatibility. Copy a version link to share its file filters without passing
-credentials. Select **Details** for the file URL, size, timestamp and available
-hash. Click the filename or download icon to save it. Use **Refresh versions
-and files** to see changes immediately.
+credentials. Click the file row to show or hide the file URL, size, timestamp
+and available hash. Click the filename or download icon to save it. Use
+**Refresh versions and files** to see changes immediately.
 
 The theme supports Simplified Chinese, Traditional Chinese, English, and light
 and dark modes. Choose **Use system** to resume automatic switching after a

@@ -1,5 +1,5 @@
 import FileName from "../components/FileName.js";
-import { iconCopy, iconDownload, iconFile } from "../components/icons.js";
+import { iconChevronDown, iconCopy, iconDownload } from "../components/icons.js";
 import { appendParts, node } from "../lib/dom.js";
 import { bytes, day } from "../lib/format.js";
 import { filterFiles, fileTags, wheelTags } from "../lib/file_filters.js";
@@ -12,12 +12,11 @@ export function translateAction(action) {
   if (action.matches(".btn-dl")) {
     action.title = t("downloadWhat", action.download);
     action.setAttribute("aria-label", action.title);
-  } else if (action.matches(".file-details")) {
-    action.textContent = t("fileDetails");
-    action.setAttribute("aria-label", action.textContent + ": " + action.nextElementSibling.download);
+  } else if (action.matches(".file-toggle")) {
+    action.setAttribute("aria-label", t("fileDetails") + ": " + action.nextElementSibling.download);
   } else {
     const label = action.dataset.label;
-    action.setAttribute("aria-label", label ? t(label) : t("copyHash", action.name, action.nextElementSibling.nextElementSibling.download));
+    action.setAttribute("aria-label", label ? t(label) : t("copyHash", action.name, action.nextElementSibling.download));
     action.lastElementChild.textContent = action.classList.contains("copied") ? t("copied") : label ? t(label) : action.name;
   }
 }
@@ -56,23 +55,25 @@ function createRowRenderer() {
   // Parse the static icons once. File names and URLs are never interpolated into markup.
   const template = node("div", "file-row");
   template.innerHTML = `<div class="file-main">
-    <span class="file-icon">${iconFile(15)}</span><a class="file-name-link mono"></a>
+    <button type="button" class="file-toggle" aria-expanded="false">${iconChevronDown(15)}</button><a class="file-name-link mono"></a>
   </div><div class="file-actions tabular">
     <span class="file-meta mono"><span></span><span></span></span>
     <button type="button" class="btn-hash mono">${iconCopy(12)}<span></span></button>
-    <button type="button" class="link-btn file-details" aria-expanded="false"></button>
     <a class="btn-dl">${iconDownload(17)}</a>
   </div>`;
 
   return (file) => {
     const row = template.cloneNode(true);
     const link = row.querySelector(".file-name-link");
-    const [meta, hash, details, download] = row.lastElementChild.children;
-    details.onclick = () => toggleDetails(details, file);
+    const [meta, hash, download] = row.lastElementChild.children;
+    const toggle = row.querySelector(".file-toggle");
+    row.onclick = event => {
+      if (!event.target.closest("a, .btn-hash, .file-info, .hash-manual")) toggleDetails(toggle, file);
+    };
     const [size, date] = meta.children;
     link.href = download.href = file.href;
     link.download = download.download = file.name;
-    translateAction(details);
+    translateAction(toggle);
     appendParts(link, FileName({ name: file.name }));
     if (file.yanked != null) {
       const note = node("span", "file-yanked");

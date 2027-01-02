@@ -500,7 +500,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     translateChoice(item);
     if (item.box.classList.contains("ver-files-status")) translateStatus(item.box);
     else {
-      item.box.querySelectorAll(".btn-dl, .btn-hash, .file-details").forEach(translateAction);
+      item.box.querySelectorAll(".btn-dl, .btn-hash, .file-toggle").forEach(translateAction);
       item.translateFilters?.();
       for (const note of item.box.querySelectorAll(".file-yanked")) note.firstChild.data = t("yanked");
     }
