@@ -24,6 +24,9 @@ def repository(tmp_path_factory):
     (root / "demo-40-cp313-cp313t-musllinux_1_2_x86_64.whl").touch()
     (root / "demo-1.0-3-py3-none-any.whl").touch()
     (root / "company-1.0.zip").touch()
+    (root / "old-2.0.zip").touch()
+    (root / "old-1.0-3-py3-none-any.whl").touch()
+    (root / "old-1.0-3-py3-none-any.whl.yanked").write_text("withdrawn")
     (root / "signed-1.zip.asc").touch()
     application = app(
         roots=[root],
@@ -156,6 +159,17 @@ def test_pin_download_and_unavailable_release(page):
     expect(page.locator(".cmd-dock")).to_be_hidden()
     page.goto("/simple/signed/")
     expect(page.locator(".install-target")).to_contain_text("Signatures only")
+    expect(page.locator(".cmd-dock")).to_be_hidden()
+
+
+def test_pin_yanked_build_does_not_offer_newer_release(page):
+    page.goto("/simple/")
+    expect(page.locator("tbody .badge-ver")).to_have_count(100)
+    search = page.locator(".rail-search-input")
+    search.fill("old==1.0")
+    search.press("Enter")
+    expect(page.locator(".file-yanked")).to_contain_text("withdrawn")
+    expect(page.locator(".install-target")).to_contain_text("Yanked release")
     expect(page.locator(".cmd-dock")).to_be_hidden()
 
 

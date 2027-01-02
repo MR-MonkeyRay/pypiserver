@@ -88,7 +88,7 @@ export const loadReleases = async (name) => {
     return files;
   };
   for (const row of versions) {
-    row.release = row.unavailable ? "" : row.release ?? row.version;
+    row.release ??= row.version;
     row.version ||= "其他文件";
   }
   return { latest: latest === "" ? "其他文件" : latest, versions, loadFiles };
