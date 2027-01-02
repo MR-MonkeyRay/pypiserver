@@ -1,4 +1,6 @@
 export default {
+  pageNumber: ["页码", "頁碼", "Page number"],
+  pageGo: ["跳转", "跳轉", "Go"],
   view_all: ["全部", "全部", "All"],
   view_updated: ["最近更新", "最近更新", "Recently updated"],
   noPins: ["尚无收藏。可在包详情页点击星标收藏。", "尚無收藏。可在套件詳細頁點選星號收藏。", "No favorites yet. Select the star on a package page to add one."],

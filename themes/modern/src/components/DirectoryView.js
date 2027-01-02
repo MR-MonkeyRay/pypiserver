@@ -1,19 +1,17 @@
 /* Directory workspace shared by Home (/) and Simple Index (/simple/).
    Shares pre-indexed search results from AppShell
    and keeps <table>/<thead> persistent so sorting preserves keyboard focus. */
-import { directoryRows } from "../lib/directory.js";
+import { directoryPage, directoryRows, directoryUrl, pageSize } from "../lib/directory.js";
 import { appendParts, node } from "../lib/dom.js";
 import { bytes } from "../lib/format.js";
 import { language, t } from "../lib/i18n.js";
 import { relativeTime } from "../lib/relative_time.js";
 import { say } from "../lib/say.js";
-import { loc, pageOf, simple } from "../lib/site.js";
+import { hist, loc, pageOf, simple } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
 import MarkedName from "./MarkedName.js";
 import { copyText } from "./clipboard.js";
 import { iconChevronDown, iconCopy, iconLock, iconRetry, iconSort } from "./icons.js";
-
-const PAGE_SIZE = 100;
 
 const COLUMNS = [
   { key: "name", label: "project", sortable: true, firstWay: 1, alignRight: false },
@@ -34,7 +32,8 @@ export function mountDirectoryView(ctx) {
     refreshIndex,
     clearQuery,
   } = ctx;
-  const scope = ref("all");
+  const readScope = () => hist().state?.directory?.scope || "all";
+  const scope = ref(readScope());
   const newest = { key: "time", way: -1 };
   const sortBy = ref({ key: "name", way: 1 });
   try {
@@ -190,28 +189,79 @@ export function mountDirectoryView(ctx) {
     } catch {}
   });
 
+  const params = () => new URLSearchParams(loc().search);
+  const narrow = matchMedia("(max-width: 879px)");
+  const scroller = () => narrow.matches ? document.scrollingElement : ctx.mainPane;
+  let text = ctx.query.value;
+  let requested = params().get("page");
   let offset = 0;
+  let returning = false;
+  let top = hist().state?.directory?.top;
+  const save = (push, url, top) => {
+    const directory = { top, scope: scope.value };
+    try {
+      hist()[push ? "pushState" : "replaceState"]({ ...hist().state, directory }, "", url);
+    } catch { /* History can be unavailable in an embedded preview. */ }
+  };
+  const remember = () => save(false, loc().href, scroller().scrollTop);
+  const navigate = (page, push = false) => {
+    requested = page;
+    top = null;
+    const url = directoryUrl(loc().href, text, page);
+    if (push) remember();
+    save(push, url);
+  };
+  hist().scrollRestoration = "manual";
+  window.addEventListener("pagehide", remember);
+  document.addEventListener("scrollend", remember);
+  ctx.mainPane.addEventListener("scrollend", remember);
+  watchEffect(() => {
+    const value = ctx.query.value;
+    if (text === value) return;
+    text = value;
+    if (!returning) navigate(1, offset > 0);
+  });
+  const jump = (value) => {
+    const page = directoryPage(value, entries.length);
+    if (page !== offset / pageSize + 1) {
+      navigate(page, true);
+      offset = (page - 1) * pageSize;
+      renderPage();
+      toolbar.scrollIntoView({ block: "start" });
+      tbody.querySelector("a").focus({ preventScroll: true });
+      say(pagers[0].range.textContent);
+    }
+    for (const pager of pagers) pager.input.value = page;
+  };
   const pagers = [controls, bodyArea].map((parent) => {
     const nav = node("nav", "directory-pages tabular");
     const range = node("span");
+    const form = node("form");
+    form.noValidate = true;
+    const input = node("input", "ctrl-select page-number");
+    input.type = "number";
+    input.inputMode = "numeric";
+    input.autocomplete = "off";
+    input.min = 1;
+    const pages = node("span");
+    const go = node("button", "link-btn");
+    form.append(input, pages, go);
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      jump(input.value || offset / pageSize + 1);
+    };
     const step = (delta) => {
       const button = node("button", "btn-ghost");
       button.type = "button";
       button.innerHTML = iconChevronDown(14);
-      button.addEventListener("click", () => {
-        offset += delta * PAGE_SIZE;
-        renderPage();
-        toolbar.scrollIntoView({ block: "start" });
-        tbody.querySelector("a").focus({ preventScroll: true });
-        say(range.textContent);
-      });
+      button.addEventListener("click", () => jump(offset / pageSize + 1 + delta));
       return button;
     };
     const prev = step(-1);
     const next = step(1);
-    nav.append(prev, range, next);
+    nav.append(prev, form, range, next);
     parent.appendChild(nav);
-    return { nav, prev, range, next };
+    return { nav, prev, range, next, input, pages, go };
   });
 
   const dates = [];
@@ -261,7 +311,9 @@ export function mountDirectoryView(ctx) {
     sortDirBtn.title = t(way > 0 ? "orderDesc" : "orderAsc");
     sortDirBtn.setAttribute("aria-label", sortDirBtn.title);
     sortDirBtn.innerHTML = iconSort(way, 13);
-    for (const { nav, prev, next } of pagers) {
+    for (const { nav, prev, next, input, go } of pagers) {
+      input.setAttribute("aria-label", t("pageNumber"));
+      go.textContent = t("pageGo");
       nav.setAttribute("aria-label", t("pkgList"));
       prev.title = t("previousPage");
       next.title = t("nextPage");
@@ -286,7 +338,8 @@ export function mountDirectoryView(ctx) {
   });
 
   let state, source, pins, entries, order, words, rowAt, cardLocale, map;
-  watchEffect(() => {
+  const refresh = watchEffect(() => {
+    if (returning) return;
     const st = indexState.value;
     const allCount = st.names.length;
     const query = normalizedQuery.value.key;
@@ -299,14 +352,19 @@ export function mountDirectoryView(ctx) {
     // on language change, but leave the table's links and focus alone.
     const unchanged = state === st && source === baseEntries && order === sort && map === facts && selected === pins;
     if (unchanged && (rowAt || cardLocale === language.value)) return;
-    const reset = query !== words || sort !== order || selected !== pins;
-    if (reset && order) toolbar.scrollIntoView({ block: "nearest" });
+    const reset = order && (query !== words || sort !== order || Boolean(selected) !== Boolean(pins));
+    if (reset) {
+      if (query === words) navigate(1);
+      toolbar.scrollIntoView({ block: "nearest" });
+    }
     state = st;
     map = facts;
     source = baseEntries;
     pins = selected;
     entries = pins ? source.filter(item => pins.has(item.name)) : source;
-    offset = reset || offset >= entries.length ? 0 : offset;
+    const page = directoryPage(requested, entries.length);
+    offset = (page - 1) * pageSize;
+    if (!st.loading && !st.failed && !st.locked && requested != null && String(requested) !== String(page)) navigate(page);
     order = sort;
     words = query;
     cardLocale = language.value;
@@ -315,7 +373,7 @@ export function mountDirectoryView(ctx) {
 
     countPill.textContent = words || pins ? `${entries.length} / ${allCount}` : String(allCount);
     clearFilterBtn.style.display = words || pins ? "" : "none";
-    for (const { nav } of pagers) nav.hidden = entries.length <= PAGE_SIZE;
+    for (const { nav } of pagers) nav.hidden = entries.length <= pageSize;
     if (st.loading && (sort.key !== "name" || !entries.length)) {
       for (const { nav } of pagers) nav.hidden = true;
       const loading = node("p", "dir-note");
@@ -385,13 +443,32 @@ export function mountDirectoryView(ctx) {
     if (bodyArea.firstChild !== tableWrap) {
       bodyArea.replaceChildren(tableWrap, pagers[1].nav);
     }
+    if (!st.loading && top != null) {
+      scroller().scrollTop = top;
+      top = null;
+    }
+  });
+
+  window.addEventListener("popstate", () => {
+    returning = true;
+    scope.value = readScope();
+    const search = params();
+    requested = search.get("page");
+    top = hist().state?.directory?.top ?? 0;
+    ctx.setQueryValue(search.get("q") || "");
+    returning = false;
+    order = null;
+    refresh();
   });
 
   function renderPage() {
     const focused = tbody.contains(document.activeElement) ? document.activeElement.closest("tr").dataset.pkg : null;
     let restoreFocus;
-    const end = Math.min(offset + PAGE_SIZE, entries.length);
-    for (const { prev, range, next } of pagers) {
+    const end = Math.min(offset + pageSize, entries.length);
+    for (const { prev, range, next, input, pages } of pagers) {
+      input.value = offset / pageSize + 1;
+      input.max = Math.ceil(entries.length / pageSize);
+      pages.textContent = `/ ${input.max}`;
       prev.disabled = !offset;
       next.disabled = end === entries.length;
       range.textContent = `${offset + 1}–${end} / ${entries.length}`;

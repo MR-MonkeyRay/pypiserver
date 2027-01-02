@@ -4,7 +4,7 @@ import { createPackageGroups } from "./PackageGroups.js";
 import { createShortcuts } from "./Shortcuts.js";
 import { language, languages, speak, t } from "../lib/i18n.js";
 import { say } from "../lib/say.js";
-import { buildSearchIndex, hist, home, loc, pageOf, parseSearch, project, searchIndexed, simple } from "../lib/site.js";
+import { buildSearchIndex, home, loc, pageOf, parseSearch, project, searchIndexed, simple } from "../lib/site.js";
 import { ref, shallowRef, watchEffect } from "../lib/state.js";
 import { effectiveTheme, toggleAdaptiveTheme } from "../lib/theme.js";
 import { createSiteFooter } from "./SiteFooter.js";
@@ -203,24 +203,12 @@ export function createAppShell({ initialNames = [] }) {
   clearBtn.className = "rail-clear-btn";
   clearBtn.innerHTML = iconX(14);
 
-  const syncUrlQuery = (val) => {
-    if (!project) {
-      try {
-        const u = new URL(loc().href);
-        const trimmed = val.trim();
-        if (trimmed) u.searchParams.set("q", trimmed);
-        else u.searchParams.delete("q");
-        hist().replaceState(hist().state, "", u);
-      } catch {}
-    }
-  };
-
   const setQueryValue = (val) => {
+    if (searchInput.value !== val) searchInput.value = val;
     query.value = val;
     const term = parseSearch(val);
     const previous = normalizedQuery.value;
     if (term.key !== previous.key || term.version !== previous.version) normalizedQuery.value = term;
-    syncUrlQuery(val);
   };
 
   searchInput.addEventListener("input", () => setQueryValue(searchInput.value));
@@ -240,7 +228,6 @@ export function createAppShell({ initialNames = [] }) {
   });
 
   clearBtn.addEventListener("click", () => {
-    searchInput.value = "";
     setQueryValue("");
     searchInput.focus();
   });
@@ -593,9 +580,7 @@ export function createAppShell({ initialNames = [] }) {
     indexState,
     projects,
     refreshIndex,
-    clearQuery: () => {
-      searchInput.value = "";
-      setQueryValue("");
-    },
+    setQueryValue,
+    clearQuery: () => setQueryValue(""),
   };
 }

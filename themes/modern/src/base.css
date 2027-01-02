@@ -2258,6 +2258,12 @@ body:not([data-project=""]) .in-index {
 .directory-views [aria-pressed="true"] { color: var(--accent); border-color: currentColor; font-weight: 650; }
 .copy-index { margin-inline-start: auto; }
 .reg-table caption { padding: 8px 14px; text-align: start; color: var(--muted); font-size: 12px; }
+.directory-pages form { display: flex; align-items: center; gap: 4px; }
+.page-number { width: 6.5em; padding: 0 4px; cursor: text; }
+@container (max-width: 420px) {
+  .directory-pages:not([hidden]) { justify-content: center; }
+  .directory-pages > span { order: 1; flex-basis: 100%; text-align: center; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after,
   ::view-transition-group(*),
