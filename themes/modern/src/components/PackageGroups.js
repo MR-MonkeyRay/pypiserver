@@ -6,6 +6,7 @@ import { iconChevronDown } from "./icons.js";
 
 const batch = 40;
 const key = `pypi_groups:${home}`;
+const anchorKey = `pypi_rail_anchor:${home}`;
 const listLabels = {};
 
 function packageLink(entry, words) {
@@ -61,6 +62,14 @@ export function createPackageGroups(list, toggleAll) {
   let groups = [];
   let filtered = false;
   let revealCurrent = true;
+  // The mounted batch can change across pages, so anchor the link, not scrollTop.
+  list.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    try {
+      sessionStorage.setItem(anchorKey, JSON.stringify({ name: link.title, top: link.getBoundingClientRect().top }));
+    } catch {}
+  });
   const updateLabels = () => {
     const open = groups.some(({ group }) => group.open);
     toggleAll.dataset.open = String(open);
@@ -119,9 +128,26 @@ export function createPackageGroups(list, toggleAll) {
       frag.append(group);
     }
     list.replaceChildren(frag);
-    list.scrollTop = 0;
-    if (project && !words) list.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+    const current = project && !words && list.querySelector("[aria-current=page]");
     updateLabels();
+    if (!current) {
+      list.scrollTop = 0;
+      return;
+    }
+    // Shortcuts and the package count finish rendering in the same tick.
+    requestAnimationFrame(() => {
+      if (!current.isConnected) return;
+      let anchor;
+      try {
+        anchor = JSON.parse(sessionStorage.getItem(anchorKey));
+        sessionStorage.removeItem(anchorKey);
+      } catch {}
+      const bounds = list.getBoundingClientRect();
+      const top = bounds.top + current.closest("details").firstElementChild.offsetHeight;
+      const target = anchor?.name === project
+        ? Math.max(top, Math.min(anchor.top, bounds.bottom - current.offsetHeight)) : top;
+      list.scrollTop += current.getBoundingClientRect().top - target;
+    });
   };
   const translate = () => {
     for (const name of ["morePackages", "previousPackages", "collapseGroups", "expandGroups"]) listLabels[name] = t(name);
