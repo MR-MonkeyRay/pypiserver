@@ -10,6 +10,17 @@ Changelog
 - Keep the favorite button beside long package names in the modern theme.
 - Separate file sizes and dates from download controls on project pages.
 - Keep the selected package in place when navigating from the sidebar.
+- Search by package version or wheel filename, filter files by compatibility,
+  and share the selected version and filters. Withdrawn or missing versions
+  no longer suggest a different installation target.
+- Page large directories, releases and file lists in the modern theme. Load
+  only visible project details and stop batch loading on demand. Browser
+  navigation to /simple/ stays lightweight without changing installer links.
+- Support search, sorting and pagination on /projects.json while retaining
+  the complete response for existing clients.
+- Refresh withdrawal markers, keep downloads and file listings consistent
+  across package roots, and validate resumed downloads after file replacement.
+- Separate page requests from uploads in the optional server metrics.
 
 2.6.3 (2027-01-01)
 ------------------
