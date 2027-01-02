@@ -1,5 +1,4 @@
 import { shallowRef } from "./state.js";
-import { day } from "./format.js";
 import { home, project } from "./site.js";
 
 export const ask = (url, options = {}) => fetch(url, {
@@ -24,9 +23,8 @@ async function list(url, signal) {
   if (!reply.ok) throw reply;
   return reply;
 }
-const weight = ({ size, upload_time_iso_8601: time }) => ({ size, date: time ? new Date(time) : null });
 
-/** Name -> { version, size, day, time, versions } */
+/** Reuse the JSON rows; dates are formatted only on the visible page. */
 export const projects = shallowRef(new Map());
 let index;
 
@@ -37,18 +35,14 @@ export const loadIndex = (again) => {
     const data = await reply.json();
     if (namesOnly) return { names: data.names };
     const all = data.projects;
-    const names = Object.keys(all).sort();
+    const names = Object.keys(all);
+    // The server sorts the keys, but JS enumerates integer names first.
+    if (/^\d+$/.test(names[0])) names.sort();
     const map = new Map();
     for (const name of names) {
       const facts = all[name];
-      const { size, date } = weight(facts);
-      map.set(name, {
-        version: facts.version,
-        versions: facts.versions,
-        size,
-        day: day(date),
-        time: facts.upload_time_iso_8601 || "",
-      });
+      facts.time = facts.upload_time_iso_8601 || "";
+      map.set(name, facts);
     }
     projects.value = map;
     return { names };
