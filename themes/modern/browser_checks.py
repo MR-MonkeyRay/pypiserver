@@ -22,7 +22,7 @@ def repository(tmp_path_factory):
     for i in range(60):
         (root / f"demo-40-cp311-abi3-linux_{i}.whl").touch()
     wheel = root / "demo-40-cp313-cp313t-musllinux_1_2_x86_64.whl"
-    wheel.touch()
+    wheel.write_bytes(b"x" * 1536)
     os.utime(wheel, (1704125045, 1704125045))  # 2024-01-01 16:04:05 UTC
     (root / "demo-1.0-3-py3-none-any.whl").touch()
     (root / "company-1.0.zip").touch()
@@ -290,7 +290,7 @@ def test_file_filters_and_shared_links(page):
     filename = page.locator(".file-name").text_content()
     expect(info).to_contain_text("musllinux")
     expect(info).not_to_contain_text(filename)
-    expect(info).to_contain_text("0 B · 2024-01-02 00:04:05")
+    expect(info).to_contain_text("1.5 KB · 2024-01-02 00:04:05")
     info.locator(".btn-hash").first.click()
     expect(info).to_be_visible()
     assert page.evaluate("navigator.clipboard.readText()") == filename
