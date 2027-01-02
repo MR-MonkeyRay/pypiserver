@@ -21,7 +21,9 @@ def repository(tmp_path_factory):
     (root / "demo-41.zip.yanked").write_text("missing dependency")
     for i in range(60):
         (root / f"demo-40-cp311-abi3-linux_{i}.whl").touch()
-    (root / "demo-40-cp313-cp313t-musllinux_1_2_x86_64.whl").touch()
+    wheel = root / "demo-40-cp313-cp313t-musllinux_1_2_x86_64.whl"
+    wheel.touch()
+    os.utime(wheel, (1704125045, 1704125045))  # 2024-01-01 16:04:05 UTC
     (root / "demo-1.0-3-py3-none-any.whl").touch()
     (root / "company-1.0.zip").touch()
     (root / "old-2.0.zip").touch()
@@ -65,6 +67,7 @@ def page(browser, repository):
     with browser.new_context(
         base_url=repository,
         locale="en",
+        timezone_id="Asia/Shanghai",
         reduced_motion="reduce",
         permissions=["clipboard-read", "clipboard-write"],
     ) as context:
@@ -250,13 +253,14 @@ def test_file_filters_and_shared_links(page):
     page.locator('[data-filter="abi"]').select_option("cp313t")
     expect(page.locator(".file-row")).to_have_count(1)
     page.locator(".file-meta").click()
-    expect(page.locator(".file-info")).to_contain_text("musllinux")
-    page.locator(".file-info .btn-hash").first.click()
-    expect(page.locator(".file-info")).to_be_visible()
-    assert (
-        page.evaluate("navigator.clipboard.readText()")
-        == page.locator(".file-name-link").text_content()
-    )
+    info = page.locator(".file-info")
+    filename = page.locator(".file-name-link").text_content()
+    expect(info).to_contain_text("musllinux")
+    expect(info).not_to_contain_text(filename)
+    expect(info).to_contain_text("0 B · 2024-01-02 00:04:05")
+    info.locator(".btn-hash").first.click()
+    expect(info).to_be_visible()
+    assert page.evaluate("navigator.clipboard.readText()") == filename
     page.locator(".file-meta").click()
     expect(page.locator(".file-info")).to_have_count(0)
     toggle = page.locator(".file-toggle")

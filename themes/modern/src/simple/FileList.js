@@ -1,7 +1,7 @@
 import FileName from "../components/FileName.js";
 import { iconChevronDown, iconCopy, iconDownload } from "../components/icons.js";
 import { appendParts, node } from "../lib/dom.js";
-import { bytes, day } from "../lib/format.js";
+import { bytes, dateTime, day } from "../lib/format.js";
 import { filterFiles, fileTags, wheelTags } from "../lib/file_filters.js";
 import { t } from "../lib/i18n.js";
 import { publicUrl } from "../lib/release_url.js";
@@ -32,8 +32,10 @@ function toggleDetails(button, file) {
     line.textContent = value;
     info.append(line);
   };
-  add(file.name);
-  add([file.size != null && file.size + " B", file.upload_time_iso_8601 || file.date?.toISOString()].filter(Boolean).join(" · "));
+  const facts = [];
+  if (file.size != null) facts.push(file.size + " B");
+  if (file.date) facts.push(dateTime(file.date));
+  if (facts.length) add(facts.join(" · "));
   const wheel = wheelTags(file.name);
   if (wheel) {
     const [, python, abi, platform] = wheel;
