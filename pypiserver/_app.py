@@ -1100,6 +1100,15 @@ def _release_index(project):
 
 
 def _render_releases(project, base, releases):
+    # The first summary can read mtimes for many previously unopened versions.
+    if gevent_patched():
+        from gevent import get_hub
+
+        return get_hub().threadpool.apply(_release_summary, (releases,))
+    return _release_summary(releases)
+
+
+def _release_summary(releases):
     rows = sorted(
         (
             _release_version(max(group.packages, key=_release_file_priority))
@@ -1118,8 +1127,8 @@ def _render_releases(project, base, releases):
             entry["unavailable"] = True
         if row.status and row.status != "signature":
             entry["status"] = row.status
-        if group.updated is not None:
-            entry["updated"] = _utc_timestamp(group.updated)
+        if (updated := group.updated) is not None:
+            entry["updated"] = _utc_timestamp(updated)
         versions.append(entry)
     selected = _latest_version(rows)
     latest = (
@@ -1143,10 +1152,13 @@ def project_releases(project):
 
 def _render_files(project, base, group):
     files = []
+    latest = None
+    complete = True
     for pkg in sorted(group.packages, key=lambda item: item.relfn_unix):
         try:
             digest = config.backend.digest(pkg)
         except FileNotFoundError:
+            complete = False
             continue
         href = base + quote(pkg.relfn_unix, safe="/+!")
         if digest:
@@ -1154,8 +1166,15 @@ def _render_files(project, base, group):
         entry = {"name": os.path.basename(pkg.relfn), "href": href}
         if pkg.yanked is not None:
             entry["yanked"] = pkg.yanked
-        _set_file_facts(entry, _file_stat(pkg))
+        facts = _file_stat(pkg)
+        _set_file_facts(entry, facts)
+        if facts is None:
+            complete = False
+        elif latest is None or latest < facts[1]:
+            latest = facts[1]
         files.append(entry)
+    if complete and latest is not None:
+        group.remember_updated(latest)
     return dumps({"files": files})
 
 

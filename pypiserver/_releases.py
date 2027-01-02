@@ -12,11 +12,22 @@ from ._digests import gevent_patched
 from .core import PkgFile
 
 
-@dataclass(frozen=True, slots=True, eq=False)
+@dataclass(slots=True, eq=False)
 class Release:
     packages: tuple[PkgFile, ...]
-    updated: float | None = None
     revision: object = field(default_factory=object)
+    _updated: float | None = None
+
+    @property
+    def updated(self) -> float | None:
+        if self._updated is None:
+            self._updated = _updated(self.packages)
+        return self._updated
+
+    def remember_updated(self, latest: float) -> None:
+        # File detail already read every mtime for this revision.
+        if self._updated is None:
+            self._updated = latest
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -65,7 +76,7 @@ def group_releases(
         ):
             versions[version] = old
         else:
-            versions[version] = Release(files, _updated(files))
+            versions[version] = Release(files)
     return ReleaseSnapshot(MappingProxyType(versions))
 
 
