@@ -4,10 +4,8 @@ import { groupByInitial, home, pageOf, project } from "../lib/site.js";
 import MarkedName from "./MarkedName.js";
 import { iconChevronDown } from "./icons.js";
 
-const batch = 40;
 const key = `pypi_groups:${home}`;
 const anchorKey = `pypi_rail_anchor:${home}`;
-const listLabels = {};
 
 function packageLink(entry, words) {
   const link = node("a", "rail-pkg-link");
@@ -18,37 +16,15 @@ function packageLink(entry, words) {
   link.href = pageOf(entry.name, entry.version);
   link.title = entry.name;
   const label = node("span", "rail-pkg-name");
-  appendParts(label, MarkedName({ ...entry, words }));
+  if (words) appendParts(label, MarkedName({ ...entry, words }));
+  else label.textContent = entry.name;
   link.appendChild(label);
   return link;
 }
 
-// Keep the current package visible without mounting thousands of preceding links.
 function showGroup(group, members, words) {
-  const at = words ? -1 : members.findIndex(({ name }) => name === project);
-  let start = Math.max(0, Math.min(members.length - batch, at - Math.floor(batch / 2)));
-  let end = Math.min(start + (words ? 8 : batch), members.length);
   const body = node("div");
-  const more = (before) => {
-    const button = node("button", "group-more");
-    button.dataset.direction = before ? "previousPackages" : "morePackages";
-    button.textContent = listLabels[button.dataset.direction];
-    button.onclick = () => {
-      const from = before ? Math.max(0, start - batch) : end;
-      const to = before ? start : Math.min(end + batch, members.length);
-      if (before) start = from;
-      else end = to;
-      const links = members.slice(from, to).map((entry) => packageLink(entry, words));
-      if (before) button.after(...links);
-      else button.before(...links);
-      if (before ? !start : end === members.length) button.remove();
-      links[0].focus();
-    };
-    return button;
-  };
-  if (start) body.append(more(true));
-  for (let i = start; i < end; i++) body.append(packageLink(members[i], words));
-  if (end < members.length) body.append(more(false));
+  for (const entry of members) body.append(packageLink(entry, words));
   group.appendChild(body);
 }
 
@@ -58,7 +34,7 @@ export function createPackageGroups(list, toggleAll) {
   let groups = [];
   let filtered = false;
   let revealCurrent = true;
-  // The mounted batch can change across pages, so anchor the link, not scrollTop.
+  // Keep the selected link in place when the recent history changes height.
   list.addEventListener("click", (event) => {
     const link = event.target.closest("a");
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -69,9 +45,8 @@ export function createPackageGroups(list, toggleAll) {
   const updateLabels = () => {
     const open = groups.some(({ group }) => group.open);
     toggleAll.dataset.open = String(open);
-    toggleAll.title = listLabels[open ? "collapseGroups" : "expandGroups"];
+    toggleAll.title = t(open ? "collapseGroups" : "expandGroups");
     toggleAll.setAttribute("aria-label", toggleAll.title);
-    for (const button of list.querySelectorAll(".group-more")) button.textContent = listLabels[button.dataset.direction];
   };
   const save = () => {
     if (!filtered) {
@@ -144,9 +119,5 @@ export function createPackageGroups(list, toggleAll) {
       list.scrollTop += current.getBoundingClientRect().top - target;
     });
   };
-  const translate = () => {
-    for (const name of ["morePackages", "previousPackages", "collapseGroups", "expandGroups"]) listLabels[name] = t(name);
-    updateLabels();
-  };
-  return { render, translate };
+  return { render, translate: updateLabels };
 }

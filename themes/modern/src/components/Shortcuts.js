@@ -19,7 +19,7 @@ export function createShortcuts(indexState, query) {
   const group = node("details");
   const label = node("summary");
   const body = node("div");
-  const clear = node("button", "group-more");
+  const clear = node("button", "rail-clear-history");
   group.append(label, body);
   let recorded = false;
 

@@ -1491,9 +1491,10 @@ switch to recent updates. Size and time refer to a representative
 file, not the total storage used by a project. Hover over a relative date for
 the timestamp.
 
-Click an initial to fold its group or use the arrow beside A–Z to fold or
-expand all groups. Drag the sidebar divider to resize it and double-click to
-reset it. Your browser stores the ten most recently viewed packages per
+The sidebar lists all matching packages without pagination. Click an initial
+to fold its group or use the arrow beside A–Z to fold or expand all groups.
+Drag the sidebar divider to resize it and double-click to reset it. Your
+browser stores the ten most recently viewed packages per
 repository. Use **Clear history** under **Recently viewed** to remove visits.
 
 Open a package to see `pip` and `uv` commands using `--extra-index-url`.

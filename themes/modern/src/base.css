@@ -565,7 +565,7 @@ body:not([data-project=""]) .in-index {
   cursor: pointer;
 }
 
-.rail-fold, .group-more {
+.rail-fold, .rail-clear-history {
   padding: 5px;
   background: transparent;
   border: 0;
@@ -575,9 +575,9 @@ body:not([data-project=""]) .in-index {
 }
 .rail-fold svg { display: block; }
 .rail-fold[data-open=true] svg { transform: rotate(180deg); }
-.group-more { width: 100%; font-size: 12px; }
+.rail-clear-history { width: 100%; font-size: 12px; }
 .rail-sec-head { flex-wrap: wrap; gap: 4px; }
-.rail-fold:hover, .group-more:hover,
+.rail-fold:hover, .rail-clear-history:hover,
 .rail-order:hover,
 .rail-pkg-list summary:hover {
   background: var(--hover);
@@ -2180,7 +2180,7 @@ body:not([data-project=""]) .in-index {
 @media (pointer: coarse) {
   .cmd-tab, .cmd-copy-btn, .ctrl-select, .ver-search, .ver-stable,
   .rail-order, .rail-fold, .rail-close-btn, .rail-clear-btn, .rail-pkg-link,
-  .group-more, .rail-pkg-list summary, .rail-shortcuts summary, .btn-hash,
+  .rail-clear-history, .rail-pkg-list summary, .rail-shortcuts summary, .btn-hash,
   .btn-ghost, .link-btn, .mobile-menu-btn, .util-capsule-btn,
   .util-icon-btn, .ver-copy-link, .file-chip,
   .th-sort-btn, .lang-opt { min-height: 44px; }

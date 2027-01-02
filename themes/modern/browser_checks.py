@@ -84,6 +84,22 @@ def page(browser, repository):
         assert not errors
 
 
+def test_sidebar_shows_whole_group_and_all_search_matches(page):
+    page.goto("/simple/long-company-processing-library-0500/")
+    rail = page.locator(".rail-pkg-list")
+    links = rail.locator('a[title^="long-company-processing-library-"]')
+    expect(links).to_have_count(1001)
+    expect(rail.locator('[aria-current="page"]')).to_be_in_viewport()
+    expect(links.first).to_have_text("long-company-processing-library-0000")
+    expect(links.last).to_have_text("long-company-processing-library-1000")
+    search = page.locator(".rail-search-input")
+    search.fill("library-00")
+    expect(links).to_have_count(100)
+    search.press("ArrowUp")
+    expect(links.last).to_be_focused()
+    expect(links.last).to_have_text("long-company-processing-library-0099")
+
+
 def test_directory_navigation(page):
     requests = []
     page.on("request", lambda req: requests.append(req.url.split("/")[-1]))

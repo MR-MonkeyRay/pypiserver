@@ -268,7 +268,7 @@ export function createAppShell() {
 
   const pkgListEl = node("nav", "rail-pkg-list");
   pkgSec.addEventListener("keydown", (event) => {
-    if (!event.target.matches(".rail-pkg-link, .group-more")) return;
+    if (!event.target.matches(".rail-pkg-link, .rail-clear-history")) return;
     if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Escape" && searchInput.value) {
       event.stopPropagation();
