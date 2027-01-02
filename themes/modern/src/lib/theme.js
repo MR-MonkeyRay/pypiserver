@@ -28,6 +28,14 @@ function syncDom(theme) {
 
 syncDom(effectiveTheme.value);
 
+globalThis.addEventListener?.("storage", ({ key }) => {
+  if (key && key !== "theme") return;
+  const choice = readSaved();
+  automatic.value = !choice;
+  effectiveTheme.value = choice || systemTheme();
+  syncDom(effectiveTheme.value);
+});
+
 if (mql?.addEventListener) {
   mql.addEventListener("change", (e) => {
     if (automatic.value) {

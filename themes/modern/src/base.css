@@ -2232,7 +2232,8 @@ body:not([data-project=""]) .in-index {
   .file-filter-name, .ver-search, .rail-search-input { font-size: 16px; }
   .file-filter-name { flex-basis: 100%; }
   .ver-search { flex: 1 1 100%; }
-  .rail-search-input { min-height: 44px; }
+  .rail-search-input { min-height: 44px; padding-right: 48px; }
+  .rail-clear-btn { min-width: 44px; }
   .file-row { padding-inline: 10px; }
   .ver-card-meta { gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
   .ver-card-head { padding-left: 10px; }
@@ -2280,7 +2281,7 @@ body:not([data-project=""]) .in-index {
 .copy-index { margin-inline-start: auto; }
 .reg-table caption { padding: 8px 14px; text-align: start; color: var(--muted); font-size: 12px; }
 .directory-pages form { display: flex; align-items: center; gap: 4px; }
-.page-number { width: 6.5em; padding: 0 4px; cursor: text; }
+.page-number { width: 5em; padding: 0 4px; cursor: text; }
 @container (max-width: 420px) {
   .directory-pages:not([hidden]) { justify-content: center; }
   .directory-pages > span { order: 1; flex-basis: 100%; text-align: center; }
