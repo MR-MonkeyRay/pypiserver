@@ -152,7 +152,13 @@ export function createAppShell({ initialNames = [] }) {
   const mobileMenuText = node("span");
   mobileMenuBtn.append(mobileMenuIcon, mobileMenuText);
   mobileMenuBtn.setAttribute("aria-controls", "package-rail");
-  mobileMenuBtn.addEventListener("click", () => { drawerOpen.value = true; });
+  let returnFocus;
+  const openDrawer = (source) => {
+    if (drawerOpen.value) return;
+    returnFocus = source;
+    drawerOpen.value = true;
+  };
+  mobileMenuBtn.addEventListener("click", () => openDrawer(mobileMenuBtn));
   mobileBar.append(mobileBrand, mobileMenuBtn);
 
   const backdrop = node("div", "rail-backdrop");
@@ -426,6 +432,7 @@ export function createAppShell({ initialNames = [] }) {
   });
 
   document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.isComposing) return;
     if (e.key === "Escape") {
       if (langMenuOpen.value) {
         langMenuOpen.value = false;
@@ -437,13 +444,13 @@ export function createAppShell({ initialNames = [] }) {
         return;
       }
     }
-    if (e.isComposing || e.altKey) return;
+    if (e.altKey) return;
     const shortcut = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
     if (shortcut || (e.key === "/" && !e.ctrlKey && !e.metaKey)) {
       const tag = document.activeElement?.tagName || "";
-      if (shortcut || !/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) {
+      if (shortcut || (!document.activeElement?.isContentEditable && !/^(INPUT|TEXTAREA|SELECT)$/.test(tag))) {
         e.preventDefault();
-        if (narrow.matches) drawerOpen.value = true;
+        if (narrow.matches) openDrawer(document.activeElement);
         searchInput.focus();
         searchInput.select();
       }
@@ -470,7 +477,13 @@ export function createAppShell({ initialNames = [] }) {
       rail.removeAttribute("role");
       rail.removeAttribute("aria-modal");
       langMenuOpen.value = false;
-      if (shell.isConnected && narrow.matches) mobileMenuBtn.focus({ preventScroll: true });
+      if (returnFocus && narrow.matches) {
+        if (returnFocus.isConnected) returnFocus.focus({ preventScroll: true });
+        if (document.activeElement !== returnFocus || returnFocus === document.body) {
+          mobileMenuBtn.focus({ preventScroll: true });
+        }
+      }
+      returnFocus = null;
     }
   });
   rail.addEventListener("keydown", (event) => {
@@ -516,7 +529,9 @@ export function createAppShell({ initialNames = [] }) {
     skip.textContent = t("skipNav");
     divider.title = t("adjustRail");
     divider.setAttribute("aria-label", divider.title);
-    rail.setAttribute("aria-label", t("pkgList"));
+    rail.setAttribute("aria-label", t("sidebar"));
+    searchForm.setAttribute("aria-label", t("find"));
+    shortcuts.list.setAttribute("aria-label", t("shortcuts"));
     closeBtn.setAttribute("aria-label", t("close"));
     searchInput.placeholder = t("find");
     searchInput.title = t("searchHint");

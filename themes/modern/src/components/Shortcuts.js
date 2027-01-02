@@ -17,7 +17,7 @@ function pinned(storageKey = key) {
 }
 
 export function createShortcuts(indexState, query) {
-  const list = node("div", "rail-shortcuts");
+  const list = node("nav", "rail-shortcuts");
   const favorites = ref(new Set(pinned()));
   let recorded = false;
   const opened = { favorites: true, recent: false };

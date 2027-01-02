@@ -314,7 +314,7 @@ export function mountDirectoryView(ctx) {
     for (const { nav, prev, next, input, go } of pagers) {
       input.setAttribute("aria-label", t("pageNumber"));
       go.textContent = t("pageGo");
-      nav.setAttribute("aria-label", t("pkgList"));
+      nav.setAttribute("aria-label", t(nav === pagers[0].nav ? "pagesTop" : "pagesBottom"));
       prev.title = t("previousPage");
       next.title = t("nextPage");
       prev.setAttribute("aria-label", prev.title);

@@ -1,4 +1,8 @@
 export default {
+  sidebar: ["索引侧栏", "索引側欄", "Index sidebar"],
+  shortcuts: ["收藏与最近浏览", "收藏與最近瀏覽", "Favorites and recently viewed"],
+  pagesTop: ["包列表顶部分页", "套件清單頂部分頁", "Package pages above the table"],
+  pagesBottom: ["包列表底部分页", "套件清單底部分頁", "Package pages below the table"],
   pageNumber: ["页码", "頁碼", "Page number"],
   pageGo: ["跳转", "跳轉", "Go"],
   view_all: ["全部", "全部", "All"],
