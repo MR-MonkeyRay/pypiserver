@@ -80,6 +80,8 @@ build-backend = "hatchling.build"
 [tool.hatch.version]
 path = "pypiserver/__init__.py"
 
+[tool.hatch.build.hooks.custom]
+
 [tool.hatch.build.targets.wheel]
 # Keep both distributions readable by Twine 6.
 core-metadata-version = "2.4"
@@ -93,15 +95,22 @@ packages = ["pypiserver"]
 [tool.hatch.build.targets.sdist]
 core-metadata-version = "2.4"
 include = [
-  "/pypiserver", "/README.md", "/LICENSE.txt",
-  "/themes/modern/welcome.html", "/themes/modern/simple.html",
+  "/pypiserver", "/README.md", "/LICENSE.txt", "/hatch_build.py",
   "/themes/modern/LICENSES.txt",
 ]
+
+[tool.hatch.build.targets.sdist.force-include]
+"themes/modern/welcome.html" = "themes/modern/welcome.html"
+"themes/modern/simple.html" = "themes/modern/simple.html"
 
 # --- Development tools ---
 
 [tool.uv]
-cache-keys = [{ file = "pyproject.toml" }, { file = "pypiserver/__init__.py" }]
+cache-keys = [
+  { file = "pyproject.toml" }, { file = "pypiserver/__init__.py" },
+  { file = "hatch_build.py" }, { file = "themes/modern/build.mjs" },
+  { file = "themes/modern/src/**/*" },
+]
 
 [tool.pytest]
 norecursedirs = ["bin", "parts", "develop-eggs", "eggs", "venv", ".*", "_*"]

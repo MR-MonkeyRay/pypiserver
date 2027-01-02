@@ -139,6 +139,31 @@ def test_publish_missing(monkeypatch, github, existing, has_image):
         assert "--platform=linux/amd64,linux/arm64" in images[0]
 
 
+def test_failed_install_check_prevents_tag_and_image(monkeypatch):
+    def run(command, check):
+        if command[0] == "uv":
+            for suffix in ("-py3-none-any.whl", ".tar.gz"):
+                Path(command[-1], "pypiserver-1.2.3" + suffix).touch()
+        elif command[0] != "twine":
+            assert command[1].name == "check_dist.py"
+            raise release.subprocess.CalledProcessError(1, command)
+
+    def request(req):
+        assert req.method == "GET", "Published an unverified build"
+        return httpx.Response(404)
+
+    monkeypatch.setattr(release, "_git", lambda *args: "")
+    monkeypatch.setattr(release, "image_digest", lambda *args: None)
+    monkeypatch.setattr(release.subprocess, "run", run)
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(request), base_url="https://api.test"
+        ) as api,
+        pytest.raises(release.subprocess.CalledProcessError),
+    ):
+        release.publish(api, True, "owner/repo", "v1.2.3", "ghcr.io", None)
+
+
 @pytest.mark.parametrize("registry", ["ghcr.io", "docker.cnb.cool"])
 def test_old_release_cannot_roll_back_latest(monkeypatch, registry):
     def get(url, **kwargs):

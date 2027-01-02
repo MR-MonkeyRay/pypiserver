@@ -8,3 +8,4 @@ export const bytes = (size) => {
 
 const two = (number) => String(number).padStart(2, "0");
 export const day = (date) => (date ? `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}` : "");
+export const dateTime = (date) => `${day(date)} ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;

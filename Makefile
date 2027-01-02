@@ -21,6 +21,10 @@ clean-build:
 	rm -rf build/ dist/ *.egg-info .pytest_cache .config.cache
 	uv cache clean
 
+.PHONY: theme
+theme:
+	node themes/modern/build.mjs
+
 # Code style
 # ----------
 

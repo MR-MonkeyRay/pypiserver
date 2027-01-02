@@ -1,7 +1,7 @@
 import FileName from "../components/FileName.js";
-import { iconCopy, iconDownload, iconFile } from "../components/icons.js";
+import { iconChevronDown, iconCopy, iconDownload } from "../components/icons.js";
 import { appendParts, node } from "../lib/dom.js";
-import { bytes, day } from "../lib/format.js";
+import { bytes, dateTime, day } from "../lib/format.js";
 import { filterFiles, fileTags, wheelTags } from "../lib/file_filters.js";
 import { t } from "../lib/i18n.js";
 import { publicUrl } from "../lib/release_url.js";
@@ -12,12 +12,11 @@ export function translateAction(action) {
   if (action.matches(".btn-dl")) {
     action.title = t("downloadWhat", action.download);
     action.setAttribute("aria-label", action.title);
-  } else if (action.matches(".file-details")) {
-    action.textContent = t("fileDetails");
-    action.setAttribute("aria-label", action.textContent + ": " + action.nextElementSibling.download);
+  } else if (action.matches(".file-toggle")) {
+    action.setAttribute("aria-label", t("fileDetails") + ": " + action.nextElementSibling.download);
   } else {
     const label = action.dataset.label;
-    action.setAttribute("aria-label", label ? t(label) : t("copyHash", action.name, action.nextElementSibling.nextElementSibling.download));
+    action.setAttribute("aria-label", label ? t(label) : t("copyHash", action.name, action.nextElementSibling.download));
     action.lastElementChild.textContent = action.classList.contains("copied") ? t("copied") : label ? t(label) : action.name;
   }
 }
@@ -33,8 +32,10 @@ function toggleDetails(button, file) {
     line.textContent = value;
     info.append(line);
   };
-  add(file.name);
-  add([file.size != null && file.size + " B", file.upload_time_iso_8601 || file.date?.toISOString()].filter(Boolean).join(" · "));
+  const facts = [];
+  if (file.size != null) facts.push(file.size + " B");
+  if (file.date) facts.push(dateTime(file.date));
+  if (facts.length) add(facts.join(" · "));
   const wheel = wheelTags(file.name);
   if (wheel) {
     const [, python, abi, platform] = wheel;
@@ -56,23 +57,25 @@ function createRowRenderer() {
   // Parse the static icons once. File names and URLs are never interpolated into markup.
   const template = node("div", "file-row");
   template.innerHTML = `<div class="file-main">
-    <span class="file-icon">${iconFile(15)}</span><a class="file-name-link mono"></a>
+    <button type="button" class="file-toggle" aria-expanded="false">${iconChevronDown(15)}</button><a class="file-name-link mono"></a>
   </div><div class="file-actions tabular">
     <span class="file-meta mono"><span></span><span></span></span>
     <button type="button" class="btn-hash mono">${iconCopy(12)}<span></span></button>
-    <button type="button" class="link-btn file-details" aria-expanded="false"></button>
     <a class="btn-dl">${iconDownload(17)}</a>
   </div>`;
 
   return (file) => {
     const row = template.cloneNode(true);
     const link = row.querySelector(".file-name-link");
-    const [meta, hash, details, download] = row.lastElementChild.children;
-    details.onclick = () => toggleDetails(details, file);
+    const [meta, hash, download] = row.lastElementChild.children;
+    const toggle = row.querySelector(".file-toggle");
+    row.onclick = event => {
+      if (!event.target.closest("a, .btn-hash, .file-info, .hash-manual")) toggleDetails(toggle, file);
+    };
     const [size, date] = meta.children;
     link.href = download.href = file.href;
     link.download = download.download = file.name;
-    translateAction(details);
+    translateAction(toggle);
     appendParts(link, FileName({ name: file.name }));
     if (file.yanked != null) {
       const note = node("span", "file-yanked");
@@ -117,16 +120,22 @@ function createFileFilters(files, tags, state, onChange) {
   name.className = "file-filter-name";
   name.value = state.name || "";
   name.addEventListener("input", () => onChange({ ...state, name: name.value }, true));
-  wrap.appendChild(name);
+  const basic = node("div", "file-filter-fields");
+  basic.append(name);
+  wrap.append(basic);
   const selects = [];
-  const advanced = node("details");
-  const summary = node("summary");
-  advanced.append(summary);
+  const advanced = node("div", "file-filter-fields");
+  const toggle = node("button", "link-btn file-filter-toggle");
+  const setOpen = (open) => {
+    advanced.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  toggle.onclick = () => setOpen(advanced.hidden);
   for (const [key, labelKey] of filterSelects) {
     const values = [...new Set(tags.flatMap(tag => tag[key] ?? tag.platforms.map(p => p[key])))].sort();
     if (values.length < 2 && !state[key]) continue;
     if (state[key] && !values.includes(state[key])) values.push(state[key]);
-    const select = node("select", "file-filter-select mono");
+    const select = node("select", "file-filter-select");
     select.dataset.filter = key;
     const all = node("option");
     all.value = "";
@@ -139,12 +148,12 @@ function createFileFilters(files, tags, state, onChange) {
     }
     select.value = state[key] || "";
     select.addEventListener("change", () => onChange({ ...state, [key]: select.value }));
-    (key === "abi" || key === "platform" ? advanced : wrap).appendChild(select);
+    (key === "abi" || key === "platform" ? advanced : basic).appendChild(select);
     selects.push([select, labelKey]);
   }
   const universal = node("input");
   universal.type = "checkbox";
-  advanced.open = Boolean(state.universal || state.platform || state.abi);
+  setOpen(Boolean(state.universal || state.platform || state.abi));
   universal.checked = Boolean(state.universal);
   universal.addEventListener("change", () => onChange({ ...state, universal: universal.checked }));
   const text = node("span");
@@ -153,13 +162,12 @@ function createFileFilters(files, tags, state, onChange) {
     label.append(universal, text);
     advanced.append(label);
   }
-  if (advanced.childElementCount > 1) wrap.append(advanced);
   const reset = node("button", "btn-ghost file-filter-reset");
   reset.addEventListener("click", () => onChange({}));
-  wrap.appendChild(reset);
   const count = node("span", "file-filter-count tabular");
   count.setAttribute("role", "status");
-  wrap.appendChild(count);
+  if (advanced.childElementCount) wrap.append(toggle, reset, count, advanced);
+  else wrap.append(reset, count);
   return {
     wrap,
     set(next) {
@@ -169,7 +177,7 @@ function createFileFilters(files, tags, state, onChange) {
       for (const [select] of selects) select.value = state[select.dataset.filter] || "";
     },
     translate(total, matched) {
-      summary.textContent = t("advancedFiles");
+      toggle.textContent = t("advancedFiles");
       text.textContent = t("includeUniversal");
       name.placeholder = t("fileNameFilter");
       name.setAttribute("aria-label", t("fileNameFilter"));

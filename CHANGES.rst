@@ -4,6 +4,17 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+2.6.5 (2027-01-02)
+------------------
+
+- Expand file details from the file row, with local timestamps and separate
+  copy and download controls. Keep advanced filters aligned on small screens.
+- Show pagination only below multi-page directories. Remove favorites,
+  compact rows and per-release install buttons from the modern theme.
+- Build theme pages from source instead of tracking generated HTML. Git
+  installs require Node.js 18 or later. Release wheels, source distributions
+  and Docker images still include the pages and run without Node.js.
+
 2.6.4 (2027-01-02)
 ------------------
 

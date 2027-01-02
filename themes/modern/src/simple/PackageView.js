@@ -1,7 +1,6 @@
 import { node } from "../lib/dom.js";
 /* Package detail: persistent release headers, file lists only for open versions. */
 import { createCommandDock } from "../components/CommandDock.js";
-import { createPin } from "../components/Shortcuts.js";
 import { iconChevronDown, iconCopy } from "../components/icons.js";
 import { errorKey } from "../lib/api.js";
 import { day } from "../lib/format.js";
@@ -35,12 +34,10 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   crumb.append(crumbAll, refresh);
 
   const header = node("header", "pkg-header");
-  const titleRow = node("div", "pkg-title-row");
   const h1 = node("h1", "pkg-h1");
   h1.textContent = project;
   const latestBadge = node("span");
   const latestStable = versions.find((row) => row.status === "stable")?.version;
-  titleRow.append(h1, createPin(project, ctx.refreshShortcuts));
 
   const factsRow = node("div", "pkg-facts tabular");
   const counts = node("span");
@@ -50,7 +47,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const warning = node("div", "ver-warning");
   warning.setAttribute("role", "alert");
   const unknown = ref(false);
-  header.append(titleRow, warning, target, factsRow);
+  header.append(h1, warning, target, factsRow);
 
   const toolbar = node("div", "ver-toolbar");
   toolbar.style.display = versions.length > 1 ? "" : "none";
@@ -207,12 +204,6 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   if (newest) factsRow.append(updatedFactSpan);
   mainContent.append(crumb, header, dock, toolbar, noMatches, stack, pages.root);
 
-  function translateChoice(item) {
-    const active = item.version === installKey();
-    item.choose.textContent = t("useVersion", versionLabel(item.version));
-    item.choose.hidden = active || Boolean(item.problem);
-  }
-
   function translateStatus(box) {
     const retry = box.querySelector("button");
     box.firstChild.data = t(box.dataset.message);
@@ -250,9 +241,6 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     item.head.setAttribute("aria-expanded", String(open));
     item.card.classList.toggle("collapsed", !open);
     if (open) {
-      item.choose = node("button", "link-btn ver-use");
-      translateChoice(item);
-      item.card.append(item.choose);
       item.box = node("div");
       enqueue(item);
       item.card.appendChild(item.box);
@@ -261,7 +249,6 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       item.controller?.abort();
       item.controller = null;
       clearIfInside(item.card);
-      item.choose.remove();
       item.box.remove();
       item.box = null;
       item.translateFilters = null;
@@ -308,7 +295,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   }
 
   stack.addEventListener("click", (event) => {
-    const action = event.target.closest(".ver-card-head, .ver-copy-link, .btn-hash, .ver-use, .ver-files-status .link-btn, a[download]");
+    const action = event.target.closest(".ver-card-head, .ver-copy-link, .btn-hash, .ver-files-status .link-btn, a[download]");
     if (!action) return;
     const item = cards.get(action.closest(".ver-card").dataset.version);
     if (action.matches(".ver-card-head")) {
@@ -322,9 +309,6 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       updateBulkLabel();
     } else if (action.matches(".ver-copy-link, .btn-hash")) {
       copy(action, item, filters);
-    } else if (action.matches(".ver-use")) {
-      setVersionFilter(item.version);
-      verSelect.focus();
     } else if (action.matches(".ver-files-status .link-btn")) {
       item.head.focus({ preventScroll: true });
       enqueue(item);
@@ -497,10 +481,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     if (item.verNumber.textContent !== label) item.verNumber.textContent = label;
     item.count.textContent = t("files", item.files);
     if (!item.box) return;
-    translateChoice(item);
     if (item.box.classList.contains("ver-files-status")) translateStatus(item.box);
     else {
-      item.box.querySelectorAll(".btn-dl, .btn-hash, .file-details").forEach(translateAction);
+      item.box.querySelectorAll(".btn-dl, .btn-hash, .file-toggle").forEach(translateAction);
       item.translateFilters?.();
       for (const note of item.box.querySelectorAll(".file-yanked")) note.firstChild.data = t("yanked");
     }

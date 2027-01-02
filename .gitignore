@@ -59,3 +59,5 @@ rc/
 # Personal deployment overrides
 /docker-compose.pypiserver-*.yml
 node_modules/
+/themes/modern/welcome.html
+/themes/modern/simple.html

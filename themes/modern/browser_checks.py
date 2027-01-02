@@ -21,7 +21,9 @@ def repository(tmp_path_factory):
     (root / "demo-41.zip.yanked").write_text("missing dependency")
     for i in range(60):
         (root / f"demo-40-cp311-abi3-linux_{i}.whl").touch()
-    (root / "demo-40-cp313-cp313t-musllinux_1_2_x86_64.whl").touch()
+    wheel = root / "demo-40-cp313-cp313t-musllinux_1_2_x86_64.whl"
+    wheel.touch()
+    os.utime(wheel, (1704125045, 1704125045))  # 2024-01-01 16:04:05 UTC
     (root / "demo-1.0-3-py3-none-any.whl").touch()
     (root / "company-1.0.zip").touch()
     (root / "old-2.0.zip").touch()
@@ -65,6 +67,7 @@ def page(browser, repository):
     with browser.new_context(
         base_url=repository,
         locale="en",
+        timezone_id="Asia/Shanghai",
         reduced_motion="reduce",
         permissions=["clipboard-read", "clipboard-write"],
     ) as context:
@@ -93,7 +96,7 @@ def test_directory_navigation(page):
     page.route("**/projects.json?q=company&*", pending.append, times=1)
     with page.expect_request("**/projects.json?q=company&*"):
         search.fill("company")
-    number = page.locator(".page-number").first
+    number = page.locator(".page-number")
     number.fill("3")
     pending[0].continue_()
     expect(page.locator("tbody .badge-ver")).to_have_count(100)
@@ -114,6 +117,26 @@ def test_directory_navigation(page):
     expect(page.locator(".file-name-link")).to_contain_text("1.0-3")
     page.locator(".breadcrumb a").click()
     expect(page.locator("tbody tr")).to_have_count(100)
+
+
+def test_directory_pages_only_below_multiple_pages(page):
+    page.goto("/")
+    pager = page.locator(".directory-pages")
+    expect(pager).to_have_count(1)
+    expect(page.locator(".table-card + .directory-pages")).to_be_visible()
+    search = page.locator(".rail-search-input")
+    search.fill("library-00")
+    expect(page.locator("tbody .badge-ver")).to_have_count(100)
+    expect(pager).to_be_hidden()
+    search.fill("no-such-package")
+    expect(page.locator("tbody tr")).to_have_count(0)
+    expect(pager).to_be_hidden()
+    search.clear()
+    expect(pager).to_be_visible()
+    pager.get_by_role("button", name="Next page").click()
+    expect(page.locator(".page-number")).to_have_value("2")
+    pager.get_by_role("button", name="Previous page").click()
+    expect(page.locator(".page-number")).to_have_value("1")
 
 
 def test_descending_exact_search(page):
@@ -153,13 +176,14 @@ def test_pin_download_and_unavailable_release(page):
     older = page.locator('[data-version="39"]')
     older.locator(".ver-card-head").click()
     expect(page.locator(".cmd-code")).to_contain_text("demo==40")
-    older.locator(".ver-use").click()
+    page.get_by_label("Filter version", exact=True).select_option("39")
     page.locator(".cmd-copy-btn").click()
     expect(page.locator(".cmd-copy-btn")).to_have_text("Copied")
     assert page.evaluate("navigator.clipboard.readText()").endswith("demo==39")
     with page.expect_download() as info:
         older.locator(".file-name-link").click()
     assert info.value.path().read_bytes() == b"archive"
+    expect(older.locator(".file-info")).to_have_count(0)
     page.goto("/simple/demo/#41")
     expect(page.locator(".file-yanked")).to_contain_text("missing dependency")
     expect(page.locator(".cmd-dock")).to_be_hidden()
@@ -180,7 +204,7 @@ def test_release_pin_is_not_a_wheel_build(page):
     expect(page.locator(".ver-warning")).to_contain_text("Version not found")
     expect(page.locator(".cmd-dock")).to_be_hidden()
     expect(page.locator(".install-target")).to_be_hidden()
-    page.locator(".ver-use:visible").first.click()
+    page.get_by_label("Filter version", exact=True).select_option("40")
     expect(page.locator(".cmd-code")).to_contain_text("demo==40")
     open_search("post==1.0-3")
     expect(page.locator(".cmd-code")).to_contain_text("post==1.0.post3")
@@ -225,11 +249,34 @@ def test_file_filters_and_shared_links(page):
     expect(page.locator(".file-row")).to_have_count(50)
     page.locator(".ver-files .release-pages button").last.click()
     expect(page.locator(".file-row")).to_have_count(12)
-    page.locator(".file-filter-toolbar summary").click()
-    page.locator('[data-filter="abi"]').select_option("cp313t")
+    toggle = page.get_by_role("button", name="Advanced filters")
+    basic = page.locator(".file-filter-name, .file-filter-reset")
+    positions = "els => els.map(el => [el.offsetLeft, el.offsetTop])"
+    before = basic.evaluate_all(positions)
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    assert basic.evaluate_all(positions) == before
+    abi = page.locator('[data-filter="abi"]')
+    platform = page.locator('[data-filter="platform"]')
+    assert abi.bounding_box()["y"] == platform.bounding_box()["y"]
+    abi.select_option("cp313t")
     expect(page.locator(".file-row")).to_have_count(1)
-    page.locator(".file-details").click()
-    expect(page.locator(".file-info")).to_contain_text("musllinux")
+    page.locator(".file-meta").click()
+    info = page.locator(".file-info")
+    filename = page.locator(".file-name-link").text_content()
+    expect(info).to_contain_text("musllinux")
+    expect(info).not_to_contain_text(filename)
+    expect(info).to_contain_text("0 B · 2024-01-02 00:04:05")
+    info.locator(".btn-hash").first.click()
+    expect(info).to_be_visible()
+    assert page.evaluate("navigator.clipboard.readText()") == filename
+    page.locator(".file-meta").click()
+    expect(page.locator(".file-info")).to_have_count(0)
+    toggle = page.locator(".file-toggle")
+    toggle.press("Enter")
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    toggle.press("Space")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
     page.locator(".ver-copy-link:visible").click()
     expect(page.locator(".ver-copy-link:visible")).to_have_text("Copied")
     shared = page.evaluate("navigator.clipboard.readText()")
