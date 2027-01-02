@@ -15,6 +15,7 @@ import { parseHash, publicUrl, releaseHash } from "../lib/release_url.js";
 import { say } from "../lib/say.js";
 import { hist, host, loc, project, simple, untrusted } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
+import { pageButtons } from "./PageButtons.js";
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
@@ -208,6 +209,9 @@ function createFileFilters(files, tags, state, onChange) {
 export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const { mainContent } = ctx;
   const cards = new Map();
+  const releases = new Map();
+  const pageSize = 20;
+  let pageStart = 0;
   const initial = latest || versions[0]?.version;
   const expanded = new Set(initial ? [initial] : []);
   let renderRow;
@@ -255,8 +259,8 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   search.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
     if (event.key === "Enter") {
-      const item = cards.get(search.value.trim());
-      if (item && !item.opt.disabled) setVersionFilter(item.version);
+      const item = releases.get(search.value.trim());
+      if (item && (!stableOnly.checked || item.status === "stable")) setVersionFilter(item.version);
     } else if (event.key === "Escape" && search.value) {
       event.stopPropagation();
       search.value = "";
@@ -279,7 +283,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const stableOnly = document.createElement("input");
   stableOnly.type = "checkbox";
   stableOnly.addEventListener("change", () => {
-    const selected = cards.get(verSelect.value);
+    const selected = releases.get(verSelect.value);
     setVersionFilter(stableOnly.checked && selected?.status !== "stable" ? "" : verSelect.value);
   });
   const stableText = document.createElement("span");
@@ -302,6 +306,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   expandAllBtn.className = "btn-ghost";
   toolbar.append(tbLeft, expandAllBtn);
 
+  const pages = pageButtons(delta => {
+    pageStart += pageSize * delta;
+    applyFilter("");
+    stack.firstElementChild.querySelector("button").focus();
+  });
   const stack = document.createElement("div");
   stack.className = "ver-list-stack";
   const noMatches = document.createElement("div");
@@ -320,12 +329,31 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   copyLink.className = "ver-copy-link";
   copyLink.innerHTML = iconCopy(15);
 
+  function badgeFor({ version, status }) {
+    const current = version === latest && version !== "其他文件";
+    if (status === "yanked") return "yanked";
+    if (status === "prerelease") return current ? "latestPrerelease" : "prerelease";
+    if (version === latestStable) return "latestStable";
+    return current ? "latest" : "";
+  }
   for (const row of versions) {
-    const { version, release, files, updated, status } = row;
-    fileCount += files;
+    releases.set(row.version, row);
+    fileCount += row.files;
+    if (row.updated && (!newest || row.updated > newest)) newest = row.updated;
+  }
+  // Keep a recommended stable release reachable above a long run of prereleases.
+  const latestIndex = latest ? versions.indexOf(releases.get(latest)) : -1;
+  if (latestIndex >= pageSize) versions.unshift(...versions.splice(latestIndex, 1));
+  const latestKey = latest && badgeFor(releases.get(latest));
+  if (latestKey) {
+    latestBadge.className = "ver-badge badge-latest mono badge-" + releases.get(latest).status;
+    factsRow.prepend(latestBadge);
+  }
+
+  function makeCard(row) {
+    const { version, files, updated, status } = row;
     const opt = document.createElement("option");
     opt.value = version;
-    verSelect.appendChild(opt);
     const card = document.createElement("section");
     card.className = "ver-card collapsed";
     card.dataset.version = version;
@@ -340,22 +368,14 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     verNumber.className = "ver-number mono";
     headLeft.appendChild(verNumber);
 
-    const isLatest = version === latest && version !== "其他文件";
-    let badgeKey = isLatest ? "latest" : null;
-    if (status === "yanked") badgeKey = "yanked";
-    else if (status === "prerelease") badgeKey = isLatest ? "latestPrerelease" : "prerelease";
-    else if (version === latestStable) badgeKey = "latestStable";
+    const badgeKey = badgeFor(row);
     let badge;
     if (badgeKey) {
       badge = document.createElement("span");
       badge.className = "ver-badge";
-      if (isLatest) badge.classList.add("badge-latest");
-      if (status) badge.classList.add(`badge-${status}`);
+      if (version === latest) badge.classList.add("badge-latest");
+      if (status) badge.classList.add("badge-" + status);
       headLeft.appendChild(badge);
-      if (isLatest) {
-        latestBadge.className = `${badge.className} mono`;
-        factsRow.prepend(latestBadge);
-      }
     }
 
     const headRight = document.createElement("span");
@@ -367,7 +387,6 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       dateSpan.className = "mono";
       dateSpan.textContent = day(date);
       headRight.appendChild(dateSpan);
-      if (!newest || date > newest) newest = date;
     }
     const count = document.createElement("span");
     headRight.append(count, chevron.cloneNode(true));
@@ -377,8 +396,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     const link = copyLink.cloneNode(true);
     bar.append(head, link);
     card.appendChild(bar);
-    stack.appendChild(card);
-    cards.set(version, { version, release, status, files, opt, card, head, link, verNumber, badge, badgeKey, count, problem: installProblem(row) });
+    return { version, files, opt, card, head, link, verNumber, badge, badgeKey, count, problem: installProblem(row) };
   }
 
   let filters;
@@ -386,8 +404,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const dock = createCommandDock({
     storageKey: "pypi_pkg_tool",
     getChoices: () => {
-      const release = cards.get(selectedVer.value || latest)?.release;
-      const spec = release && /^[\da-z.!_+-]+$/i.test(release) ? `${project}==${release}` : project;
+      const item = releases.get(selectedVer.value || initial);
+      if (installProblem(item)) return { pip: "", uv: "" };
+      const spec = `${project}==${item.release}`;
       return {
         pip: `pip install --extra-index-url ${simple}${untrusted ? ` --trusted-host ${host}` : ""} ${spec}`,
         uv: `uv pip install --extra-index-url ${simple}${untrusted ? ` --allow-insecure-host ${host}` : ""} ${spec}`,
@@ -395,7 +414,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     },
   });
   if (newest) factsRow.append(updatedFactSpan);
-  mainContent.append(crumb, header, dock, toolbar, noMatches, stack);
+  mainContent.append(crumb, header, dock, toolbar, noMatches, stack, pages.root);
 
   let manual, copied, copyTimer, copyId = 0;
   function clearCopy() {
@@ -451,8 +470,8 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   function translateChoice(item) {
     const active = item.version === (selectedVer.value || initial);
-    item.choose.textContent = t(item.problem || (active ? "installTarget" : "useVersion"), versionLabel(item.version));
-    item.choose.disabled = active || Boolean(item.problem);
+    item.choose.textContent = t("useVersion", versionLabel(item.version));
+    item.choose.hidden = active || Boolean(item.problem);
   }
 
   function translateStatus(box) {
@@ -578,15 +597,16 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   }
 
   function updateBulkLabel() {
-    const keepLatest = latest && !cards.get(latest).card.hidden;
-    expandAllBtn.textContent = matches === openMatches
-      ? t(keepLatest ? "collapseOld" : "collapseAll") : t("expandAll", matches);
+    const keepLatest = cards.has(latest);
+    expandAllBtn.textContent = cards.size === openMatches
+      ? t(keepLatest ? "collapseOld" : "collapseAll") : t("expandAll", cards.size);
   }
 
   function translateFilter() {
     const filtered = stableOnly.checked || search.value.trim();
     allOpt.textContent = t(filtered ? "matchingVersions" : "allVersions", matches);
     noMatches.textContent = matches ? "" : t("noVersions");
+    pages.translate();
     updateBulkLabel();
   }
 
@@ -617,7 +637,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   });
 
   expandAllBtn.addEventListener("click", () => {
-    const all = openMatches !== matches;
+    const all = openMatches !== cards.size;
     openMatches = 0;
     for (const item of cards.values()) {
       if (item.card.hidden) continue;
@@ -637,32 +657,48 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     // A shared link or browser history entry takes priority over local filters.
     if (version) {
       if (!version.toLowerCase().includes(query)) query = search.value = "";
-      if (cards.get(version).status !== "stable") stableOnly.checked = false;
+      if (releases.get(version).status !== "stable") stableOnly.checked = false;
     }
     const stable = stableOnly.checked;
     selectedVer.value = version;
-    matches = openMatches = 0;
-    for (const item of cards.values()) {
-      const excluded = (stable && item.status !== "stable")
-        || (query !== "" && !item.version.toLowerCase().includes(query));
-      if (item.opt.disabled !== excluded) item.opt.hidden = item.opt.disabled = excluded;
-      const hidden = excluded || (version !== "" && item.version !== version);
-      if (item.card.hidden !== hidden) item.card.hidden = hidden;
-      if (!excluded) matches++;
-      if (!preserveOpen) setOpen(item, !hidden && (Boolean(version) || expanded.has(item.version)));
-      if (item.box) openMatches++;
+    const rows = !query && !stable ? versions : versions.filter(row =>
+      (!stable || row.status === "stable") && (!query || row.version.toLowerCase().includes(query)));
+    matches = rows.length;
+    if (version) pageStart = Math.floor(rows.indexOf(releases.get(version)) / pageSize) * pageSize;
+    if (pageStart >= matches) pageStart = 0;
+    const shown = rows.slice(pageStart, pageStart + pageSize);
+    for (const [key, item] of cards) {
+      if (!shown.includes(releases.get(key))) {
+        setOpen(item, false);
+        item.card.remove();
+        cards.delete(key);
+      }
     }
+    openMatches = 0;
+    verSelect.replaceChildren(allOpt);
+    for (const row of shown) {
+      const item = cards.get(row.version) || makeCard(row);
+      cards.set(row.version, item);
+      item.card.hidden = Boolean(version && item.version !== version);
+      if (!preserveOpen) setOpen(item, !item.card.hidden && (Boolean(version) || expanded.has(item.version)));
+      if (item.box) openMatches++;
+      translateCard(item);
+      stack.append(item.card);
+      verSelect.append(item.opt);
+    }
+    pages.update(pageStart, pageStart + shown.length, matches);
+    if (version) pages.root.hidden = true;
     verSelect.value = version;
     verSelect.disabled = !matches;
     resetVerBtn.style.display = version || query || stable ? "" : "none";
-    expandAllBtn.style.display = version || matches < 2 ? "none" : "";
+    expandAllBtn.style.display = version || cards.size < 2 ? "none" : "";
     translateFilter();
   }
 
   function readHash() {
     const state = parseHash(loc().hash);
     filters = state.filters;
-    unknown.value = state.version !== "" && !cards.has(state.version);
+    unknown.value = state.version !== "" && !releases.has(state.version);
     return unknown.value ? "" : state.version;
   }
 
@@ -677,6 +713,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
 
   function setVersionFilter(version) {
     const changed = version !== selectedVer.value || unknown.value;
+    if (!version && !selectedVer.value) pageStart = 0;
     unknown.value = false;
     applyFilter(version, !changed && Boolean(version));
     if (!changed) return;
@@ -694,18 +731,18 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   watchEffect(() => {
     crumbAll.textContent = t("backToPackages");
     const version = selectedVer.value || initial;
-    const problem = version ? cards.get(version).problem : "noInstall";
+    const problem = installProblem(releases.get(version));
     dock.hidden = Boolean(problem);
     const label = version ? versionLabel(version) : "";
     warning.textContent = unknown.value ? t("unknownVersion") : "";
     target.textContent = problem ? [label, t(problem)].filter(Boolean).join(" · ") : t("installTarget", label);
     document.title = [project, label, t("site")].filter(Boolean).join(" - ");
     if (latestBadge.parentNode) {
-      const key = cards.get(latest).badgeKey;
+      const key = latestKey;
       latestBadge.textContent = key === "latest" ? t("latestVersion", latest) : `${t(key)} ${latest}`;
     }
-    counts.textContent = `${t("versions", cards.size)} · ${t("files", fileCount)}`;
-    if (newest) updatedFactSpan.textContent = t("updatedAt", day(newest));
+    counts.textContent = t("versions", versions.length) + " · " + t("files", fileCount);
+    if (newest) updatedFactSpan.textContent = t("updatedAt", day(new Date(newest)));
     verSelect.setAttribute("aria-label", t("chooseVersion"));
     search.placeholder = t("findVersion");
     search.setAttribute("aria-label", search.placeholder);
@@ -714,9 +751,12 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     translateFilter();
     if (manual) manual.firstChild.data = t(manual.dataset.message);
     if (copied) copied.lastElementChild.textContent = t("copied");
-    for (const item of cards.values()) {
+    for (const item of cards.values()) translateCard(item);
+  });
+
+  function translateCard(item) {
       const label = versionLabel(item.version);
-      item.card.classList.toggle("is-target", !problem && item.version === version);
+      item.card.classList.toggle("is-target", !item.problem && item.version === (selectedVer.value || initial));
       item.link.title = t("copyVersionLink", label);
       item.link.setAttribute("aria-label", item.link.title);
       if (item.badge) item.badge.textContent = t(item.badgeKey);
@@ -724,7 +764,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       if (item.opt.textContent !== option) item.opt.textContent = option;
       if (item.verNumber.textContent !== label) item.verNumber.textContent = label;
       item.count.textContent = t("files", item.files);
-      if (!item.box) continue;
+      if (!item.box) return;
       translateChoice(item);
       if (item.box.classList.contains("ver-files-status")) translateStatus(item.box);
       else {
@@ -732,6 +772,5 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
         item.translateFilters?.();
         for (const note of item.box.querySelectorAll(".file-yanked")) note.firstChild.data = t("yanked");
       }
-    }
-  });
+  }
 }
