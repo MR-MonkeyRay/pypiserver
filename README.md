@@ -1504,9 +1504,11 @@ configured indexes, while uv normally uses the first index with that package.
 A missing package may also redirect to the upstream index.
 
 Search across releases, or browse 20 at a time. Each open release shows up to
-50 files per page. Filter by filename, format, Python tag, system or CPU. Use
-**Advanced filters** for ABI and platform tags. Tag matches do not guarantee
-compatibility. Copy a version link to share its file filters without passing
+50 files per page. **Filter files** applies to all open releases and any you
+open next. Options come from loaded files. Filter by filename, format, Python
+tag, system, CPU, ABI or platform tag. Collapse the panel to remove individual
+filters, or use **Clear all**. Tag matches do not guarantee compatibility.
+Copy a version link to share its file filters without passing
 credentials. Click the file row to show or hide the file URL, size, timestamp
 and available hash. Click the filename or download icon to save it. Use
 **Refresh versions and files** to see changes immediately.

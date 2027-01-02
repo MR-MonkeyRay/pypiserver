@@ -13,6 +13,7 @@ import { hist, host, loc, project, simple, untrusted } from "../lib/site.js";
 import { ref, watchEffect } from "../lib/state.js";
 import { pageButtons } from "./PageButtons.js";
 import { mountFileList, translateAction } from "./FileList.js";
+import { createFileFilters } from "./FileFilters.js";
 import { releaseCopy } from "./ReleaseCopy.js";
 import { releaseQueue } from "./ReleaseQueue.js";
 
@@ -50,7 +51,6 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   header.append(h1, warning, target, factsRow);
 
   const toolbar = node("div", "ver-toolbar");
-  toolbar.style.display = versions.length > 1 ? "" : "none";
   const tbLeft = node("div", "ver-toolbar-left");
   const search = node("input", "ver-search");
   search.autocomplete = "off";
@@ -104,7 +104,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const expandAllBtn = node("button", "btn-ghost");
   const stop = node("button", "link-btn");
   stop.hidden = true;
-  toolbar.append(tbLeft, stop, expandAllBtn);
+  if (versions.length > 1) toolbar.append(tbLeft);
 
   const pages = pageButtons(delta => {
     pageStart += pageSize * delta;
@@ -202,7 +202,15 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     },
   });
   if (newest) factsRow.append(updatedFactSpan);
-  mainContent.append(crumb, header, dock, toolbar, noMatches, stack, pages.root);
+  const fileFilters = createFileFilters(cards, (next, typing) => {
+    clearCopy();
+    filters = next;
+    writeHash(typing);
+    for (const item of cards.values()) item.filter?.(filters);
+    fileFilters.render(filters, typing);
+  });
+  toolbar.append(fileFilters.toggle, stop, expandAllBtn);
+  mainContent.append(crumb, header, dock, toolbar, fileFilters.root, noMatches, stack, pages.root);
 
   function translateStatus(box) {
     const retry = box.querySelector("button");
@@ -225,13 +233,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       return;
     }
     if (signal.aborted) return;
-    mountFileList(item, files, (next, typing) => {
-      clearCopy();
-      filters = next;
-      writeHash(typing);
-      for (const row of cards.values()) row.filter?.(filters, row === item);
-    }, clearIfInside);
+    mountFileList(item, files, clearIfInside);
     item.filter(filters);
+    fileFilters.refreshOptions();
   }
 
   const { enqueue, pending } = releaseQueue(showFiles, updateStop);
@@ -251,8 +255,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       clearIfInside(item.card);
       item.box.remove();
       item.box = null;
-      item.translateFilters = null;
-      item.filter = null;
+      item.translateFilters = item.filter = item.tags = item.options = null;
+      item.count.removeAttribute("role");
+      item.count.textContent = t("files", item.files);
     }
   }
 
@@ -279,6 +284,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   });
 
   function updateBulkLabel() {
+    fileFilters.render(filters);
     const keepLatest = cards.has(latest);
     updateStop();
     stop.textContent = t("stopLoading");
@@ -479,7 +485,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     const option = item.badge ? `${label} (${item.badge.textContent})` : label;
     if (item.opt.textContent !== option) item.opt.textContent = option;
     if (item.verNumber.textContent !== label) item.verNumber.textContent = label;
-    item.count.textContent = t("files", item.files);
+    if (!item.filter) item.count.textContent = t("files", item.files);
     if (!item.box) return;
     if (item.box.classList.contains("ver-files-status")) translateStatus(item.box);
     else {

@@ -100,102 +100,8 @@ function createRowRenderer() {
   };
 }
 
-const filterSelects = [
-  ["format", "fileFormat"],
-  ["os", "fileOs"],
-  ["architecture", "fileArchitecture"],
-  ["python", "filePython"],
-  ["abi", "fileAbi"],
-  ["platform", "filePlatform"],
-];
-
-function createFileFilters(files, tags, state, onChange) {
-  const wrap = node("div", "file-filter-toolbar");
-  const name = node("input");
-  name.type = "text";
-  name.setAttribute("role", "searchbox");
-  name.inputMode = name.enterKeyHint = "search";
-  name.autocomplete = "off";
-  name.spellcheck = false;
-  name.className = "file-filter-name";
-  name.value = state.name || "";
-  name.addEventListener("input", () => onChange({ ...state, name: name.value }, true));
-  const basic = node("div", "file-filter-fields");
-  basic.append(name);
-  wrap.append(basic);
-  const selects = [];
-  const advanced = node("div", "file-filter-fields");
-  const toggle = node("button", "link-btn file-filter-toggle");
-  const setOpen = (open) => {
-    advanced.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-  };
-  toggle.onclick = () => setOpen(advanced.hidden);
-  for (const [key, labelKey] of filterSelects) {
-    const values = [...new Set(tags.flatMap(tag => tag[key] ?? tag.platforms.map(p => p[key])))].sort();
-    if (values.length < 2 && !state[key]) continue;
-    if (state[key] && !values.includes(state[key])) values.push(state[key]);
-    const select = node("select", "file-filter-select");
-    select.dataset.filter = key;
-    const all = node("option");
-    all.value = "";
-    select.appendChild(all);
-    for (const value of values) {
-      const option = node("option");
-      option.value = value;
-      option.textContent = value;
-      select.appendChild(option);
-    }
-    select.value = state[key] || "";
-    select.addEventListener("change", () => onChange({ ...state, [key]: select.value }));
-    (key === "abi" || key === "platform" ? advanced : basic).appendChild(select);
-    selects.push([select, labelKey]);
-  }
-  const universal = node("input");
-  universal.type = "checkbox";
-  setOpen(Boolean(state.universal || state.platform || state.abi));
-  universal.checked = Boolean(state.universal);
-  universal.addEventListener("change", () => onChange({ ...state, universal: universal.checked }));
-  const text = node("span");
-  if (state.universal || selects.some(([select]) => [...select.options].some(opt => opt.value === "any"))) {
-    const label = node("label", "ver-stable");
-    label.append(universal, text);
-    advanced.append(label);
-  }
-  const reset = node("button", "btn-ghost file-filter-reset");
-  reset.addEventListener("click", () => onChange({}));
-  const count = node("span", "file-filter-count tabular");
-  count.setAttribute("role", "status");
-  if (advanced.childElementCount) wrap.append(toggle, reset, count, advanced);
-  else wrap.append(reset, count);
-  return {
-    wrap,
-    set(next) {
-      state = next;
-      if (name.value !== (state.name || "")) name.value = state.name || "";
-      universal.checked = Boolean(state.universal);
-      for (const [select] of selects) select.value = state[select.dataset.filter] || "";
-    },
-    translate(total, matched) {
-      toggle.textContent = t("advancedFiles");
-      text.textContent = t("includeUniversal");
-      name.placeholder = t("fileNameFilter");
-      name.setAttribute("aria-label", t("fileNameFilter"));
-      for (const [select, labelKey] of selects) {
-        select.setAttribute("aria-label", t(labelKey));
-        select.firstElementChild.textContent = t(labelKey);
-        for (const opt of select.options) {
-          if (["source", "other", "any"].includes(opt.value)) opt.textContent = t(opt.value);
-        }
-      }
-      reset.textContent = t("fileFilterReset");
-      count.textContent = t("filteredFiles", matched, total);
-    },
-  };
-}
-
 let renderRow;
-export function mountFileList(item, files, onChange, clearIfInside) {
+export function mountFileList(item, files, clearIfInside) {
   renderRow ??= createRowRenderer();
   const { box } = item;
   box.classList.remove("ver-files-status");
@@ -203,7 +109,9 @@ export function mountFileList(item, files, onChange, clearIfInside) {
   box.replaceChildren();
   const results = node("div", "file-filter-results");
   const limit = 50;
-  let offset, matches;
+  let offset, matches, tags;
+  item.tags = () => tags ??= files.map(fileTags);
+  const empty = node("div", "ver-files-status");
   const filePages = pageButtons(delta => {
     offset += delta * limit;
     draw();
@@ -214,29 +122,22 @@ export function mountFileList(item, files, onChange, clearIfInside) {
     const batch = document.createDocumentFragment();
     const end = Math.min(offset + limit, matches.length);
     for (let i = offset; i < end; i++) batch.appendChild(renderRow(matches[i]));
-    results.replaceChildren(batch);
+    results.replaceChildren(matches.length ? batch : empty);
     box.style.setProperty("--rows", end - offset);
     filePages.update(offset, end, matches.length);
   }
+  let active;
   item.translateFilters = () => {
-    controls?.translate(files.length, matches.length);
+    if (active) item.count.setAttribute("role", "status");
+    else item.count.removeAttribute("role");
+    item.count.textContent = active ? t("filteredFiles", matches.length, files.length) : t("files", files.length);
+    if (!matches.length) empty.textContent = t("noFilesMatch");
     filePages.translate();
   };
   box.append(results, filePages.root);
-  let controls, tags;
-  item.filter = (filters, keep) => {
-    const active = Object.values(filters).some(Boolean);
-    if (keep && controls && Object.keys(filters).length) controls.set(filters);
-    else {
-      controls?.wrap.remove();
-      controls = null;
-      if (files.length > 1 || active) {
-        tags ??= files.map(fileTags);
-        controls = createFileFilters(files, tags, filters, onChange);
-        box.prepend(controls.wrap);
-      }
-    }
-    matches = active ? filterFiles(files, filters, tags) : files;
+  item.filter = filters => {
+    active = Object.values(filters).some(Boolean);
+    matches = active ? filterFiles(files, filters, item.tags()) : files;
     offset = 0;
     draw();
     item.translateFilters();
