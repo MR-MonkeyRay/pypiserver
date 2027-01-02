@@ -76,6 +76,39 @@ def test_metadata_and_digests_follow_download_winner(repository):
     assert client.get(path).body == b"replacement"
 
 
+@pytest.mark.parametrize(
+    "url", ["/simple/demo/", "/packages/", "/projects/demo/releases/1/files"]
+)
+def test_winner_vanishes_during_digest(repository, monkeypatch, url):
+    client, backend, (first, second) = repository
+    name = "demo-1.zip"
+    (first / name).write_bytes(b"gone")
+    (second / name).write_bytes(b"backup")
+    (second / (name + ".yanked")).write_text("withdrawn")
+    digest = backend.digest
+
+    def remove_before_hash(pkg):
+        if pkg.fn == str(first / name):
+            (first / name).unlink()
+        return digest(pkg)
+
+    monkeypatch.setattr(backend, "digest", remove_before_hash)
+    response = client.get(url, status=200)
+    path = "/packages/" + name
+    href = path + "#sha256=" + sha256(b"backup").hexdigest()
+    if url.endswith("/files"):
+        file, = response.json["files"]
+        assert file["href"] == href
+        assert file["size"] == 6
+        assert file["yanked"] == "withdrawn"
+    else:
+        link, = response.html("a")
+        assert link["href"] == href
+        if url.startswith("/simple/"):
+            assert link["data-yanked"] == "withdrawn"
+    assert client.get(path).body == b"backup"
+
+
 def test_distinct_paths_survive_and_exact_path_beats_alias(repository):
     client, backend, (first, second) = repository
     name = "demo-1.zip"

@@ -908,10 +908,36 @@ _plain_path = re.compile(
 )
 
 
+def _digest_with_fallback(pkg):
+    # A vanished winner invalidates its cached listing. Only retry exact paths,
+    # never the organized-directory alias accepted by the download route.
+    backend = config.backend
+    attempts = 0
+    while True:
+        try:
+            digest = pkg.digest
+            if digest is None:
+                digest = backend.digest(pkg)
+            return pkg, digest
+        except FileNotFoundError:
+            attempts += 1
+            if attempts >= len(config.roots):
+                raise
+            other = backend.find_file(pkg.relfn_unix)
+            if (
+                other is None
+                or other.relfn_unix != pkg.relfn_unix
+                or other.fn == pkg.fn
+            ):
+                raise
+            pkg = other
+
+
 def _hashed_files(packages, *, project_page=False):
     for pkg in packages:
         try:
-            filename = pkg.fname_and_hash
+            pkg, digest = _digest_with_fallback(pkg)
+            filename = pkg.relfn_unix + ("#" + digest if digest else "")
         except FileNotFoundError:
             # Another worker removed the package after the directory scan.
             continue
@@ -1233,9 +1259,11 @@ def _render_files(project, base, group):
     files = []
     latest = None
     complete = True
-    for pkg in sorted(group.packages, key=lambda item: item.relfn_unix):
+    for original in sorted(group.packages, key=lambda item: item.relfn_unix):
         try:
-            digest = config.backend.digest(pkg)
+            pkg, digest = _digest_with_fallback(original)
+            if pkg is not original:
+                complete = False
         except FileNotFoundError:
             complete = False
             continue
