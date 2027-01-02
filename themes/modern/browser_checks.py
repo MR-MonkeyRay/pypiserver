@@ -22,7 +22,7 @@ def repository(tmp_path_factory):
     for i in range(60):
         (root / f"demo-40-cp311-abi3-linux_{i}.whl").touch()
     wheel = root / "demo-40-cp313-cp313t-musllinux_1_2_x86_64.whl"
-    wheel.touch()
+    wheel.write_bytes(b"x" * 1536)
     os.utime(wheel, (1704125045, 1704125045))  # 2024-01-01 16:04:05 UTC
     (root / "demo-1.0-3-py3-none-any.whl").touch()
     (root / "company-1.0.zip").touch()
@@ -82,6 +82,39 @@ def page(browser, repository):
         )
         yield tab
         assert not errors
+
+
+def test_sidebar_shows_whole_group_and_all_search_matches(page):
+    page.goto("/simple/long-company-processing-library-0500/")
+    rail = page.locator(".rail-pkg-list")
+    links = rail.locator('a[title^="long-company-processing-library-"]')
+    expect(links).to_have_count(1001)
+    expect(rail.locator('[aria-current="page"]')).to_be_in_viewport()
+    expect(links.first).to_have_text("long-company-processing-library-0000")
+    expect(links.last).to_have_text("long-company-processing-library-1000")
+    search = page.locator(".rail-search-input")
+    search.fill("long")
+    expect(links.first.locator("mark")).to_have_text("long")
+    search.fill("long-company")
+    expect(links.first.locator("mark")).to_have_text("long-company")
+    links.nth(63).press("ArrowDown")
+    expect(links.nth(64)).to_be_focused()
+    links.nth(64).press("ArrowUp")
+    expect(links.nth(63)).to_be_focused()
+    search.fill("library-00")
+    expect(links).to_have_count(100)
+    search.press("ArrowUp")
+    expect(links.last).to_be_focused()
+    expect(links.last).to_have_text("long-company-processing-library-0099")
+    expect(links.last.locator("mark")).to_have_text("library-00")
+    page.locator(".rail-order").click()
+    expect(links.first).to_have_text("long-company-processing-library-0099")
+    page.locator(".rail-fold").click()
+    expect(links).to_have_count(0)
+    page.locator(".rail-fold").click()
+    expect(links.first.locator("mark")).to_have_text("library-00")
+    search.clear()
+    expect(rail.locator('[aria-current="page"]')).to_be_in_viewport()
 
 
 def test_directory_navigation(page):
@@ -274,7 +307,7 @@ def test_file_filters_and_shared_links(page):
     filename = page.locator(".file-name").text_content()
     expect(info).to_contain_text("musllinux")
     expect(info).not_to_contain_text(filename)
-    expect(info).to_contain_text("0 B · 2024-01-02 00:04:05")
+    expect(info).to_contain_text("1.5 KB · 2024-01-02 00:04:05")
     info.locator(".btn-hash").first.click()
     expect(info).to_be_visible()
     assert page.evaluate("navigator.clipboard.readText()") == filename

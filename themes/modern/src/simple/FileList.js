@@ -33,7 +33,7 @@ function toggleDetails(button, file) {
     info.append(line);
   };
   const facts = [];
-  if (file.size != null) facts.push(file.size + " B");
+  if (file.size != null) facts.push(bytes(file.size));
   if (file.date) facts.push(dateTime(file.date));
   if (facts.length) add(facts.join(" · "));
   const wheel = wheelTags(file.name);

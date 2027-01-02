@@ -565,7 +565,7 @@ body:not([data-project=""]) .in-index {
   cursor: pointer;
 }
 
-.rail-fold, .group-more {
+.rail-fold, .rail-clear-history {
   padding: 5px;
   background: transparent;
   border: 0;
@@ -575,9 +575,9 @@ body:not([data-project=""]) .in-index {
 }
 .rail-fold svg { display: block; }
 .rail-fold[data-open=true] svg { transform: rotate(180deg); }
-.group-more { width: 100%; font-size: 12px; }
+.rail-clear-history { width: 100%; font-size: 12px; }
 .rail-sec-head { flex-wrap: wrap; gap: 4px; }
-.rail-fold:hover, .group-more:hover,
+.rail-fold:hover, .rail-clear-history:hover,
 .rail-order:hover,
 .rail-pkg-list summary:hover {
   background: var(--hover);
@@ -651,7 +651,20 @@ body:not([data-project=""]) .in-index {
   transition: background-color 140ms ease, color 140ms ease;
 }
 
-.rail-pkg-link::before {
+.rail-block {
+  --row-height: 31px;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--rows) * var(--row-height));
+}
+.rail-block .rail-pkg-link {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: calc(var(--row-height) - 10px);
+}
+
+.rail-pkg-link.active::before {
   content: "";
   position: absolute;
   left: 0;
@@ -660,9 +673,6 @@ body:not([data-project=""]) .in-index {
   width: 3px;
   border-radius: 999px;
   background: var(--accent);
-  opacity: 0;
-  transform: scaleY(0.4);
-  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-spring);
 }
 
 .rail-pkg-link:hover {
@@ -678,11 +688,6 @@ body:not([data-project=""]) .in-index {
   background: var(--accent-soft);
   color: var(--accent-soft-ink);
   font-weight: 600;
-}
-
-.rail-pkg-link.active::before {
-  opacity: 1;
-  transform: scaleY(1);
 }
 
 .rail-pkg-name {
@@ -2180,7 +2185,7 @@ body:not([data-project=""]) .in-index {
 @media (pointer: coarse) {
   .cmd-tab, .cmd-copy-btn, .ctrl-select, .ver-search, .ver-stable,
   .rail-order, .rail-fold, .rail-close-btn, .rail-clear-btn, .rail-pkg-link,
-  .group-more, .rail-pkg-list summary, .rail-shortcuts summary, .btn-hash,
+  .rail-clear-history, .rail-pkg-list summary, .rail-shortcuts summary, .btn-hash,
   .btn-ghost, .link-btn, .mobile-menu-btn, .util-capsule-btn,
   .util-icon-btn, .ver-copy-link, .file-chip,
   .th-sort-btn, .lang-opt { min-height: 44px; }
@@ -2188,6 +2193,7 @@ body:not([data-project=""]) .in-index {
   .directory-pages button { min-width: 44px; }
   .ver-search, .rail-search-input { font-size: 16px; }
   .rail-search-input { min-height: 44px; padding-right: 48px; }
+  .rail-block { --row-height: 44px; }
   .rail-clear-btn { min-width: 44px; }
   .file-row { padding-inline: 10px; }
   .ver-card-meta { gap: 5px; flex-wrap: wrap; justify-content: flex-end; }

@@ -70,8 +70,6 @@ export default {
   previousPage: ["上一页", "上一頁", "Previous page"],
   nextPage: ["下一页", "下一頁", "Next page"],
   orderDesc: ["切换到倒序", "切換為降冪", "Sort descending"],
-  morePackages: ["显示更多", "顯示更多", "Show more"],
-  previousPackages: ["显示前面的包", "顯示先前的套件", "Show previous"],
   collapseGroups: ["收起全部分组", "收合所有群組", "Collapse all groups"],
   expandGroups: ["展开全部分组", "展開所有群組", "Expand all groups"],
   project: ["包名称", "套件名稱", "Package"],

@@ -4,6 +4,14 @@ Changelog
 3.0.0 (tbd)
 -----------
 
+2.6.7 (2027-01-02)
+------------------
+
+- Show all matching packages in the modern sidebar without loading batches
+  manually. Large lists skip offscreen layout and reuse unchanged search
+  results while keeping every package reachable by keyboard.
+- Use the same human-readable file sizes in the file list and expanded details.
+
 2.6.6 (2027-01-02)
 ------------------
 
