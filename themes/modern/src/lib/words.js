@@ -1,4 +1,6 @@
 export default {
+  expandBatch: ["展开本页 ({0})", "展開本頁 ({0})", "Expand this page ({0})"],
+  stopLoading: ["停止加载", "停止載入", "Stop loading"],
   fileDetails: ["详情", "詳情", "Details"],
   copyFileName: ["复制文件名", "複製檔名", "Copy filename"],
   copyFileUrl: ["复制文件地址", "複製檔案網址", "Copy file URL"],

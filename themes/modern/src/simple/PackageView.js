@@ -304,7 +304,11 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
   const expandAllBtn = document.createElement("button");
   expandAllBtn.type = "button";
   expandAllBtn.className = "btn-ghost";
-  toolbar.append(tbLeft, expandAllBtn);
+  const stop = document.createElement("button");
+  stop.type = "button";
+  stop.className = "link-btn";
+  stop.hidden = true;
+  toolbar.append(tbLeft, stop, expandAllBtn);
 
   const pages = pageButtons(delta => {
     pageStart += pageSize * delta;
@@ -562,6 +566,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
       item.controller = controller;
       await showFiles(item, controller.signal);
       if (item.controller === controller) item.controller = null;
+      updateStop();
       if (pending.size) await nextFrame();
     }
     workers--;
@@ -591,6 +596,7 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     } else {
       pending.delete(item);
       item.controller?.abort();
+      item.controller = null;
       if (item.card.contains(copied || manual || null)) clearCopy();
       item.choose.remove();
       item.box.remove();
@@ -600,10 +606,34 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
     }
   }
 
+  function updateStop() {
+    stop.hidden = true;
+    if (selectedVer.value || cards.size < 2) return;
+    for (const item of cards.values()) {
+      if (item.controller || pending.has(item)) {
+        stop.hidden = false;
+        break;
+      }
+    }
+  }
+
+  stop.addEventListener("click", () => {
+    for (const item of cards.values()) {
+      if (!pending.has(item) && !item.controller) continue;
+      expanded.delete(item.version);
+      setOpen(item, false);
+      openMatches--;
+    }
+    updateBulkLabel();
+    expandAllBtn.focus();
+  });
+
   function updateBulkLabel() {
     const keepLatest = cards.has(latest);
+    updateStop();
+    stop.textContent = t("stopLoading");
     expandAllBtn.textContent = cards.size === openMatches
-      ? t(keepLatest ? "collapseOld" : "collapseAll") : t("expandAll", cards.size);
+      ? t(keepLatest ? "collapseOld" : "collapseAll") : t(matches > cards.size ? "expandBatch" : "expandAll", cards.size);
   }
 
   function translateFilter() {
@@ -624,9 +654,9 @@ export function mountPackageView(ctx, { latest, versions, loadFiles }) {
         if (open) expanded.add(item.version);
         else expanded.delete(item.version);
         openMatches += open ? 1 : -1;
-        updateBulkLabel();
       }
       setOpen(item, open);
+      updateBulkLabel();
     } else if (action.matches(".ver-copy-link, .btn-hash")) {
       copy(action, item);
     } else if (action.matches(".ver-use")) {
