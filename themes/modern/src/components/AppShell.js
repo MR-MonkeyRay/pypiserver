@@ -42,9 +42,9 @@ export function createAppShell() {
     descending.value = localStorage.getItem("pypi_rail_order") === "desc";
   } catch {}
 
-  const refreshIndex = async (again = false) => {
+  const refreshIndex = async (again = false, full = false) => {
     if (again) indexState.value = { ...indexState.value, loading: true, failed: false };
-    const res = await loadIndex(again);
+    const res = await loadIndex(again, full);
     const prev = indexState.value;
     const names = res.names || [];
     const same = names === prev.names || (names.length === prev.names.length && names.every((n, i) => n === prev.names[i]));
@@ -52,6 +52,7 @@ export function createAppShell() {
       loading: false,
       failed: Boolean(res.failed),
       message: res.message,
+      paged: res.paged,
       locked: Boolean(res.locked),
       names,
       indexed: same ? prev.indexed : buildSearchIndex(names),

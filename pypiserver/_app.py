@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from io import BytesIO
 from itertools import chain, islice
-from json import dumps
+from json import dumps, loads
 from pathlib import Path
 from tempfile import TemporaryFile
 from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
@@ -609,7 +609,7 @@ class _ProjectSummary:
         self.rows = {}
         self.page = None
 
-    def get(self, backend):
+    def get(self, backend, *, rows=False):
         # Consume all root deltas and publish the result as one operation.
         # Directory locks are released before reading stats or encoding JSON.
         with _index_lock(self.lock):
@@ -620,7 +620,7 @@ class _ProjectSummary:
             if previous is not None and None not in changes:
                 if not any(changes):
                     self.page = previous
-                    return previous
+                    return self.rows if rows else previous
                 dirty = set().union(*changes)
             # An interrupted gevent request must not publish a late result.
             if gevent_patched():
@@ -632,7 +632,7 @@ class _ProjectSummary:
             else:
                 result = self.render(listings, dirty)
             self.rows, self.page = result
-            return self.page
+            return self.rows if rows else self.page
 
     def render(self, listings, dirty):
         if dirty is None:
@@ -692,12 +692,18 @@ def _directory_page(storage, query):
     field = order.removeprefix("-")
     if field not in ("name", "versions", "size", "time"):
         raise HTTPError(400, "Unknown project sort field")
-    if isinstance(storage, CachingFileBackend):
+    if isinstance(storage, CachingFileBackend) and field == "name":
         listings = tuple(storage._listings(ordered=False))
         names = sorted(set().union(*(item.projects for item in listings)))
 
         def facts(name):
             return _summary_entry(_project_files(listings, name))
+    elif isinstance(storage, CachingFileBackend):
+        snapshot = _worker_summary(storage, os.getpid()).get(storage, rows=True)
+        names = list(snapshot)
+
+        def facts(name):
+            return loads(b"{" + snapshot[name] + b"}")[name]
     else:
         groups = defaultdict(list)
         for pkg in _visible(storage.get_all_packages()):
@@ -740,6 +746,13 @@ def projects_json():
             return _conditional(_project_names(backend))
         return _conditional(_cached_names(backend, revision))
     storage = getattr(backend, "backend", backend)
+    if request.query.get("view") == "directory" and isinstance(
+        storage, CachingFileBackend
+    ):
+        revision = backend.project_revision()
+        names = _cached_names(backend, revision)
+        if names.size > 32 * 1024:
+            return _conditional(names)
     if any(key in request.query for key in ("q", "limit", "offset", "sort")):
         return _conditional(_directory_page(storage, request.query))
     if isinstance(storage, CachingFileBackend):

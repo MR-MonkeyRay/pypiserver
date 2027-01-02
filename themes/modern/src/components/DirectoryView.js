@@ -1,6 +1,7 @@
 /* Directory workspace shared by Home (/) and Simple Index (/simple/).
    Shares pre-indexed search results from AppShell
    and keeps <table>/<thead> persistent so sorting preserves keyboard focus. */
+import { loadPage } from "../lib/api.js";
 import { directoryPage, directoryRows, directoryUrl, pageSize } from "../lib/directory.js";
 import { appendParts, node } from "../lib/dom.js";
 import { bytes } from "../lib/format.js";
@@ -334,6 +335,7 @@ export function mountDirectoryView(ctx) {
     }
   });
 
+  let controller;
   let state, source, pins, entries, order, words, rowAt, cardLocale, map;
   const refresh = watchEffect(() => {
     if (returning) return;
@@ -343,12 +345,17 @@ export function mountDirectoryView(ctx) {
     const baseEntries = filteredEntries.value;
     const sort = activeSort();
     const selected = scope.value === "favorites" ? favorites.value : null;
+    if (st.paged && !st.loading && (selected || sort.key !== "name")) {
+      refreshIndex(true, true);
+      return;
+    }
     // The API publishes metadata before the corresponding names arrive in the shell.
-    const facts = st.loading ? null : projects.value;
+    const facts = st.loading || st.paged ? null : projects.value;
     // Both source and derived search results notify synchronously. Refresh a card
     // on language change, but leave the table's links and focus alone.
-    const unchanged = state === st && source === baseEntries && order === sort && map === facts && selected === pins;
+    const unchanged = state === st && source === baseEntries && order === sort && (st.paged || map === facts) && selected === pins;
     if (unchanged && (rowAt || cardLocale === language.value)) return;
+    controller?.abort();
     const reset = order && (query !== words || sort !== order || Boolean(selected) !== Boolean(pins));
     if (reset) {
       if (query === words) navigate(1);
@@ -371,7 +378,7 @@ export function mountDirectoryView(ctx) {
     countPill.textContent = words || pins ? `${entries.length} / ${allCount}` : String(allCount);
     clearFilterBtn.style.display = words || pins ? "" : "none";
     for (const { nav } of pagers) nav.hidden = entries.length <= pageSize;
-    if (st.loading && (sort.key !== "name" || !entries.length)) {
+    if (st.loading) {
       for (const { nav } of pagers) nav.hidden = true;
       const loading = node("p", "dir-note");
       loading.setAttribute("role", "status");
@@ -457,7 +464,23 @@ export function mountDirectoryView(ctx) {
     refresh();
   });
 
-  function renderPage() {
+  function renderPage(loaded = false) {
+    if (state.paged && !loaded) {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      map = null;
+      loadPage(words, offset, pageSize, order.way, signal).then(rows => {
+        if (signal.aborted) return;
+        map = new Map(Object.entries(rows));
+        for (let i = offset; i < Math.min(offset + pageSize, entries.length); i++) {
+          if (!map.has(rowAt(i).name)) return refreshIndex(true, true);
+        }
+        renderPage(true);
+      }, () => {
+        if (!signal.aborted) refreshIndex(true, true);
+      });
+    }
     const focused = tbody.contains(document.activeElement) ? document.activeElement.closest("tr").dataset.pkg : null;
     let restoreFocus;
     const end = Math.min(offset + pageSize, entries.length);
@@ -503,10 +526,10 @@ export function mountDirectoryView(ctx) {
       tdSize.textContent = facts?.size != null ? bytes(facts.size) : "—";
 
       const tdDate = node("td", "r tabular cell-muted hide-sm");
-      const stamp = facts?.time && Date.parse(facts.time);
+      const stamp = facts?.upload_time_iso_8601 && Date.parse(facts.upload_time_iso_8601);
       if (Number.isFinite(stamp)) {
         const time = node("time");
-        time.dateTime = facts.time;
+        time.dateTime = facts.upload_time_iso_8601;
         time.title = exact.format(stamp);
         tdDate.appendChild(time);
         dates.push({ time, stamp });

@@ -28,12 +28,12 @@ async function list(url, signal) {
 export const projects = shallowRef(new Map());
 let index;
 
-export const loadIndex = (again) => {
+export const loadIndex = (again, full = false) => {
   if (again) index = null;
-  const namesOnly = Boolean(project);
-  return index ||= list(`${home}projects.json${namesOnly ? "?names=1" : ""}`).then(async (reply) => {
+  const suffix = project ? "?names=1" : full ? "" : "?view=directory";
+  return index ||= list(`${home}projects.json${suffix}`).then(async (reply) => {
     const data = await reply.json();
-    if (namesOnly) return { names: data.names };
+    if (data.names) return { names: data.names, paged: !project };
     const all = data.projects;
     const names = Object.keys(all);
     // The server sorts the keys, but JS enumerates integer names first.
@@ -49,6 +49,13 @@ export const loadIndex = (again) => {
   }).catch(error => error.status === 401 || error.status === 403
     ? { locked: true } : { failed: true, message: errorKey(error, "indexFailed") });
 };
+
+export async function loadPage(q, offset, limit, way, signal) {
+  const sort = way > 0 ? "name" : "-name";
+  const params = new URLSearchParams({ q, offset, limit, sort });
+  const response = await list(`${home}projects.json?${params}`, signal);
+  return (await response.json()).projects;
+}
 
 const priority = (file) => /-any\.whl$/i.test(file.name) ? 0 : /\.whl$/i.test(file.name) ? 1 : /\.(zip|tgz|tar\.\w+)$/i.test(file.name) ? 2 : 3;
 

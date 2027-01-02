@@ -11,7 +11,7 @@ const { versionLabel } = await import("../src/lib/release_files.js");
 
 test("a shared index request preserves numeric project names and zero-byte files under a URL prefix", async (ctx) => {
   const fetch = ctx.mock.method(globalThis, "fetch", async (url) => {
-    assert.equal(url, "https://repo.test/prefix/projects.json");
+    assert.equal(url, "https://repo.test/prefix/projects.json?view=directory");
     return Response.json({ projects: { 10: { version: "2", size: 0, versions: 2 }, 2: { version: "1", versions: 1 } } });
   });
   const [first, second] = await Promise.all([loadIndex(), loadIndex()]);
