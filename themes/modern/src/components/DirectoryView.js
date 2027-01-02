@@ -287,6 +287,8 @@ export function mountDirectoryView(ctx) {
       btn.setAttribute("aria-pressed", String(scope.value === id));
     }
     copyLabel.textContent = copy.title = t("copyIndex");
+    copy.setAttribute("aria-label", copy.title);
+    for (const cell of tbody.querySelectorAll("[data-label]")) cell.dataset.label = t("versions", Number(cell.textContent));
     if (manual.isConnected) manual.firstChild.data = t("copyLinkFailed");
     caption.textContent = t("fileFacts");
 
@@ -486,6 +488,7 @@ export function mountDirectoryView(ctx) {
       }
 
       const tdCount = node("td", "r mono cell-muted");
+      if (facts?.versions != null) tdCount.dataset.label = t("versions", facts.versions);
       tdCount.textContent = facts?.versions != null ? String(facts.versions) : "—";
 
       const tdSize = node("td", "r mono cell-muted hide-md");

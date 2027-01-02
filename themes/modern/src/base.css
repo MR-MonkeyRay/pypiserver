@@ -1123,7 +1123,7 @@ body:not([data-project=""]) .in-index {
 
 @media (max-width: 720px) {
   .cmd-dock { justify-content: space-between; gap: 8px; }
-  .cmd-code { order: 1; flex-basis: 100%; }
+  .cmd-code { order: 1; flex-basis: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
   .cmd-manual { order: 2; }
 }
 
@@ -1439,9 +1439,30 @@ body:not([data-project=""]) .in-index {
   .reg-table { --header-top: 50px; }
 }
 
-@media (max-width: 600px) {
-  .reg-table th:nth-child(2) { width: 28%; }
-  .reg-table th:nth-child(3) { width: 92px; }
+@container (max-width: 440px) {
+  .reg-table, .reg-table tbody { display: block; }
+  .reg-table thead { display: none; }
+  .reg-table caption, .copy-index span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .reg-table tbody tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    padding: 10px 12px;
+    gap: 4px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .reg-table.compact tbody tr { padding-block: 5px; }
+  .table-card .reg-table tbody td { border: 0; padding: 0; min-width: 0; text-align: left; }
+  .reg-table td:first-child { grid-column: 1 / -1; }
+  .reg-table td:nth-child(3) { font-size: 0; }
+  .reg-table td:nth-child(3)::after { content: attr(data-label); font-size: 12px; }
+  .copy-index { min-width: 44px; justify-content: center; }
 }
 
 .reg-table th {
