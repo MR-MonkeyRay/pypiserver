@@ -37,6 +37,15 @@ def _updated(packages):
     return latest
 
 
+def first_by_path(packages: Iterable[PkgFile]) -> Iterable[PkgFile]:
+    """Only the first exact match for a download path is reachable."""
+    seen = set()
+    for pkg in packages:
+        if pkg.relfn_unix not in seen:
+            seen.add(pkg.relfn_unix)
+            yield pkg
+
+
 def group_releases(
     packages: Iterable[PkgFile],
     previous: ReleaseSnapshot | None = None,
@@ -104,7 +113,12 @@ class ReleaseCache:
             dirty = old[3].copy() if previous else None
 
         # Do not block other projects on cold filesystem reads.
-        args = (chain.from_iterable(buckets), previous, dirty)
+        packages = chain.from_iterable(buckets)
+        args = (
+            first_by_path(packages) if len(buckets) > 1 else packages,
+            previous,
+            dirty,
+        )
         if gevent_patched():
             from gevent import get_hub
 

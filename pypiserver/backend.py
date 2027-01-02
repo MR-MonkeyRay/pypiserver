@@ -17,7 +17,7 @@ from pathlib import Path
 from packaging.utils import InvalidName, canonicalize_name
 
 from ._metrics import metrics
-from ._releases import ReleaseSnapshot, group_releases
+from ._releases import ReleaseSnapshot, first_by_path, group_releases
 from .cache import ENABLE_CACHING, CacheManager, PackageListing
 from .core import PkgFile
 from .pkg_helpers import (
@@ -85,9 +85,8 @@ class IBackend(abc.ABC):
         return None
 
     def project_releases(self, project: str) -> ReleaseSnapshot:
-        return group_releases(
-            self.find_project_packages(project, ordered=False)
-        )
+        packages = self.find_project_packages(project, ordered=False)
+        return group_releases(first_by_path(packages))
 
     def find_file(self, filename: str) -> PkgFile | None:
         """Prefer an exact path in any root over the first archived copy."""

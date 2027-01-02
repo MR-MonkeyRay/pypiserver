@@ -32,7 +32,7 @@ from pypiserver.config import RunConfig
 from . import __version__
 from ._digests import batch_digests, gevent_patched
 from ._metrics import metrics
-from ._releases import Release
+from ._releases import Release, first_by_path
 from .backend import CachingFileBackend, staged_upload
 from .bottle_wrapper import (
     Bottle,
@@ -408,6 +408,10 @@ def pep_503_redirects(project=None):
     return redirect(request_fullpath(request) + "/", 301)
 
 
+def _visible(packages):
+    return first_by_path(packages) if len(config.roots) > 1 else packages
+
+
 @app.post("/RPC2")
 @auth("list")
 def handle_rpc():
@@ -430,7 +434,7 @@ def handle_rpc():
         )
         response = []
         ordering = 0
-        for p in config.backend.get_all_packages():
+        for p in _visible(config.backend.get_all_packages()):
             if p.pkgname.count(value) > 0:
                 # We do not presently have any description/summary, returning
                 # version instead
@@ -594,11 +598,13 @@ class _ProjectSummary:
             rows = self.rows.copy()
             reorder = not dirty.issubset(rows.keys())
         for name in dirty:
-            packages = [
-                pkg
-                for listing in listings
-                for pkg in listing.projects.get(name, ())
-            ]
+            if len(listings) == 1:
+                packages = listings[0].projects.get(name, ())
+            else:
+                matches = chain.from_iterable(
+                    listing.projects.get(name, ()) for listing in listings
+                )
+                packages = list(first_by_path(matches))
             if not packages:
                 rows.pop(name, None)
                 continue
@@ -640,7 +646,7 @@ def projects_json():
     if isinstance(storage, CachingFileBackend):
         return _conditional(_worker_summary(storage, os.getpid()).get(storage))
     projects = defaultdict(list)
-    for pkg in backend.get_all_packages():
+    for pkg in _visible(backend.get_all_packages()):
         projects[pkg.pkgname_norm].append(pkg)
     result = {name: _summary_entry(projects[name]) for name in sorted(projects)}
     return _conditional(_representation(dumps({"projects": result})))
@@ -926,7 +932,7 @@ def simple(project):
             return _missing_project(project)
     packages = config.backend.find_project_packages(project, ordered=False)
     # Overwrites can change hashes without changing the directory listing.
-    files = tuple(_hashed_files(packages, project_page=True))
+    files = tuple(_hashed_files(_visible(packages), project_page=True))
     if not files:
         return _missing_project(project)
     render = _render_custom_project if custom else _render_project
@@ -989,7 +995,7 @@ def list_packages():
 
 def _archive():
     fp = request_fullpath(request)
-    packages = iter(config.backend.get_sorted_packages())
+    packages = iter(_visible(config.backend.get_sorted_packages()))
     header = """<!DOCTYPE html>
 <html lang="en">
     <head>
@@ -1129,7 +1135,8 @@ def release_files(project, version=""):
         group = _release_index(project).versions.get(version)
     else:
         # Do not stat every other release on an uncached file request.
-        packages = tuple(backend.find_version(project, version, ordered=False))
+        matches = backend.find_version(project, version, ordered=False)
+        packages = tuple(_visible(matches))
         group = Release(packages) if packages else None
         response.content_type = "application/json"
     if not group:
@@ -1160,7 +1167,7 @@ def json_info(project):
             pkg.relfn_unix if os.sep == "\\" else pkg.relfn,
             _file_stat(pkg),
         )
-        for pkg in config.backend.find_project_packages(project)
+        for pkg in _visible(config.backend.find_project_packages(project))
     )
     if not packages:
         raise HTTPError(404, f"package {project} not found")
